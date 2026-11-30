@@ -6,7 +6,7 @@ import { ReiniciarAlEntrar } from "@/components/reiniciar-al-entrar";
 import { createClient } from "@/lib/supabase/server";
 import { numONull } from "@/lib/presupuesto-calc";
 import { catalogo, referenciasMedidas } from "@/lib/servicios/datos";
-import { fecha, hoy, pesos } from "@/lib/formato";
+import { hoy } from "@/lib/formato";
 
 export default function Page({ params }: PageProps<"/presupuestos/[id]">) {
   return (
@@ -48,6 +48,11 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
         estado={p.estado}
         version={p.version}
         codigo={p.codigo}
+        versiones={(versiones ?? []).map((v) => ({
+          version: v.version as number,
+          aprobadoAt: v.aprobado_at as string,
+          venta: (v.totales as { venta: number } | null)?.venta ?? null,
+        }))}
         referencias={referencias}
         hoy={hoy()}
         inicial={{
@@ -84,28 +89,6 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
       />
       </ReiniciarAlEntrar>
 
-      {!!versiones?.length && (
-        <section className="card overflow-x-auto">
-          <h2 className="mb-2 font-medium">Versiones aprobadas</h2>
-          <table className="w-full min-w-[480px]">
-            <thead><tr><th className="th">Versión</th><th className="th">Aprobada</th><th className="th text-right">Costo</th><th className="th text-right">Venta</th><th className="th" /></tr></thead>
-            <tbody>
-              {versiones.map((v) => {
-                const t = v.totales as { costo: number; venta: number } | null;
-                return (
-                  <tr key={v.id}>
-                    <td className="td">{v.version}</td>
-                    <td className="td">{fecha(v.aprobado_at)}</td>
-                    <td className="td text-right tabular-nums">{t ? pesos(t.costo) : "—"}</td>
-                    <td className="td text-right tabular-nums">{t ? pesos(t.venta) : "—"}</td>
-                    <td className="td"><Link className="underline" href={`/presupuestos/${id}/cliente?version=${v.version}`}>Ver</Link></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </section>
-      )}
     </div>
   );
 }

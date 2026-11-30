@@ -157,6 +157,9 @@ async function Contenido() {
             <input name="nombre" defaultValue={a.nombre} className="input w-44" aria-label="Nombre" />
             <input name="prefijo" defaultValue={a.prefijo} className="input w-20" aria-label="Prefijo" />
             <input name="orden" type="number" defaultValue={a.orden} className="input w-16" aria-label="Orden" />
+            <label className="flex items-center gap-1 text-xs" title="Muestra el campo Fecha del evento en sus presupuestos">
+              <input type="checkbox" name="con_evento" defaultChecked={a.con_evento !== false} /> Lleva fecha de evento
+            </label>
             <Activo valor={a.activo} />
           </FormAccion>
         ))}

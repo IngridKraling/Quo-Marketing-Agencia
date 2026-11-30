@@ -563,7 +563,8 @@ export async function guardarArea(_: Resultado, form: FormData): Promise<Resulta
     "areas",
     id,
     // En el alta (sin id) el checkbox arranca tildado.
-    { ...fila, activo: activoDe(form) },
+    // En el alta (sin id) "Lleva fecha de evento" arranca tildado.
+    { ...fila, con_evento: form.get("con_evento") != null || !id, activo: activoDe(form) },
     "/configuracion",
     "Área guardada",
   );
