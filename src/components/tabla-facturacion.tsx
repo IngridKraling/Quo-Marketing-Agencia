@@ -57,6 +57,34 @@ function opcionesMes(hoy = new Date()) {
   });
 }
 
+type Columna = "periodo" | "area" | "cliente" | "marca" | "detalle" | "importe" | "oc" | "fc" | "fcEnviada" | "pagada";
+
+const COLUMNAS: { col: Columna; titulo: string; clase?: string; numero?: boolean }[] = [
+  { col: "periodo", titulo: "Período", clase: "w-24" },
+  { col: "area", titulo: "Área" },
+  { col: "cliente", titulo: "Cliente", clase: "min-w-40" },
+  { col: "marca", titulo: "Marca", clase: "min-w-36" },
+  { col: "detalle", titulo: "Detalle", clase: "min-w-56" },
+  { col: "importe", titulo: "Importe neto", numero: true },
+  { col: "oc", titulo: "OC N°", clase: "w-32" },
+  { col: "fc", titulo: "FC N°", clase: "w-36" },
+  { col: "fcEnviada", titulo: "FC enviada", clase: "w-24" },
+  { col: "pagada", titulo: "Estado de pago", clase: "w-28" },
+];
+
+/** Valor con el que se ordena cada columna (null = sin dato, va siempre al final). */
+function valorOrden(f: FilaFactura, col: Columna): string | number | null {
+  switch (col) {
+    case "detalle": return f.titulo || null;
+    case "fcEnviada": return f.fcEnviada ? "Sí" : "No";
+    case "pagada": return f.pagada ? "Pagada" : "Pendiente";
+    default: {
+      const v = f[col];
+      return typeof v === "string" ? v.trim() || null : v;
+    }
+  }
+}
+
 const SI_NO = "rounded-md border px-2 py-1 text-xs font-medium";
 const VERDE = "bg-green-100 text-green-800 border-green-300";
 const AMBAR = "bg-amber-50 text-amber-800 border-amber-200";
@@ -78,6 +106,7 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   const [verDetalle, setVerDetalle] = useState(false);
   const [copiado, setCopiado] = useState("");
+  const [orden, setOrden] = useState<{ col: Columna; asc: boolean } | null>(null);
   const [, startTransition] = useTransition();
   const [meses] = useState(() => opcionesMes());
   // Los filtros usan el FC N° ya guardado: si no, al escribirlo la fila desaparecería antes de guardarse.
@@ -97,9 +126,20 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
   const areas = useMemo(() => [...new Set(iniciales.map((f) => f.area).filter((a): a is string => !!a))].sort(alfabetico), [iniciales]);
   const clientes = useMemo(() => [...new Set(iniciales.map((f) => f.cliente).filter((c): c is string => !!c))].sort(alfabetico), [iniciales]);
 
-  // Partes del mismo presupuesto juntas; presupuestos por código.
+  // Sin orden elegido: partes del mismo presupuesto juntas, presupuestos por código. El orden por columna usa
+  // lo ya guardado (iniciales), para que la fila no salte de lugar mientras se escribe.
+  const guardadas = useMemo(() => new Map(iniciales.map((f) => [f.id, f])), [iniciales]);
   const visibles = useMemo(() => {
     const t = texto.trim().toLowerCase();
+    const porCodigo = (a: FilaFactura, b: FilaFactura) => alfabetico(a.codigo ?? "", b.codigo ?? "") || a.orden - b.orden;
+    const porColumna = (a: FilaFactura, b: FilaFactura) => {
+      if (!orden) return 0;
+      const va = valorOrden(guardadas.get(a.id) ?? a, orden.col);
+      const vb = valorOrden(guardadas.get(b.id) ?? b, orden.col);
+      if (va == null || vb == null) return va == null ? (vb == null ? 0 : 1) : -1;
+      const c = typeof va === "number" && typeof vb === "number" ? va - vb : alfabetico(String(va), String(vb));
+      return orden.asc ? c : -c;
+    };
     return filas
       .filter(
         (f) =>
@@ -109,9 +149,15 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
           (!mostrar || (mostrar === "facturado" ? facturadaGuardada(f) : !facturadaGuardada(f))) &&
           (!t || `${f.codigo} ${detalle(f)} ${f.oc} ${f.fc}`.toLowerCase().includes(t)),
       )
-      .sort((a, b) => alfabetico(a.codigo ?? "", b.codigo ?? "") || a.orden - b.orden);
+      .sort((a, b) => porColumna(a, b) || porCodigo(a, b));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- facturadaGuardada depende de fcGuardado
-  }, [filas, cliente, area, marca, mostrar, texto, fcGuardado]);
+  }, [filas, cliente, area, marca, mostrar, texto, fcGuardado, orden, guardadas]);
+
+  // Primer clic: importe y período de mayor a menor, textos de A a Z. Segundo clic: al revés.
+  function ordenarPor(col: Columna, numero?: boolean) {
+    const deMayorAMenor = numero || col === "periodo";
+    setOrden((prev) => (prev?.col === col ? { col, asc: !prev.asc } : { col, asc: !deMayorAMenor }));
+  }
 
   // Suma de las partes por presupuesto (todas, no solo las visibles).
   const sumaPorPpto = useMemo(() => {
@@ -256,20 +302,25 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
         <p className={`rounded-md px-3 py-2 text-sm ${aviso.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`} role="status">{aviso.texto}</p>
       )}
 
+      <p className="text-sm text-zinc-500">
+        Clic en el título de una columna para ordenar.
+        {orden && (
+          <button type="button" className="ml-2 underline" onClick={() => setOrden(null)}>Volver al orden por ID</button>
+        )}
+      </p>
+
       <div className="card overflow-x-auto p-0">
         <table className="w-full min-w-[1620px]">
           <thead>
             <tr>
-              <th className="th w-24">Período</th>
-              <th className="th">Área</th>
-              <th className="th min-w-40">Cliente</th>
-              <th className="th min-w-36">Marca</th>
-              <th className="th min-w-56">Detalle</th>
-              <th className="th text-right">Importe neto</th>
-              <th className="th w-32">OC N°</th>
-              <th className="th w-36">FC N°</th>
-              <th className="th w-24">FC enviada</th>
-              <th className="th w-28">Estado de pago</th>
+              {COLUMNAS.map(({ col, titulo, clase, numero }) => (
+                <th key={col} className={`th ${clase ?? ""} ${numero ? "text-right" : ""}`} aria-sort={orden?.col === col ? (orden.asc ? "ascending" : "descending") : undefined}>
+                  <button type="button" className="inline-flex items-center gap-1 uppercase hover:text-zinc-900" onClick={() => ordenarPor(col, numero)}>
+                    {titulo}
+                    <span className={orden?.col === col ? "text-zinc-900" : "text-zinc-300"}>{orden?.col === col ? (orden.asc ? "▲" : "▼") : "↕"}</span>
+                  </button>
+                </th>
+              ))}
               <th className="th">Comentarios</th>
               <th className="th w-24" />
             </tr>
