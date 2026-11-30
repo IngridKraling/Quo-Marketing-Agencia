@@ -60,7 +60,6 @@ async function Listado() {
       fechaEvento: p.fecha_evento,
       costo: r.costo,
       venta: r.venta,
-      margenPct: r.venta ? r.margenPct : null,
       costoReal: reales.length ? reales.reduce((s, x) => s + x, 0) : null,
       // Cancelado o rechazado: no está pendiente de facturar.
       facturacion:

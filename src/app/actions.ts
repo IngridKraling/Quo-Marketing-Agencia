@@ -240,6 +240,62 @@ export async function crearNuevaVersion(id: string): Promise<Resultado> {
   return { ok: true, mensaje: `Se guardó la versión ${p.version} como enviada. Estás editando la versión ${p.version + 1}.` };
 }
 
+/**
+ * El cliente aprueba una versión anterior (ej. se mandó la v2 pero aprueba la v1): se guarda la versión actual
+ * tal como está (para no perderla), se vuelven a cargar las líneas de la versión elegida y se aprueba esa.
+ */
+export async function aprobarVersion(id: string, version: number): Promise<Resultado> {
+  const supabase = await db();
+  const [{ data: p }, { data: v }, cat] = await Promise.all([
+    supabase.from("presupuestos").select("*, presupuesto_lineas(*)").eq("id", id).single(),
+    supabase.from("presupuesto_versiones").select("datos").eq("presupuesto_id", id).eq("version", version).maybeSingle(),
+    catalogo(),
+  ]);
+  if (!p) return error("Presupuesto no encontrado");
+  if (estaCongelado(p.estado)) return error("El presupuesto ya está aprobado");
+  if (!v) return error(`No se encontró la versión ${version}`);
+  if (version === p.version) return aprobarPresupuesto(id);
+
+  // 1) Guardar la versión actual tal como está.
+  const filas = p.presupuesto_lineas as (Parameters<typeof lineaDesdeFila>[0] & { orden: number; presupuestada: boolean })[];
+  const lineas = filas.map(lineaDesdeFila);
+  const params = conTramo(lineas, paramsDeArea(cat.parametros, cat.tramos, p.area_id));
+  const resumen = resumenPresupuesto(lineas, cat.rubros, params);
+  const cabecera = Object.fromEntries(Object.entries(p).filter(([k]) => k !== "presupuesto_lineas"));
+  const g = await supabase.from("presupuesto_versiones").upsert(
+    {
+      presupuesto_id: id,
+      version: p.version,
+      aprobado_at: new Date().toISOString(),
+      datos: {
+        estado: p.estado === "enviado" ? "enviado" : "borrador",
+        cabecera,
+        lineas: filas.filter((l) => l.presupuestada).sort((a, b) => a.orden - b.orden),
+        totales: { costo: resumen.costo, venta: resumen.venta, impuestos: resumen.impuestos, contribucion: resumen.contribucion, margenPct: resumen.margenPct },
+        parametros: params,
+      },
+    },
+    { onConflict: "presupuesto_id,version" },
+  );
+  if (g.error) return error(g.error.message);
+
+  // 2) Volver a cargar las líneas de la versión elegida (los gastos no presupuestados no se tocan).
+  const delLineas = await supabase.from("presupuesto_lineas").delete().eq("presupuesto_id", id).eq("presupuestada", true);
+  if (delLineas.error) return error(delLineas.error.message);
+  const anteriores = ((v.datos as { lineas?: Record<string, unknown>[] }).lineas ?? []).map((l) => ({ ...l, presupuesto_id: id, presupuestada: true }));
+  if (anteriores.length) {
+    const ins = await supabase.from("presupuesto_lineas").insert(anteriores);
+    if (ins.error) return error(ins.error.message);
+  }
+  const u = await supabase.from("presupuestos").update({ version }).eq("id", id);
+  if (u.error) return error(u.error.message);
+
+  // 3) Aprobar esa versión.
+  const r = await aprobarPresupuesto(id);
+  if (!r?.ok) return r;
+  return { ok: true, mensaje: `Versión ${version} aprobada (la versión ${p.version} quedó guardada)` };
+}
+
 /** Cambios de estado que no son aprobar ni crear versión. */
 export async function cambiarEstado(id: string, estado: Estado): Promise<Resultado> {
   if (!ESTADOS.includes(estado)) return error("Estado inválido");
