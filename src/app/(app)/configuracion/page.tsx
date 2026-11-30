@@ -8,6 +8,7 @@ import {
   guardarResponsable,
   guardarRubro,
   guardarTramo,
+  guardarUsuario,
 } from "@/app/actions";
 import { CampoPesosForm } from "@/components/campo-pesos-form";
 import { decimal, pesos } from "@/lib/formato";
@@ -32,7 +33,7 @@ const Activo = ({ valor }: { valor: boolean }) => (
 
 async function Contenido() {
   const supabase = await createClient();
-  const [{ data: par }, { data: impuestos }, { data: rubros }, { data: areas }, { data: proveedores }, { data: responsables }, { data: tramos }] = await Promise.all([
+  const [{ data: par }, { data: impuestos }, { data: rubros }, { data: areas }, { data: proveedores }, { data: responsables }, { data: tramos }, { data: usuarios }] = await Promise.all([
     supabase.from("parametros").select("*").maybeSingle(),
     supabase.from("impuestos_venta").select("*").order("orden"),
     supabase.from("rubros").select("*").order("orden"),
@@ -40,6 +41,7 @@ async function Contenido() {
     supabase.from("proveedores").select("*, proveedor_rubros(rubro_id)").order("nombre"),
     supabase.from("responsables").select("*").order("nombre"),
     supabase.from("markup_tramos").select("*"),
+    supabase.from("usuarios").select("*").order("email"),
   ]);
   // Tramos ordenados por tope (el "sin tope" al final), agrupados por área.
   const tramosDe = (areaId: string) =>
@@ -235,6 +237,25 @@ async function Contenido() {
         <FormAccion action={guardarResponsable} boton="Agregar" className="flex flex-wrap items-center gap-2 border-t border-zinc-200 pt-3">
           <input name="nombre" placeholder="Responsable nuevo" required className="input w-52" />
         </FormAccion>
+      </section>
+
+      <section className="card space-y-3 lg:col-span-2">
+        <div>
+          <h2 className="font-medium">Usuarios</h2>
+          <p className="text-sm text-zinc-500">
+            Las personas que entran a la app. El nombre aparece como “Elaboró” en cada presupuesto; si queda vacío, se muestra el email.
+          </p>
+        </div>
+        <div className="grid gap-2 md:grid-cols-2">
+          {usuarios?.map((u) => (
+            <FormAccion key={u.id} action={guardarUsuario} boton="Guardar" variante="sec" className="flex flex-wrap items-center gap-2">
+              <input type="hidden" name="id" value={u.id} />
+              <span className="w-56 truncate text-sm text-zinc-600" title={u.email}>{u.email}</span>
+              <input name="nombre" defaultValue={u.nombre ?? ""} placeholder="Nombre" className="input w-44" aria-label={`Nombre de ${u.email}`} />
+            </FormAccion>
+          ))}
+          {!usuarios?.length && <p className="text-sm text-zinc-500">Todavía no hay usuarios cargados (corré el SQL de la última actualización).</p>}
+        </div>
       </section>
 
       <section className="card space-y-3 lg:col-span-2">

@@ -23,3 +23,11 @@ export function parsearMonto(texto: string): number | null {
   const n = Number(t);
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
+
+/** Días entre dos fechas AAAA-MM-DD (hasta - desde). */
+export const diasEntre = (desde: string, hasta: string) =>
+  Math.round((Date.parse(hasta.slice(0, 10)) - Date.parse(desde.slice(0, 10))) / 864e5);
+/** "hoy", "hace 1 día", "hace 9 días". */
+export const textoDias = (dias: number) => (dias <= 0 ? "Enviado hoy" : `Enviado hace ${dias} ${dias === 1 ? "día" : "días"}`);
+/** A partir de estos días un presupuesto enviado se marca en rojo como "sin respuesta". */
+export const DIAS_SIN_RESPUESTA = 7;
