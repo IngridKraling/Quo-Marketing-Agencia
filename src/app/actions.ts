@@ -199,16 +199,45 @@ export async function aprobarPresupuesto(id: string): Promise<Resultado> {
   return { ok: true, mensaje: `Versión ${p.version} aprobada y congelada${quitadas}` };
 }
 
+/**
+ * Nueva versión de un presupuesto ENVIADO (el cliente pidió cambios): guarda una copia de la versión que se
+ * mandó (se ve en Versiones → Ver) y abre la siguiente en borrador, con las mismas líneas para modificar.
+ * Los aprobados no tienen versiones nuevas.
+ */
 export async function crearNuevaVersion(id: string): Promise<Resultado> {
   const supabase = await db();
-  const { data: p } = await supabase.from("presupuestos").select("estado, version").eq("id", id).single();
+  const [{ data: p }, cat] = await Promise.all([
+    supabase.from("presupuestos").select("*, presupuesto_lineas(*)").eq("id", id).single(),
+    catalogo(),
+  ]);
   if (!p) return error("Presupuesto no encontrado");
-  if (!estaCongelado(p.estado)) return error("El presupuesto no está aprobado: se puede editar directamente");
-  if (p.estado === "facturado") return error("El presupuesto ya está facturado");
+  if (p.estado !== "enviado") return error("Solo se crea una versión nueva de un presupuesto Enviado");
+  const filas = p.presupuesto_lineas as (Parameters<typeof lineaDesdeFila>[0] & { orden: number; presupuestada: boolean })[];
+  const lineas = filas.map(lineaDesdeFila);
+  const params = conTramo(lineas, paramsDeArea(cat.parametros, cat.tramos, p.area_id));
+  const resumen = resumenPresupuesto(lineas, cat.rubros, params);
+  const cabecera = Object.fromEntries(Object.entries(p).filter(([k]) => k !== "presupuesto_lineas"));
+  const v = await supabase.from("presupuesto_versiones").upsert(
+    {
+      presupuesto_id: id,
+      version: p.version,
+      aprobado_at: new Date().toISOString(), // fecha en que se guardó esta versión
+      datos: {
+        estado: "enviado",
+        cabecera,
+        lineas: filas.filter((l) => l.presupuestada).sort((a, b) => a.orden - b.orden),
+        totales: { costo: resumen.costo, venta: resumen.venta, impuestos: resumen.impuestos, contribucion: resumen.contribucion, margenPct: resumen.margenPct },
+        parametros: params,
+      },
+    },
+    { onConflict: "presupuesto_id,version" },
+  );
+  if (v.error) return error(v.error.message);
   const { error: e } = await supabase.from("presupuestos").update({ estado: "borrador", version: p.version + 1 }).eq("id", id);
   if (e) return error(e.message);
+  revalidatePath("/presupuestos");
   revalidatePath(`/presupuestos/${id}`);
-  return { ok: true, mensaje: `Versión ${p.version + 1} en borrador. Los costos reales cargados se mantienen.` };
+  return { ok: true, mensaje: `Se guardó la versión ${p.version} como enviada. Estás editando la versión ${p.version + 1}.` };
 }
 
 /** Cambios de estado que no son aprobar ni crear versión. */

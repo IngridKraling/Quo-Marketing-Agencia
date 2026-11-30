@@ -22,7 +22,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   const [{ data: p }, cat, { data: versiones }, referencias] = await Promise.all([
     supabase.from("presupuestos").select("*, presupuesto_lineas(*)").eq("id", id).maybeSingle(),
     catalogo(),
-    supabase.from("presupuesto_versiones").select("id, version, aprobado_at, datos->totales").eq("presupuesto_id", id).order("version", { ascending: false }),
+    supabase.from("presupuesto_versiones").select("id, version, aprobado_at, datos->totales, datos->estado").eq("presupuesto_id", id).order("version", { ascending: false }),
     referenciasMedidas(),
   ]);
   if (!p) notFound();
@@ -52,6 +52,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
           version: v.version as number,
           aprobadoAt: v.aprobado_at as string,
           venta: (v.totales as { venta: number } | null)?.venta ?? null,
+          enviada: v.estado === "enviado",
         }))}
         referencias={referencias}
         hoy={hoy()}

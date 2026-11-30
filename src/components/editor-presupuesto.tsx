@@ -90,7 +90,7 @@ type Props = {
   version: number;
   codigo: string | null;
   /** Versiones aprobadas de este presupuesto (para verlas desde el resumen). */
-  versiones?: { version: number; aprobadoAt: string; venta: number | null }[];
+  versiones?: { version: number; aprobadoAt: string; venta: number | null; enviada: boolean }[];
   /** Líneas por medida de otros presupuestos, para comparar $/m² y respetar markups ya enviados. */
   referencias: Referencia[];
   hoy: string;
@@ -379,8 +379,15 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                   Actualizar {desactualizadas === 1 ? "1 precio" : `${desactualizadas} precios`} desde Conceptos
                 </button>
               )}
-              {congelado && estado !== "facturado" && p.id && (
-                <button className="btn-sec" onClick={() => ejecutar(() => crearNuevaVersion(p.id!))} disabled={pendiente}>Crear nueva versión</button>
+              {estado === "enviado" && p.id && (
+                <button
+                  className="btn-sec"
+                  onClick={() => ejecutar(() => crearNuevaVersion(p.id!))}
+                  disabled={pendiente}
+                  title="Guarda la versión que se mandó al cliente y abre una nueva para modificar"
+                >
+                  Crear nueva versión
+                </button>
               )}
               {p.id && (
                 <div className="grid grid-cols-2 gap-2">
@@ -423,7 +430,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                     .map((v) => (
                       <div key={v.version} className="flex items-baseline justify-between gap-2">
                         <span>
-                          v{v.version} <span className="text-zinc-500">· aprobada {fecha(v.aprobadoAt)}</span>
+                          v{v.version} <span className="text-zinc-500">· {v.enviada ? "enviada" : "aprobada"} {fecha(v.aprobadoAt)}</span>
                           {v.venta != null && <span className="text-zinc-500"> · {pesos(v.venta)}</span>}
                         </span>
                         <Link className="whitespace-nowrap underline" href={`/presupuestos/${p.id}/cliente?version=${v.version}`}>Ver</Link>
