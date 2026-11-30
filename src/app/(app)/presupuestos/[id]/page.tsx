@@ -26,6 +26,9 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
     referenciasMedidas(),
   ]);
   if (!p) notFound();
+  const { data: autor } = p.created_by
+    ? await supabase.from("usuarios").select("nombre, email").eq("id", p.created_by).maybeSingle()
+    : { data: null };
 
   const sigmaConfigurado = !!process.env.SIGMA_TOKEN;
   type Fila = Record<string, unknown> & { id: string; orden: number; presupuestada: boolean };
@@ -56,6 +59,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
         }))}
         referencias={referencias}
         hoy={hoy()}
+        elaboradoPor={autor ? autor.nombre || autor.email : null}
         inicial={{
           id: p.id,
           cliente_id: p.cliente_id,
@@ -65,6 +69,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
           responsable: p.responsable,
           fecha_elaboracion: p.fecha_elaboracion,
           fecha_evento: p.fecha_evento,
+          fecha_envio: p.fecha_envio,
           notas: p.notas,
           lineas: lineas.map((l) => ({
             id: l.id,

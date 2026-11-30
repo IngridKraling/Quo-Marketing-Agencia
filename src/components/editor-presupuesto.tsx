@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   aprobarPresupuesto,
   aprobarVersion,
+  duplicarPresupuesto,
   cambiarEstado,
   crearNuevaVersion,
   guardarPresupuesto,
@@ -30,7 +31,7 @@ import {
 } from "@/lib/presupuesto-calc";
 import type { Catalogo } from "@/lib/servicios/datos";
 import { conceptosParaArea, opcionesMarca as marcasDelCliente, proveedoresParaRubro, rubrosParaArea } from "@/lib/opciones";
-import { decimal, fecha, pesos, porcentaje } from "@/lib/formato";
+import { DIAS_SIN_RESPUESTA, decimal, diasEntre, fecha, pesos, porcentaje, textoDias } from "@/lib/formato";
 import { CampoNumero } from "@/components/campo-numero";
 import { CampoPesos } from "@/components/campo-pesos";
 import { aLinea, agruparPorRubro, arrastrarLinea, arrastrarRubro, lineaDesdeConcepto, ordenDeRubros, usaHoras } from "@/lib/lineas";
@@ -96,9 +97,11 @@ type Props = {
   /** Líneas por medida de otros presupuestos, para comparar $/m² y respetar markups ya enviados. */
   referencias: Referencia[];
   hoy: string;
+  /** Nombre (o email) del usuario que creó el presupuesto. */
+  elaboradoPor?: string | null;
 };
 
-export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versiones = [], referencias, hoy }: Props) {
+export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versiones = [], referencias, hoy, elaboradoPor }: Props) {
   // Un presupuesto nuevo siempre arranca con ids de línea nuevos: si se reutilizaran (por ejemplo, porque la
   // página quedó en memoria), al guardar se moverían las líneas de otro presupuesto con esos mismos ids.
   // Además, en las líneas por medida se aplica desde el arranque la regla de "mismo costo → mismo markup".
@@ -283,6 +286,19 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                 <input type="date" className="input mt-1" value={p.fecha_evento ?? ""} onChange={(e) => set("fecha_evento", e.target.value || null)} />
               </label>
             )}
+            {(estado === "enviado" || p.fecha_envio) && (
+              <label className="text-sm">Fecha de envío
+                <input type="date" className="input mt-1" value={p.fecha_envio ?? ""} onChange={(e) => set("fecha_envio", e.target.value || null)} />
+                {estado === "enviado" && p.fecha_envio && (() => {
+                  const dias = diasEntre(p.fecha_envio, hoy);
+                  return (
+                    <span className={`mt-1 block text-xs ${dias >= DIAS_SIN_RESPUESTA ? "font-semibold text-red-700" : "text-zinc-500"}`}>
+                      {textoDias(dias)}{dias >= DIAS_SIN_RESPUESTA ? " · sin respuesta" : ""}
+                    </span>
+                  );
+                })()}
+              </label>
+            )}
             <label className="text-sm">Responsable
               <select className="input mt-1" value={p.responsable ?? ""} onChange={(e) => set("responsable", e.target.value || null)}>
                 <option value="">— Elegir —</option>
@@ -293,6 +309,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               <span className="text-zinc-500">ID: </span>
               <b>{codigo ?? "se asigna al guardar"}</b>
               <span className="ml-3 text-zinc-500">Versión {version}</span>
+              {elaboradoPor && <span className="ml-3 text-zinc-500">Elaboró: <b className="text-zinc-900">{elaboradoPor}</b></span>}
             </div>
           </fieldset>
 
@@ -389,6 +406,19 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                   title="Guarda la versión que se mandó al cliente y abre una nueva para modificar"
                 >
                   Crear nueva versión
+                </button>
+              )}
+              {p.id && (
+                <button
+                  className="btn-sec"
+                  disabled={pendiente}
+                  title="Crea un presupuesto nuevo en borrador con los mismos datos y líneas"
+                  onClick={() =>
+                    window.confirm("¿Crear una copia de este presupuesto? Se copia lo guardado (si hiciste cambios, guardalos antes).") &&
+                    ejecutar(() => duplicarPresupuesto(p.id!), (nuevo) => nuevo && router.push(`/presupuestos/${nuevo}`))
+                  }
+                >
+                  Duplicar
                 </button>
               )}
               {p.id && (

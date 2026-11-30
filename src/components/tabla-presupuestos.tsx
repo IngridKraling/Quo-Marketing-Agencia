@@ -16,7 +16,7 @@ import {
   opcionesComerciales,
   type Estado,
 } from "@/lib/presupuesto-calc";
-import { fecha, pesos } from "@/lib/formato";
+import { DIAS_SIN_RESPUESTA, diasEntre, fecha, hoy, pesos, textoDias } from "@/lib/formato";
 import { alfabetico } from "@/lib/opciones";
 
 export type FilaPresupuesto = {
@@ -31,6 +31,8 @@ export type FilaPresupuesto = {
   version: number;
   fechaElaboracion: string | null;
   fechaEvento: string | null;
+  /** Fecha en que pasó a Enviado. */
+  fechaEnvio: string | null;
   costo: number;
   venta: number;
   costoReal: number | null;
@@ -256,6 +258,15 @@ export function TablaPresupuestos({ filas }: { filas: FilaPresupuesto[] }) {
                           {opcionesComerciales(actual).map((e) => <option key={e} value={e} className="bg-white text-zinc-900">{ETIQUETA_ESTADO[e]}</option>)}
                         </select>
                         {p.version > 1 && <span className="ml-1 text-xs text-zinc-500">v{p.version}</span>}
+                        {actual === "enviado" && p.fechaEnvio && (() => {
+                          const dias = diasEntre(p.fechaEnvio, hoy());
+                          const sinRespuesta = dias >= DIAS_SIN_RESPUESTA;
+                          return (
+                            <span className={`block text-[11px] ${sinRespuesta ? "font-semibold text-red-700" : "text-zinc-500"}`} title={`Enviado el ${fecha(p.fechaEnvio)}`}>
+                              {textoDias(dias)}{sinRespuesta ? " · sin respuesta" : ""}
+                            </span>
+                          );
+                        })()}
                       </td>
                       <td className="td whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         {aprobado ? (

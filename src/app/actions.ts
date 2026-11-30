@@ -22,6 +22,7 @@ import { construirImportFactura, configFacturacionDesdeEnv } from "@/lib/sigma/f
 import { SigmaError, sigmaRequest } from "@/lib/sigma/client";
 import { sincronizarClientesSigma } from "@/lib/servicios/sync";
 import { aLinea } from "@/lib/lineas";
+import { hoy } from "@/lib/formato";
 
 export type Resultado = { ok: boolean; mensaje: string } | null;
 
@@ -75,6 +76,8 @@ const presupuestoSchema = z.object({
   responsable: textoOpc,
   fecha_elaboracion: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Completá la fecha de elaboración"),
   fecha_evento: textoOpc,
+  /** Se completa sola al pasar a Enviado; se puede corregir a mano. */
+  fecha_envio: textoOpc.optional(),
   notas: textoOpc,
   lineas: z.array(lineaSchema),
 });
@@ -309,11 +312,60 @@ export async function cambiarEstado(id: string, estado: Estado): Promise<Resulta
   if (!congelado && (estado === "en_ejecucion" || estado === "finalizado" || estado === "facturado")) {
     return error("Primero hay que aprobar el presupuesto");
   }
-  const { error: e } = await supabase.from("presupuestos").update({ estado }).eq("id", id);
+  // Al pasar a Enviado se guarda la fecha de envío (para contar los días sin respuesta).
+  const cambios = estado === "enviado" && p.estado !== "enviado" ? { estado, fecha_envio: hoy() } : { estado };
+  const { error: e } = await supabase.from("presupuestos").update(cambios).eq("id", id);
   if (e) return error(e.message);
   revalidatePath("/presupuestos");
   revalidatePath(`/presupuestos/${id}`);
   return { ok: true, mensaje: "Estado actualizado" };
+}
+
+/**
+ * Copia un presupuesto como uno nuevo en borrador (versión 1, con su propio ID): mismos datos y líneas
+ * presupuestadas, sin fechas de evento ni de envío, sin costos reales ni facturación.
+ */
+export async function duplicarPresupuesto(id: string): Promise<{ ok: boolean; mensaje: string; id?: string }> {
+  const supabase = await db();
+  const { data: p } = await supabase.from("presupuestos").select("*, presupuesto_lineas(*)").eq("id", id).single();
+  if (!p) return error("Presupuesto no encontrado");
+  const { data: nuevo, error: e } = await supabase
+    .from("presupuestos")
+    .insert({
+      cliente_id: p.cliente_id,
+      marca: p.marca,
+      titulo: `${p.titulo} (copia)`,
+      area_id: p.area_id,
+      responsable: p.responsable,
+      notas: p.notas,
+      fecha_elaboracion: hoy(),
+      estado: "borrador",
+    })
+    .select("id, codigo")
+    .single();
+  if (e) return error(e.message);
+  type FilaLinea = Record<string, unknown> & { presupuestada: boolean };
+  // Solo los datos del presupuesto: los costos reales y lo calculado al guardar no se copian.
+  const copiar = [
+    "rubro_id", "concepto_id", "concepto", "observaciones", "origen", "proveedor", "unidad", "precio_unitario", "cantidad",
+    "horas", "dias", "markup", "markup_concepto", "base", "altura", "cotizacion_total", "markup_ref_presupuesto_id", "orden",
+  ];
+  const lineas = (p.presupuesto_lineas as FilaLinea[])
+    .filter((l) => l.presupuestada)
+    .map((l) => ({
+      ...Object.fromEntries(copiar.filter((k) => k in l).map((k) => [k, l[k]])),
+      presupuesto_id: nuevo.id,
+      presupuestada: true,
+    }));
+  if (lineas.length) {
+    const ins = await supabase.from("presupuesto_lineas").insert(lineas);
+    if (ins.error) {
+      await supabase.from("presupuestos").delete().eq("id", nuevo.id);
+      return error(ins.error.message);
+    }
+  }
+  revalidatePath("/presupuestos");
+  return { ok: true, mensaje: `Copia creada: ${nuevo.codigo ?? ""}`, id: nuevo.id as string };
 }
 
 /* ======================= Facturación ======================= */
@@ -602,6 +654,18 @@ export async function guardarResponsable(_: Resultado, form: FormData): Promise<
   if (!parsed.success) return error("Completá el nombre");
   const { id, ...fila } = parsed.data;
   return guardarFila("responsables", id, { ...fila, activo: activoDe(form) }, "/configuracion", "Responsable guardado");
+}
+
+/** Nombre con el que se muestra un usuario (por ejemplo, en "Elaboró"). */
+export async function guardarUsuario(_: Resultado, form: FormData): Promise<Resultado> {
+  const parsed = z.object({ id: z.string().uuid(), nombre: textoOpc }).safeParse(Object.fromEntries(form));
+  if (!parsed.success) return error("Datos inválidos");
+  const { id, nombre } = parsed.data;
+  const supabase = await db();
+  const { error: e } = await supabase.from("usuarios").update({ nombre }).eq("id", id);
+  if (e) return error(e.message);
+  revalidatePath("/configuracion");
+  return { ok: true, mensaje: "Usuario guardado" };
 }
 
 /** Tramo de markup por costo total. "Hasta" vacío = último tramo, sin tope. */
