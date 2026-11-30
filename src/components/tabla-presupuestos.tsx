@@ -16,7 +16,7 @@ import {
   opcionesComerciales,
   type Estado,
 } from "@/lib/presupuesto-calc";
-import { fecha, pesos, porcentaje } from "@/lib/formato";
+import { fecha, pesos } from "@/lib/formato";
 import { alfabetico } from "@/lib/opciones";
 
 export type FilaPresupuesto = {
@@ -33,7 +33,6 @@ export type FilaPresupuesto = {
   fechaEvento: string | null;
   costo: number;
   venta: number;
-  margenPct: number | null;
   costoReal: number | null;
   /** Según Facturación: null si no está aprobado. */
   facturacion: "pendiente" | "parcial" | "facturado" | null;
@@ -42,7 +41,7 @@ export type FilaPresupuesto = {
 
 type Columna =
   | "codigo" | "cliente" | "titulo" | "responsable" | "area" | "fechaElaboracion" | "fechaEvento"
-  | "estado" | "ejecucion" | "costo" | "venta" | "margenPct" | "costoReal";
+  | "estado" | "ejecucion" | "costo" | "venta" | "costoReal";
 
 const COLUMNAS: { col: Columna; titulo: string; numero?: boolean }[] = [
   { col: "codigo", titulo: "ID" },
@@ -56,7 +55,6 @@ const COLUMNAS: { col: Columna; titulo: string; numero?: boolean }[] = [
   { col: "ejecucion", titulo: "Ejecución" },
   { col: "costo", titulo: "Costo", numero: true },
   { col: "venta", titulo: "Venta", numero: true },
-  { col: "margenPct", titulo: "Margen", numero: true },
   { col: "costoReal", titulo: "Costo real", numero: true },
 ];
 
@@ -287,7 +285,6 @@ export function TablaPresupuestos({ filas }: { filas: FilaPresupuesto[] }) {
                 })()}
                 <td className="td text-right tabular-nums">{pesos(p.costo)}</td>
                 <td className="td text-right tabular-nums">{pesos(p.venta)}</td>
-                <td className="td text-right tabular-nums">{p.margenPct == null ? "—" : porcentaje(p.margenPct)}</td>
                 <td className="td text-right tabular-nums">
                   {p.costoReal != null ? (
                     <Link className="hover:underline" href={`/presupuestos/${p.id}/costos`} onClick={(e) => e.stopPropagation()}>{pesos(p.costoReal)}</Link>

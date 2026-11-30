@@ -5,6 +5,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   aprobarPresupuesto,
+  aprobarVersion,
   cambiarEstado,
   crearNuevaVersion,
   guardarPresupuesto,
@@ -90,7 +91,8 @@ type Props = {
   version: number;
   codigo: string | null;
   /** Versiones aprobadas de este presupuesto (para verlas desde el resumen). */
-  versiones?: { version: number; aprobadoAt: string; venta: number | null; enviada: boolean }[];
+  /** estado: "enviado", "borrador" (guardada al aprobar otra) o "aprobado". */
+  versiones?: { version: number; aprobadoAt: string; venta: number | null; estado: string }[];
   /** Líneas por medida de otros presupuestos, para comparar $/m² y respetar markups ya enviados. */
   referencias: Referencia[];
   hoy: string;
@@ -430,10 +432,27 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                     .map((v) => (
                       <div key={v.version} className="flex items-baseline justify-between gap-2">
                         <span>
-                          v{v.version} <span className="text-zinc-500">· {v.enviada ? "enviada" : "aprobada"} {fecha(v.aprobadoAt)}</span>
+                          v{v.version} <span className="text-zinc-500">· {v.estado === "enviado" ? "enviada" : v.estado === "borrador" ? "guardada" : "aprobada"} {fecha(v.aprobadoAt)}</span>
                           {v.venta != null && <span className="text-zinc-500"> · {pesos(v.venta)}</span>}
                         </span>
-                        <Link className="whitespace-nowrap underline" href={`/presupuestos/${p.id}/cliente?version=${v.version}`}>Ver</Link>
+                        <span className="flex items-center gap-3 whitespace-nowrap">
+                          <Link className="underline" href={`/presupuestos/${p.id}/cliente?version=${v.version}`}>Ver</Link>
+                          {!congelado && v.estado === "enviado" && (
+                            <button
+                              type="button"
+                              className="text-emerald-700 underline disabled:opacity-50"
+                              disabled={pendiente}
+                              title="El cliente aprobó esta versión"
+                              onClick={() => {
+                                if (window.confirm(`¿Aprobar la versión ${v.version}? La versión ${version} queda guardada en Versiones.`)) {
+                                  ejecutar(() => aprobarVersion(p.id!, v.version));
+                                }
+                              }}
+                            >
+                              Aprobar esta
+                            </button>
+                          )}
+                        </span>
                       </div>
                     ))}
                   {!congelado && (

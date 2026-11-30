@@ -52,7 +52,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
           version: v.version as number,
           aprobadoAt: v.aprobado_at as string,
           venta: (v.totales as { venta: number } | null)?.venta ?? null,
-          enviada: v.estado === "enviado",
+          estado: (v.estado as string | null) ?? "aprobado",
         }))}
         referencias={referencias}
         hoy={hoy()}
