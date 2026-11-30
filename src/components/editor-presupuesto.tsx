@@ -29,7 +29,7 @@ import {
 } from "@/lib/presupuesto-calc";
 import type { Catalogo } from "@/lib/servicios/datos";
 import { conceptosParaArea, opcionesMarca as marcasDelCliente, proveedoresParaRubro, rubrosParaArea } from "@/lib/opciones";
-import { decimal, pesos, porcentaje } from "@/lib/formato";
+import { decimal, fecha, pesos, porcentaje } from "@/lib/formato";
 import { CampoNumero } from "@/components/campo-numero";
 import { CampoPesos } from "@/components/campo-pesos";
 import { aLinea, agruparPorRubro, arrastrarLinea, arrastrarRubro, lineaDesdeConcepto, ordenDeRubros, usaHoras } from "@/lib/lineas";
@@ -89,12 +89,14 @@ type Props = {
   estado: Estado;
   version: number;
   codigo: string | null;
+  /** Versiones aprobadas de este presupuesto (para verlas desde el resumen). */
+  versiones?: { version: number; aprobadoAt: string; venta: number | null; enviada: boolean }[];
   /** Líneas por medida de otros presupuestos, para comparar $/m² y respetar markups ya enviados. */
   referencias: Referencia[];
   hoy: string;
 };
 
-export function EditorPresupuesto({ cat, inicial, estado, version, codigo, referencias, hoy }: Props) {
+export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versiones = [], referencias, hoy }: Props) {
   // Un presupuesto nuevo siempre arranca con ids de línea nuevos: si se reutilizaran (por ejemplo, porque la
   // página quedó en memoria), al guardar se moverían las líneas de otro presupuesto con esos mismos ids.
   // Además, en las líneas por medida se aplica desde el arranque la regla de "mismo costo → mismo markup".
@@ -273,9 +275,12 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, refer
             <label className="text-sm">Fecha de elaboración
               <input type="date" required className="input mt-1" value={p.fecha_elaboracion} onChange={(e) => set("fecha_elaboracion", e.target.value)} />
             </label>
-            <label className="text-sm">Fecha del evento
-              <input type="date" className="input mt-1" value={p.fecha_evento ?? ""} onChange={(e) => set("fecha_evento", e.target.value || null)} />
-            </label>
+            {/* Trade (y las áreas sin "Lleva fecha de evento") no son eventos. */}
+            {cat.areas.find((a) => a.id === p.area_id)?.conEvento !== false && (
+              <label className="text-sm">Fecha del evento
+                <input type="date" className="input mt-1" value={p.fecha_evento ?? ""} onChange={(e) => set("fecha_evento", e.target.value || null)} />
+              </label>
+            )}
             <label className="text-sm">Responsable
               <select className="input mt-1" value={p.responsable ?? ""} onChange={(e) => set("responsable", e.target.value || null)}>
                 <option value="">— Elegir —</option>
@@ -374,8 +379,15 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, refer
                   Actualizar {desactualizadas === 1 ? "1 precio" : `${desactualizadas} precios`} desde Conceptos
                 </button>
               )}
-              {congelado && estado !== "facturado" && p.id && (
-                <button className="btn-sec" onClick={() => ejecutar(() => crearNuevaVersion(p.id!))} disabled={pendiente}>Crear nueva versión</button>
+              {estado === "enviado" && p.id && (
+                <button
+                  className="btn-sec"
+                  onClick={() => ejecutar(() => crearNuevaVersion(p.id!))}
+                  disabled={pendiente}
+                  title="Guarda la versión que se mandó al cliente y abre una nueva para modificar"
+                >
+                  Crear nueva versión
+                </button>
               )}
               {p.id && (
                 <div className="grid grid-cols-2 gap-2">
@@ -409,6 +421,28 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, refer
                   <Link className="underline" href={`/presupuestos/${p.id}/costos`}>Costos reales y control</Link>
                 </div>
               )}
+              {p.id && (versiones.length > 0 || version > 1) && (
+                <div className="space-y-1 border-t border-zinc-100 pt-2 text-sm">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Versiones</p>
+                  {[...versiones]
+                    .filter((v) => v.version !== version || congelado)
+                    .sort((a, b) => b.version - a.version)
+                    .map((v) => (
+                      <div key={v.version} className="flex items-baseline justify-between gap-2">
+                        <span>
+                          v{v.version} <span className="text-zinc-500">· {v.enviada ? "enviada" : "aprobada"} {fecha(v.aprobadoAt)}</span>
+                          {v.venta != null && <span className="text-zinc-500"> · {pesos(v.venta)}</span>}
+                        </span>
+                        <Link className="whitespace-nowrap underline" href={`/presupuestos/${p.id}/cliente?version=${v.version}`}>Ver</Link>
+                      </div>
+                    ))}
+                  {!congelado && (
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span>v{version} <span className="text-zinc-500">· la que estás editando</span></span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
             {mensaje && <p className={`pt-2 text-sm ${mensaje.ok ? "text-green-700" : "text-red-700"}`}>{mensaje.texto}</p>}
           </div>
@@ -416,7 +450,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, refer
           <div className="card w-full space-y-2 p-3 sm:w-[340px] 2xl:w-auto">
             <h2 className="text-sm font-medium">Resumen por rubro</h2>
             <table className="w-full text-sm">
-              <thead><tr><th className="th">Rubro</th><th className="th text-right">Venta</th><th className="th text-right">Margen</th></tr></thead>
+              <thead><tr><th className="th">Rubro</th><th className="th text-right">Venta</th></tr></thead>
               <tbody>
                 {resumen.porRubro.filter((r) => r.costo > 0).map((r) => (
                   <tr key={r.rubro.id}>
@@ -425,7 +459,6 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, refer
                       {r.alerta && <div className="text-xs text-amber-700">⚠ {r.alerta}</div>}
                     </td>
                     <td className="td text-right tabular-nums">{pesos(r.venta)}</td>
-                    <td className="td text-right tabular-nums">{r.venta ? porcentaje(r.margenPct) : "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -542,7 +575,6 @@ function SeccionRubro({
                 <th className="th w-28 text-right">Costo</th>
                 <th className="th w-20">Markup</th>
                 <th className="th w-28 text-right">Venta</th>
-                <th className="th w-16 text-right">Margen</th>
               </tr>
             </thead>
             <tbody>
@@ -576,7 +608,6 @@ function SeccionRubro({
                       <CampoNumero valor={l.markup} etiqueta="Markup (override)" className="input min-w-16" placeholder={decimal(params.markupTramo ?? l.markup_concepto ?? params.markupDefault)} onCambio={(v) => setLinea(l.id, { markup: v })} />
                     </td>
                     <td className="td text-right tabular-nums">{pesos(r.venta)}</td>
-                    <td className={`td text-right tabular-nums ${r.venta > 0 && r.margenPct < params.margenMinimoPct ? "text-red-700" : ""}`}>{r.venta ? porcentaje(r.margenPct) : "—"}</td>
                   </tr>
                 );
               })}

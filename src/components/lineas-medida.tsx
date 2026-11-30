@@ -5,7 +5,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import type { LineaInput } from "@/app/actions";
 import { CampoNumero } from "@/components/campo-numero";
 import { CampoPesos } from "@/components/campo-pesos";
-import { decimal, fecha, pesos, porcentaje } from "@/lib/formato";
+import { decimal, fecha, pesos } from "@/lib/formato";
 import { metros2, type Comparacion } from "@/lib/medidas";
 import { AccionesLinea, type Arrastre } from "@/components/flechas-linea";
 import type { Parametros, Resultado } from "@/lib/presupuesto-calc";
@@ -211,7 +211,6 @@ export function TablaMedidas({
           <th className="th w-20">Markup</th>
           <th className="th w-28 text-right">Venta unitaria</th>
           <th className="th w-28 text-right">Venta total</th>
-          <th className="th w-16 text-right">Margen</th>
         </tr>
       </thead>
       <tbody>
@@ -269,7 +268,6 @@ export function TablaMedidas({
                   {r.venta ? pesos(Math.round((r.venta / piezasDe(l)) * 100) / 100) : "—"}
                 </td>
                 <td className="td whitespace-nowrap text-right font-semibold tabular-nums text-emerald-700">{pesos(r.venta)}</td>
-                <td className={`td whitespace-nowrap text-right tabular-nums ${r.venta > 0 && r.margenPct < params.margenMinimoPct ? "text-red-700" : ""}`}>{r.venta ? porcentaje(r.margenPct) : "—"}</td>
               </tr>
               <Comparaciones l={l} c={c} markup={r.markup} params={params} />
             </Fragment>
