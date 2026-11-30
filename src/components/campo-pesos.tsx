@@ -10,12 +10,15 @@ export function CampoPesos({
   etiqueta,
   placeholder,
   className = "input",
+  onSalir,
 }: {
   valor: number | null;
   onCambio: (v: number | null) => void;
   etiqueta: string;
   placeholder?: string;
   className?: string;
+  /** Al salir del campo (por ejemplo, para guardar). */
+  onSalir?: () => void;
 }) {
   // Mientras se edita se muestra lo que la persona escribe; al salir, el monto formateado.
   const [texto, setTexto] = useState<string | null>(null);
@@ -32,7 +35,10 @@ export function CampoPesos({
         setTexto(e.target.value);
         onCambio(parsearMonto(e.target.value));
       }}
-      onBlur={() => setTexto(null)}
+      onBlur={() => {
+        setTexto(null);
+        onSalir?.();
+      }}
     />
   );
 }
