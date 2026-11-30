@@ -64,6 +64,12 @@ const AMBAR = "bg-amber-50 text-amber-800 border-amber-200";
 export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] }) {
   const router = useRouter();
   const [filas, setFilas] = useState(iniciales);
+  // Cuando el servidor manda datos nuevos (después de guardar o de dividir), la tabla se actualiza.
+  const [recibidas, setRecibidas] = useState(iniciales);
+  if (recibidas !== iniciales) {
+    setRecibidas(iniciales);
+    setFilas(iniciales);
+  }
   const [cliente, setCliente] = useState("");
   const [area, setArea] = useState("");
   const [marca, setMarca] = useState("");
@@ -76,6 +82,11 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
   const [meses] = useState(() => opcionesMes());
   // Los filtros usan el FC N° ya guardado: si no, al escribirlo la fila desaparecería antes de guardarse.
   const [fcGuardado, setFcGuardado] = useState<Record<string, string>>(() => Object.fromEntries(iniciales.map((f) => [f.id, f.fc])));
+  const [fcRecibidos, setFcRecibidos] = useState(iniciales);
+  if (fcRecibidos !== iniciales) {
+    setFcRecibidos(iniciales);
+    setFcGuardado(Object.fromEntries(iniciales.map((f) => [f.id, f.fc])));
+  }
   const facturadaGuardada = (f: FilaFactura) => !!fcGuardado[f.id]?.trim();
 
   // Marcas: las del cliente elegido (o todas si no hay cliente).
@@ -127,6 +138,19 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
       setAviso(r?.ok ? { ok: true, texto: `${fila.codigo}: guardado` } : { ok: false, texto: `${fila.codigo}: ${r?.mensaje ?? "no se pudo guardar"}` });
       if (r?.ok) router.refresh();
     });
+  }
+
+  /**
+   * Importe de una parte: si el presupuesto está en 2 partes y la otra todavía no se facturó, la otra se ajusta
+   * sola para que entre las dos den la venta del presupuesto.
+   */
+  function guardarImporte(f: FilaFactura) {
+    guardar(f.id);
+    const otras = filas.filter((x) => x.presupuestoId === f.presupuestoId && x.id !== f.id);
+    if (otras.length === 1 && !facturada(otras[0])) {
+      const resto = Math.max(0, Math.round((f.ventaPresupuesto - f.importe) * 100) / 100);
+      if (resto !== otras[0].importe) guardar(otras[0].id, { importe: resto });
+    }
   }
 
   function accion(fn: () => Promise<{ ok: boolean; mensaje: string } | null>) {
@@ -283,13 +307,11 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                   </td>
                   <td className="td bg-zinc-50">
                     {partes > 1 ? (
-                      <CampoPesos valor={f.importe} etiqueta="Importe neto" className="input min-w-32" onCambio={(v) => set(f.id, { importe: v ?? 0 })} />
+                      <CampoPesos valor={f.importe} etiqueta="Importe neto" className="input min-w-32" onCambio={(v) => set(f.id, { importe: v ?? 0 })} onSalir={() => guardarImporte(f)} />
                     ) : (
                       <span className="block whitespace-nowrap text-right tabular-nums">{pesos(f.importe)}</span>
                     )}
-                    {partes > 1 && (
-                      <button type="button" className="mt-1 text-xs text-zinc-500 underline" onClick={() => guardar(f.id)}>Guardar importe</button>
-                    )}
+                    {partes > 1 && <span className="mt-1 block text-[11px] text-zinc-500">Escribí el importe de esta parte</span>}
                   </td>
                   <td className="td">
                     <input className="input min-w-28" aria-label="OC N°" value={f.oc} placeholder="—" onChange={(e) => set(f.id, { oc: e.target.value })} onBlur={() => guardar(f.id)} />
