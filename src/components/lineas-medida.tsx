@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import type { LineaInput } from "@/app/actions";
 import { CampoNumero } from "@/components/campo-numero";
 import { CampoPesos } from "@/components/campo-pesos";
@@ -174,23 +174,20 @@ export function TablaMedidas({
   /** false = por unidad (Merchandising): sin base, altura, m² ni costo por m². */
   conMedidas?: boolean;
 }) {
-  // Se puede cargar el costo unitario o el total: se guarda el total. Si se cargó por unidad, al cambiar las
-  // piezas se mantiene el unitario (y se recalcula el total); si se cargó el total, se mantiene el total.
-  const [porUnidad, setPorUnidad] = useState<Record<string, boolean>>({});
+  // Se puede cargar el costo unitario o el total: se guarda el total. Al cambiar las piezas se mantiene el
+  // costo unitario y se recalcula el total (2 piezas = el doble). Para otro total, se escribe el total después.
   const piezasDe = (l: LineaInput) => (l.cantidad && l.cantidad > 0 ? l.cantidad : 1);
   const unitario = (l: LineaInput) => (l.cotizacion_total == null ? null : Math.round((l.cotizacion_total / piezasDe(l)) * 100) / 100);
   function cambiarUnitario(l: LineaInput, v: number | null) {
-    setPorUnidad((m) => ({ ...m, [l.id]: true }));
     setLinea(l.id, { cotizacion_total: v == null ? null : Math.round(v * piezasDe(l) * 100) / 100 });
   }
   function cambiarTotal(l: LineaInput, v: number | null) {
-    setPorUnidad((m) => ({ ...m, [l.id]: false }));
     setLinea(l.id, { cotizacion_total: v });
   }
   function cambiarPiezas(l: LineaInput, v: number | null) {
     const u = unitario(l);
     const piezas = v && v > 0 ? v : 1;
-    setLinea(l.id, porUnidad[l.id] && u != null ? { cantidad: v, cotizacion_total: Math.round(u * piezas * 100) / 100 } : { cantidad: v });
+    setLinea(l.id, u != null ? { cantidad: v, cotizacion_total: Math.round(u * piezas * 100) / 100 } : { cantidad: v });
   }
 
   return (
