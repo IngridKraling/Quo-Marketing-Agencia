@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { aprobarPresupuesto, cambiarEstado } from "@/app/actions";
 import {
   COLOR_EJECUCION,
@@ -94,7 +94,19 @@ const enRango = (valor: string | null, desde: string, hasta: string) =>
 
 export function TablaPresupuestos({ filas }: { filas: FilaPresupuesto[] }) {
   const router = useRouter();
-  const [f, setF] = useState<Filtros>(FILTROS_VACIOS);
+  // Los filtros pueden venir en la URL (desde el Panel): ?estado=enviado&area=BTL&cliente=CCU
+  const params = useSearchParams();
+  const desdeUrl = (): Filtros => ({
+    ...FILTROS_VACIOS,
+    ...Object.fromEntries((["estado", "area", "cliente", "marca", "responsable", "eventoDesde", "eventoHasta"] as const).map((k) => [k, params.get(k) ?? ""])),
+  });
+  const [f, setF] = useState<Filtros>(desdeUrl);
+  // Si se vuelve a entrar con otros filtros en la URL (la pantalla queda en memoria), se aplican.
+  const [url, setUrl] = useState(params.toString());
+  if (url !== params.toString()) {
+    setUrl(params.toString());
+    setF(desdeUrl());
+  }
   // Estado cambiado desde la lista: se muestra al instante mientras se guarda.
   const [estados, setEstados] = useState<Record<string, Estado>>({});
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
@@ -143,7 +155,7 @@ export function TablaPresupuestos({ filas }: { filas: FilaPresupuesto[] }) {
         (!f.ejecucion || x.estado === f.ejecucion) &&
         (!f.responsable || x.responsable === f.responsable) &&
         enRango(x.fechaElaboracion, f.elaboracionDesde, f.elaboracionHasta) &&
-        enRango(x.fechaEvento, f.eventoDesde, f.eventoHasta),
+        enRango(x.fechaEvento ?? x.fechaCertificacion, f.eventoDesde, f.eventoHasta),
     );
     if (!orden) return filtradas;
     return [...filtradas].sort((a, b) => {
@@ -205,7 +217,7 @@ export function TablaPresupuestos({ filas }: { filas: FilaPresupuesto[] }) {
         {desplegable("ejecucion", "Ejecución", opciones.ejecucion, (e) => ETIQUETA_EJECUCION[e as (typeof ETAPAS_EJECUCION)[number]])}
         {desplegable("responsable", "Responsable", opciones.responsable)}
         {rango("Elaboración", "elaboracionDesde", "elaboracionHasta")}
-        {rango("Evento", "eventoDesde", "eventoHasta")}
+        {rango("Evento / certificación", "eventoDesde", "eventoHasta")}
         {hayFiltros && <button type="button" className="btn-sec" onClick={() => setF(FILTROS_VACIOS)}>Limpiar filtros</button>}
       </div>
 

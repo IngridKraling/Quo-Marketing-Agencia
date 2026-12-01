@@ -9,6 +9,19 @@ import { BASES, calcularPanel, nombreMes, ultimosMeses, type Base, type Panel, t
 
 type Area = { id: string; nombre: string };
 
+/** Un color fijo por área (según su orden en Configuración), igual en todas las pestañas. */
+const COLORES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2"];
+const colorDe = (areas: Area[], id: string) => {
+  const i = areas.findIndex((a) => a.id === id);
+  return i >= 0 && i < COLORES.length ? COLORES[i] : "#a1a1aa";
+};
+
+/** Link con los filtros del panel (área y cliente) más los que se pasen. */
+function enlace(ruta: string, filtros: Record<string, string | undefined>) {
+  const q = new URLSearchParams(Object.entries(filtros).filter((e): e is [string, string] => !!e[1]));
+  return q.size ? `${ruta}?${q}` : ruta;
+}
+
 const porcentaje = (n: number | null) => (n == null ? "—" : `${decimal(n)} %`);
 const millones = (n: number) => `${decimal(Math.round((n / 1e6) * 10) / 10)} M`;
 
@@ -88,7 +101,7 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
         ))}
       </nav>
 
-      <Numeros panel={panel} titulo={b.titulo} mes={mes} base={base} />
+      <Numeros panel={panel} titulo={b.titulo} mes={mes} base={base} filtros={{ area: area ? nombreArea : undefined, cliente: cliente || undefined }} />
 
       {!area && porArea.length > 1 && (
         <section>
@@ -97,7 +110,7 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
             {porArea.map(({ a, panel: pa }) => (
               <div key={a.id} className="card">
                 <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="font-semibold">{a.nombre}</h3>
+                  <h3 className="flex items-center gap-2 font-semibold"><span className="inline-block size-2.5 rounded-sm" style={{ background: colorDe(areas, a.id) }} aria-hidden />{a.nombre}</h3>
                   <button type="button" className="text-xs text-zinc-500 underline hover:text-zinc-900" onClick={() => { setArea(a.id); scrollTo(0, 0); }}>
                     Ver panel →
                   </button>
@@ -123,7 +136,14 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
         <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
           {b.titulo} por mes · últimos 12 meses · {nombreArea}{cliente ? ` · ${cliente}` : ""}
         </h2>
-        <Grafico serie={panel.serie} />
+        <Grafico
+          meses={panel.serie.map((x) => x.mes)}
+          series={
+            area
+              ? [{ id: area, nombre: nombreArea ?? "", color: colorDe(areas, area), valores: panel.serie.map((x) => x.monto) }]
+              : porArea.map(({ a, panel: pa }) => ({ id: a.id, nombre: a.nombre, color: colorDe(areas, a.id), valores: pa.serie.map((x) => x.monto) }))
+          }
+        />
       </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -160,24 +180,43 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
   );
 }
 
-function Tarjeta({ titulo, valor, detalle, alerta }: { titulo: string; valor: string; detalle: React.ReactNode; alerta?: boolean }) {
-  return (
-    <div className={`card ${alerta ? "border-red-300" : ""}`}>
-      <p className="text-xs font-medium text-zinc-500">{titulo}</p>
+function Tarjeta({ titulo, valor, detalle, alerta, href }: { titulo: string; valor: string; detalle: React.ReactNode; alerta?: boolean; href?: string }) {
+  const contenido = (
+    <>
+      <p className="flex items-baseline justify-between gap-2 text-xs font-medium text-zinc-500">
+        {titulo}
+        {href && <span className="shrink-0 underline group-hover:text-zinc-900">Ver →</span>}
+      </p>
       <p className={`mt-0.5 text-2xl font-bold tabular-nums ${alerta ? "text-red-700" : ""}`}>{valor}</p>
       <p className="mt-0.5 text-xs text-zinc-500">{detalle}</p>
-    </div>
+    </>
+  );
+  const clase = `card ${alerta ? "border-red-300" : ""}`;
+  // Con link, toda la tarjeta lleva a la lista con esos mismos filtros.
+  return href ? (
+    <Link href={href} className={`${clase} group block transition hover:border-zinc-400 hover:shadow-sm`}>{contenido}</Link>
+  ) : (
+    <div className={clase}>{contenido}</div>
   );
 }
 
-function Numeros({ panel, titulo, mes, base }: { panel: Panel; titulo: string; mes: string; base: Base }) {
+function Numeros({ panel, titulo, mes, base, filtros }: { panel: Panel; titulo: string; mes: string; base: Base; filtros: { area?: string; cliente?: string } }) {
   const v = panel.variacionPct;
+  // Lo vendido: en Facturación, las facturas de ese período; en Ejecución, los presupuestos con evento/certificación en el mes.
+  const finDeMes = `${mes}-${String(new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0).getDate()).padStart(2, "0")}`;
+  const verVenta =
+    base === "fac"
+      ? enlace("/facturacion", { ...filtros, mostrar: "facturado", periodo: mes })
+      : base === "eje"
+        ? enlace("/presupuestos", { ...filtros, estado: "aprobado", eventoDesde: `${mes}-01`, eventoHasta: finDeMes })
+        : undefined;
   return (
     <>
       <section className="grid gap-3 md:grid-cols-3" aria-label="Resumen del mes">
         <Tarjeta
           titulo={`${titulo} en ${nombreMes(mes)}`}
           valor={pesos(panel.venta)}
+          href={verVenta}
           detalle={
             <>
               {panel.cantidad} {panel.cantidad === 1 ? "presupuesto" : "presupuestos"}
@@ -188,15 +227,16 @@ function Numeros({ panel, titulo, mes, base }: { panel: Panel; titulo: string; m
             </>
           }
         />
-        <Tarjeta titulo="Pendiente de facturar" valor={pesos(panel.aFacturar)} detalle={`${panel.cantAFacturar} ${panel.cantAFacturar === 1 ? "presupuesto aprobado" : "presupuestos aprobados"} sin FC N°`} />
-        <Tarjeta titulo="Facturado sin cobrar" valor={pesos(panel.aCobrar)} detalle={`${panel.cantACobrar} ${panel.cantACobrar === 1 ? "factura" : "facturas"} con pago pendiente`} />
+        <Tarjeta titulo="Pendiente de facturar" href={enlace("/facturacion", { ...filtros, mostrar: "pendiente" })} valor={pesos(panel.aFacturar)} detalle={`${panel.cantAFacturar} ${panel.cantAFacturar === 1 ? "presupuesto aprobado" : "presupuestos aprobados"} sin FC N°`} />
+        <Tarjeta titulo="Facturado sin cobrar" href={enlace("/facturacion", { ...filtros, mostrar: "sin-cobrar" })} valor={pesos(panel.aCobrar)} detalle={`${panel.cantACobrar} ${panel.cantACobrar === 1 ? "factura" : "facturas"} con pago pendiente`} />
       </section>
       <section className="grid gap-3 md:grid-cols-3" aria-label="Seguimiento">
         <Tarjeta
           titulo={`⚠ Enviados sin respuesta (${DIAS_SIN_RESPUESTA} días o más)`}
           valor={String(panel.sinRespuesta)}
-          detalle={panel.sinRespuesta ? `${pesos(panel.sinRespuestaVenta)} de venta en juego · ver lista abajo` : "Ninguno"}
+          detalle={panel.sinRespuesta ? `${pesos(panel.sinRespuestaVenta)} de venta en juego` : "Ninguno"}
           alerta={panel.sinRespuesta > 0}
+          href={enlace("/presupuestos", { ...filtros, estado: "enviado" })}
         />
         <Tarjeta
           titulo="Tasa de aprobación · últimos 3 meses"
@@ -257,13 +297,19 @@ function Enviados({ panel }: { panel: Panel }) {
   );
 }
 
-/** Barras por mes (una sola serie), con el monto al pasar el mouse. */
-function Grafico({ serie }: { serie: { mes: string; monto: number }[] }) {
+type Serie = { id: string; nombre: string; color: string; valores: number[] };
+
+/**
+ * Barras por mes. Con varias áreas, cada barra se apila por área (un color fijo por área, con leyenda); al pasar el
+ * mouse se ve el detalle de cada área y el total.
+ */
+function Grafico({ meses, series }: { meses: string[]; series: Serie[] }) {
   const [activo, setActivo] = useState<number | null>(null);
-  const W = 1000, H = 240, izq = 48, abajo = 24, arriba = 18;
-  const max = Math.max(...serie.map((s) => s.monto), 1) * 1.1;
+  const W = 1000, H = 240, izq = 48, abajo = 24, arriba = 18, GAP = 2;
+  const totales = meses.map((_, i) => series.reduce((s, x) => s + x.valores[i], 0));
+  const max = Math.max(...totales, 1) * 1.1;
   const alto = H - abajo - arriba;
-  const paso = (W - izq) / serie.length;
+  const paso = (W - izq) / meses.length;
   const ancho = Math.min(40, paso * 0.55);
   // Líneas de guía en números redondos.
   const bruto = max / 3;
@@ -271,50 +317,80 @@ function Grafico({ serie }: { serie: { mes: string; monto: number }[] }) {
   const guia = [1, 2, 5, 10].map((m) => m * potencia).find((g) => g >= bruto) ?? bruto;
   const guias = Array.from({ length: Math.floor(max / guia) + 1 }, (_, i) => i * guia);
   const y = (v: number) => arriba + alto - (v / max) * alto;
-  const ultimo = serie.length - 1;
+  const ultimo = meses.length - 1;
+  const varias = series.length > 1;
 
-  if (serie.every((s) => !s.monto)) return <p className="py-8 text-center text-sm text-zinc-500">Todavía no hay ventas para mostrar con estos filtros.</p>;
+  if (totales.every((t) => !t)) return <p className="py-8 text-center text-sm text-zinc-500">Todavía no hay ventas para mostrar con estos filtros.</p>;
+
+  /** Rectángulo con las esquinas de arriba redondeadas (solo el segmento de más arriba de cada barra). */
+  const barra = (x: number, top: number, bottom: number, redondear: boolean) => {
+    const r = redondear ? Math.min(4, ancho / 2, (bottom - top) / 2) : 0;
+    return `M${x},${bottom} V${top + r} Q${x},${top} ${x + r},${top} H${x + ancho - r} Q${x + ancho},${top} ${x + ancho},${top + r} V${bottom} Z`;
+  };
 
   return (
-    <div className="mt-2 overflow-x-auto">
-    <div className="relative min-w-[640px]">
-      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={`Ventas por mes de ${nombreMes(serie[0].mes)} a ${nombreMes(serie[ultimo].mes)}`}>
-        {guias.map((g) => (
-          <g key={g}>
-            <line x1={izq} x2={W} y1={y(g)} y2={y(g)} stroke="#ececec" />
-            <text x={izq - 6} y={y(g) + 4} textAnchor="end" fontSize={11} fill="#71717a">{g ? millones(g) : "0"}</text>
-          </g>
-        ))}
-        {serie.map((s, i) => {
-          const x = izq + i * paso + (paso - ancho) / 2;
-          const top = y(s.monto);
-          const r = Math.min(4, ancho / 2, (arriba + alto - top) / 2);
-          return (
-            <g key={s.mes} onMouseEnter={() => setActivo(i)} onMouseLeave={() => setActivo(null)}>
-              {s.monto > 0 && (
-                <path
-                  d={`M${x},${arriba + alto} V${top + r} Q${x},${top} ${x + r},${top} H${x + ancho - r} Q${x + ancho},${top} ${x + ancho},${top + r} V${arriba + alto} Z`}
-                  fill={activo === i ? "#1d63b8" : "#257de0"}
-                />
-              )}
-              {i === ultimo && s.monto > 0 && (
-                <text x={x + ancho / 2} y={top - 6} textAnchor="middle" fontSize={11} fontWeight={600} fill="#18181b">{millones(s.monto)}</text>
-              )}
-              <text x={x + ancho / 2} y={H - 6} textAnchor="middle" fontSize={11} fill="#71717a">{nombreMes(s.mes)}</text>
-              <rect x={izq + i * paso} y={arriba} width={paso} height={alto} fill="transparent" />
-            </g>
-          );
-        })}
-      </svg>
-      {activo != null && (
-        <div
-          className="pointer-events-none absolute -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-zinc-900 px-2 py-1 text-xs text-white"
-          style={{ left: `${((izq + activo * paso + paso / 2) / W) * 100}%`, top: `${(y(serie[activo].monto) / H) * 100}%` }}
-        >
-          {nombreMes(serie[activo].mes)}: <b className="tabular-nums">{pesos(serie[activo].monto)}</b>
-        </div>
+    <div className="mt-2">
+      {varias && (
+        <ul className="mb-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-600" aria-label="Áreas">
+          {series.map((s) => (
+            <li key={s.id} className="flex items-center gap-1.5">
+              <span className="inline-block size-2.5 rounded-sm" style={{ background: s.color }} aria-hidden />
+              {s.nombre}
+            </li>
+          ))}
+        </ul>
       )}
-    </div>
+      <div className="overflow-x-auto">
+        <div className="relative min-w-[640px]">
+          <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={`Ventas por mes de ${nombreMes(meses[0])} a ${nombreMes(meses[ultimo])}`}>
+            {guias.map((g) => (
+              <g key={g}>
+                <line x1={izq} x2={W} y1={y(g)} y2={y(g)} stroke="#ececec" />
+                <text x={izq - 6} y={y(g) + 4} textAnchor="end" fontSize={11} fill="#71717a">{g ? millones(g) : "0"}</text>
+              </g>
+            ))}
+            {meses.map((mes, i) => {
+              const x = izq + i * paso + (paso - ancho) / 2;
+              // Segmentos de abajo hacia arriba en el orden de las áreas, con 2 px de separación.
+              const conValor = series.filter((s) => s.valores[i] > 0);
+              let base = arriba + alto;
+              const segmentos = conValor.map((s, k) => {
+                const h = (s.valores[i] / max) * alto;
+                const bottom = base;
+                const top = bottom - h + (k < conValor.length - 1 ? GAP : 0);
+                base = bottom - h;
+                return <path key={s.id} d={barra(x, Math.min(top, bottom), bottom, k === conValor.length - 1)} fill={s.color} opacity={activo == null || activo === i ? 1 : 0.55} />;
+              });
+              return (
+                <g key={mes} onMouseEnter={() => setActivo(i)} onMouseLeave={() => setActivo(null)}>
+                  {segmentos}
+                  {i === ultimo && totales[i] > 0 && (
+                    <text x={x + ancho / 2} y={y(totales[i]) - 6} textAnchor="middle" fontSize={11} fontWeight={600} fill="#18181b">{millones(totales[i])}</text>
+                  )}
+                  <text x={x + ancho / 2} y={H - 6} textAnchor="middle" fontSize={11} fill="#71717a">{nombreMes(mes)}</text>
+                  <rect x={izq + i * paso} y={arriba} width={paso} height={alto} fill="transparent" />
+                </g>
+              );
+            })}
+          </svg>
+          {activo != null && (
+            <div
+              className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-md bg-zinc-900 px-2.5 py-1.5 text-xs text-white shadow"
+              style={{ left: `${((izq + activo * paso + paso / 2) / W) * 100}%`, top: `${(y(totales[activo]) / H) * 100}%` }}
+            >
+              <p className="font-semibold">{nombreMes(meses[activo])}</p>
+              {varias &&
+                series.map((s) => (
+                  <p key={s.id} className="flex items-center gap-1.5 whitespace-nowrap">
+                    <span className="inline-block size-2 rounded-sm" style={{ background: s.color }} aria-hidden />
+                    {s.nombre}: <span className="tabular-nums">{pesos(s.valores[activo])}</span>
+                  </p>
+                ))}
+              <p className="whitespace-nowrap">{varias ? "Total: " : ""}<b className="tabular-nums">{pesos(totales[activo])}</b></p>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
