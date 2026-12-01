@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   dividirFacturaPresupuesto,
   guardarFacturaPresupuesto,
@@ -89,6 +89,8 @@ const SI_NO = "rounded-md border px-2 py-1 text-xs font-medium";
 const VERDE = "bg-green-100 text-green-800 border-green-300";
 const AMBAR = "bg-amber-50 text-amber-800 border-amber-200";
 
+type Mostrar = "todo" | "pendiente" | "facturado" | "sin-cobrar";
+
 export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] }) {
   const router = useRouter();
   const [filas, setFilas] = useState(iniciales);
@@ -98,10 +100,30 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
     setRecibidas(iniciales);
     setFilas(iniciales);
   }
-  const [cliente, setCliente] = useState("");
-  const [area, setArea] = useState("");
+  // Los filtros pueden venir en la URL (desde el Panel): ?mostrar=sin-cobrar&periodo=2026-11&area=BTL&cliente=CCU
+  const params = useSearchParams();
+  const desdeUrl = () => ({
+    cliente: params.get("cliente") ?? "",
+    area: params.get("area") ?? "",
+    periodo: params.get("periodo") ?? "",
+    mostrar: (["pendiente", "facturado", "sin-cobrar", "todo"].includes(params.get("mostrar") ?? "") ? params.get("mostrar") : "pendiente") as Mostrar,
+  });
+  const [cliente, setCliente] = useState(() => desdeUrl().cliente);
+  const [area, setArea] = useState(() => desdeUrl().area);
   const [marca, setMarca] = useState("");
-  const [mostrar, setMostrar] = useState<"" | "pendiente" | "facturado">("pendiente");
+  const [periodo, setPeriodo] = useState(() => desdeUrl().periodo);
+  const [mostrar, setMostrar] = useState<Mostrar>(() => desdeUrl().mostrar);
+  // Si se vuelve a entrar con otros filtros en la URL (la pantalla queda en memoria), se aplican.
+  const [url, setUrl] = useState(params.toString());
+  if (url !== params.toString()) {
+    const d = desdeUrl();
+    setUrl(params.toString());
+    setCliente(d.cliente);
+    setArea(d.area);
+    setPeriodo(d.periodo);
+    setMostrar(d.mostrar);
+    setMarca("");
+  }
   const [texto, setTexto] = useState("");
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   const [verDetalle, setVerDetalle] = useState(false);
@@ -124,6 +146,11 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
     [iniciales, cliente],
   );
   const areas = useMemo(() => [...new Set(iniciales.map((f) => f.area).filter((a): a is string => !!a))].sort(alfabetico), [iniciales]);
+  // Períodos cargados (el más nuevo primero), más el de la URL si todavía no tiene filas.
+  const periodos = useMemo(
+    () => [...new Set([...iniciales.map((f) => f.periodo), periodo].filter(Boolean))].sort().reverse(),
+    [iniciales, periodo],
+  );
   const clientes = useMemo(() => [...new Set(iniciales.map((f) => f.cliente).filter((c): c is string => !!c))].sort(alfabetico), [iniciales]);
 
   // Sin orden elegido: partes del mismo presupuesto juntas, presupuestos por código. El orden por columna usa
@@ -146,12 +173,16 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
           (!cliente || f.cliente === cliente) &&
           (!area || f.area === area) &&
           (!marca || f.marca === marca) &&
-          (!mostrar || (mostrar === "facturado" ? facturadaGuardada(f) : !facturadaGuardada(f))) &&
+          (!periodo || f.periodo === periodo) &&
+          (mostrar === "todo" ||
+            (mostrar === "pendiente" && !facturadaGuardada(f)) ||
+            (mostrar === "facturado" && facturadaGuardada(f)) ||
+            (mostrar === "sin-cobrar" && facturadaGuardada(f) && !f.pagada)) &&
           (!t || `${f.codigo} ${detalle(f)} ${f.oc} ${f.fc}`.toLowerCase().includes(t)),
       )
       .sort((a, b) => porColumna(a, b) || porCodigo(a, b));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- facturadaGuardada depende de fcGuardado
-  }, [filas, cliente, area, marca, mostrar, texto, fcGuardado, orden, guardadas]);
+  }, [filas, cliente, area, marca, periodo, mostrar, texto, fcGuardado, orden, guardadas]);
 
   // Primer clic: importe y período de mayor a menor, textos de A a Z. Segundo clic: al revés.
   function ordenarPor(col: Columna, numero?: boolean) {
@@ -273,7 +304,15 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
           <select className="input mt-1 block w-48" value={mostrar} onChange={(e) => setMostrar(e.target.value as typeof mostrar)}>
             <option value="pendiente">Pendiente de facturar</option>
             <option value="facturado">Facturado</option>
-            <option value="">Todo</option>
+            <option value="sin-cobrar">Facturado sin cobrar</option>
+            <option value="todo">Todo</option>
+          </select>
+        </label>
+        <label className="text-xs text-zinc-500">
+          Período
+          <select className="input mt-1 block w-28" value={periodo} onChange={(e) => setPeriodo(e.target.value)}>
+            <option value="">Todos</option>
+            {periodos.map((m) => <option key={m} value={m}>{nombreMes(m)}</option>)}
           </select>
         </label>
         <span className="flex-1" />
