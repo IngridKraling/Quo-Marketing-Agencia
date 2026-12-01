@@ -31,7 +31,7 @@ function estadoFacturacion(filas: { fc_numero: string | null }[]): FilaPresupues
 
 async function Listado() {
   const supabase = await createClient();
-  const [{ data, error }, params, listaTramos] = await Promise.all([
+  const [{ data, error }, params, listaTramos, { data: clientes }, { data: areas }] = await Promise.all([
     supabase
       .from("presupuestos")
       .select(
@@ -41,9 +41,11 @@ async function Listado() {
       .order("created_at", { ascending: false }),
     parametros(),
     tramos(),
+    supabase.from("clientes").select("id, nombre"),
+    supabase.from("areas").select("id, nombre"),
   ]);
   if (error) return <p className="text-red-700">{error.message}</p>;
-  if (!data.length) return <p className="card text-sm text-zinc-500">Todavía no hay presupuestos.</p>;
+  // Aunque no haya ninguno guardado, la tabla se muestra: puede haber uno nuevo a medias (sin guardar).
 
   // Los totales se calculan acá; filtrar y ordenar se hace en el navegador, sin volver a consultar.
   const filas: FilaPresupuesto[] = data.map((p) => {
@@ -75,5 +77,9 @@ async function Listado() {
     };
   });
 
-  return <TablaPresupuestos filas={filas} />;
+  const nombres = {
+    clientes: Object.fromEntries((clientes ?? []).map((c) => [c.id, c.nombre])),
+    areas: Object.fromEntries((areas ?? []).map((a) => [a.id, a.nombre])),
+  };
+  return <TablaPresupuestos filas={filas} nombres={nombres} />;
 }
