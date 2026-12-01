@@ -322,6 +322,21 @@ export async function cambiarEstado(id: string, estado: Estado): Promise<Resulta
 }
 
 /**
+ * Trade: fecha de certificación (último paso de la ejecución). Se carga con el presupuesto ya aprobado y no cambia
+ * el estado: se puede haber facturado antes o después.
+ */
+export async function guardarFechaCertificacion(id: string, fecha: string | null): Promise<Resultado> {
+  if (fecha != null && !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return error("Fecha inválida");
+  const supabase = await db();
+  const { error: e } = await supabase.from("presupuestos").update({ fecha_certificacion: fecha }).eq("id", id);
+  if (e) return error(e.message);
+  revalidatePath("/presupuestos");
+  revalidatePath(`/presupuestos/${id}`);
+  revalidatePath("/panel");
+  return { ok: true, mensaje: fecha ? "Fecha de certificación guardada" : "Fecha de certificación borrada" };
+}
+
+/**
  * Copia un presupuesto como uno nuevo en borrador (versión 1, con su propio ID): mismos datos y líneas
  * presupuestadas, sin fechas de evento ni de envío, sin costos reales ni facturación.
  */

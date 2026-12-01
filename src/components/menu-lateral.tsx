@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
 const ICONOS: Record<string, ReactNode> = {
+  panel: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   presupuestos: <path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6" />,
   facturacion: <path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3" />,
   conceptos: <path d="M4 6h16M4 12h16M4 18h10" />,
@@ -21,6 +22,7 @@ const Icono = ({ nombre }: { nombre: string }) => (
 );
 
 const LINKS = [
+  { href: "/panel", label: "Panel", icono: "panel" },
   { href: "/presupuestos", label: "Presupuestos", icono: "presupuestos" },
   { href: "/facturacion", label: "Facturación", icono: "facturacion" },
   { href: "/conceptos", label: "Conceptos", icono: "conceptos" },

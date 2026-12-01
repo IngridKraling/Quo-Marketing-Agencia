@@ -32,7 +32,7 @@ async function Listado() {
     supabase
       .from("presupuestos")
       .select(
-        "id, codigo, titulo, marca, responsable, estado, version, area_id, fecha_elaboracion, fecha_evento, fecha_envio, clientes(nombre), areas(nombre), presupuesto_lineas(*), presupuesto_facturas(fc_numero)",
+        "id, codigo, titulo, marca, responsable, estado, version, area_id, fecha_elaboracion, fecha_evento, fecha_envio, fecha_certificacion, clientes(nombre), areas(nombre), presupuesto_lineas(*), presupuesto_facturas(fc_numero)",
       )
       .order("created_at", { ascending: false }),
     parametros(),
@@ -59,6 +59,7 @@ async function Listado() {
       fechaElaboracion: p.fecha_elaboracion,
       fechaEvento: p.fecha_evento,
       fechaEnvio: p.fecha_envio,
+      fechaCertificacion: p.fecha_certificacion,
       costo: r.costo,
       venta: r.venta,
       costoReal: reales.length ? reales.reduce((s, x) => s + x, 0) : null,

@@ -7,6 +7,7 @@ import {
   aprobarPresupuesto,
   aprobarVersion,
   duplicarPresupuesto,
+  guardarFechaCertificacion,
   cambiarEstado,
   crearNuevaVersion,
   guardarPresupuesto,
@@ -99,9 +100,11 @@ type Props = {
   hoy: string;
   /** Nombre (o email) del usuario que creó el presupuesto. */
   elaboradoPor?: string | null;
+  /** Trade: fecha de certificación (se carga con el presupuesto aprobado). */
+  fechaCertificacion?: string | null;
 };
 
-export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versiones = [], referencias, hoy, elaboradoPor }: Props) {
+export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versiones = [], referencias, hoy, elaboradoPor, fechaCertificacion = null }: Props) {
   // Un presupuesto nuevo siempre arranca con ids de línea nuevos: si se reutilizaran (por ejemplo, porque la
   // página quedó en memoria), al guardar se moverían las líneas de otro presupuesto con esos mismos ids.
   // Además, en las líneas por medida se aplica desde el arranque la regla de "mismo costo → mismo markup".
@@ -443,6 +446,22 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                       >
                         {ETAPAS_EJECUCION.map((e) => <option key={e} value={e} className="bg-white text-zinc-900">{ETIQUETA_EJECUCION[e]}</option>)}
                       </select>
+                    </label>
+                  )}
+                  {/* Trade (áreas sin evento): fecha de certificación, el último paso. No cambia el estado. */}
+                  {congelado && cat.areas.find((a) => a.id === p.area_id)?.conEvento === false && (
+                    <label className="col-span-2 text-sm">Fecha de certificación
+                      <input
+                        type="date"
+                        className="input mt-1"
+                        defaultValue={fechaCertificacion ?? ""}
+                        disabled={pendiente}
+                        onBlur={(e) => {
+                          const v = e.target.value || null;
+                          if (v !== fechaCertificacion) ejecutar(() => guardarFechaCertificacion(p.id!, v));
+                        }}
+                      />
+                      <span className="mt-1 block text-xs text-zinc-500">Cuando está todo terminado en el PDV.</span>
                     </label>
                   )}
                 </div>
