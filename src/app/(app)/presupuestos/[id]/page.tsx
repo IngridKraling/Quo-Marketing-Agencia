@@ -77,6 +77,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
         referencias={referencias}
         hoy={hoy()}
         fechaCertificacion={p.fecha_certificacion}
+        actualizado={p.updated_at}
         elaboradoPor={autor ? autor.nombre || autor.email : null}
         inicial={{
           id: p.id,

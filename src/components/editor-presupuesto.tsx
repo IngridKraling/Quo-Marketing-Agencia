@@ -40,6 +40,7 @@ import { aLinea, agruparPorRubro, arrastrarLinea, arrastrarRubro, lineaDesdeConc
 import { comparar, type Comparacion, type Referencia } from "@/lib/medidas";
 import { TablaMedidas, medidaDe } from "@/components/lineas-medida";
 import { AccionesLinea, useArrastre, type Arrastre } from "@/components/flechas-linea";
+import { useBorradorLocal } from "@/components/borrador-local";
 
 const UNIDADES = ["Hora", "Unidad", "Día", "Jornada", "Servicio"];
 
@@ -103,9 +104,11 @@ type Props = {
   elaboradoPor?: string | null;
   /** Trade: fecha de certificación (se carga con el presupuesto aprobado). */
   fechaCertificacion?: string | null;
+  /** Última modificación guardada (para saber si los cambios sin guardar del navegador son de esta versión). */
+  actualizado?: string | null;
 };
 
-export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versiones = [], referencias, hoy, elaboradoPor, fechaCertificacion = null }: Props) {
+export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versiones = [], referencias, hoy, elaboradoPor, fechaCertificacion = null, actualizado = null }: Props) {
   // Un presupuesto nuevo siempre arranca con ids de línea nuevos: si se reutilizaran (por ejemplo, porque la
   // página quedó en memoria), al guardar se moverían las líneas de otro presupuesto con esos mismos ids.
   // Además, en las líneas por medida se aplica desde el arranque la regla de "mismo costo → mismo markup".
@@ -120,6 +123,15 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
   const [pendiente, startTransition] = useTransition();
   const router = useRouter();
   const congelado = estaCongelado(estado);
+  // Cambios sin guardar: quedan en este navegador si se sale (ej. a Conceptos) y se recuperan al volver.
+  const borrador = useBorradorLocal({
+    clave: `quo-borrador:${inicial.id ?? "nuevo"}`,
+    base: actualizado,
+    activo: !congelado,
+    inicial: arranque,
+    actual: p,
+    aplicar: setP,
+  });
   // Parámetros del área del presupuesto, con el markup por tramo resuelto según el costo total (Trade).
   const params = conTramo(p.lineas.map(aLinea), paramsDeArea(cat.parametros, cat.tramos, p.area_id));
 
@@ -231,7 +243,10 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
     ejecutar(
       () => guardarPresupuesto({ ...p, lineas: ordenarLineas() }),
       // Al guardar se vuelve al listado de presupuestos.
-      () => router.push("/presupuestos"),
+      () => {
+        borrador.limpiar();
+        router.push("/presupuestos");
+      },
     );
 
   const aprobar = () =>
@@ -239,15 +254,47 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
       const g = await guardarPresupuesto({ ...p, lineas: ordenarLineas() });
       if (!g?.ok || !p.id) return g;
       return aprobarPresupuesto(p.id);
+    }, () => {
+      borrador.limpiar();
+      router.refresh();
     });
 
   // "Aprobado" se hace con el botón "Aprobar y congelar" (guarda antes de aprobar).
   // Estado comercial y, si está aprobado, etapa de ejecución. "Aprobado" se hace con el botón (guarda y valida).
   const comercial = estadoComercial(estado);
   const opcionesEstado = opcionesComerciales(estado).filter((e) => e !== "aprobado" || congelado);
+  // "01/12 a las 11:52" (hora de Argentina).
+  const hora = (ms: number) => {
+    const d = new Date(ms);
+    const tz = { timeZone: "America/Argentina/Buenos_Aires" } as const;
+    const dia = d.toLocaleDateString("es-AR", { ...tz, day: "2-digit", month: "2-digit" });
+    const hs = d.toLocaleTimeString("es-AR", { ...tz, hour: "2-digit", minute: "2-digit", hour12: false });
+    return `${dia} a las ${hs}`;
+  };
 
   return (
     <div className="space-y-4">
+      {borrador.aviso?.tipo === "recuperado" && (
+        <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">
+          <span>
+            Recuperamos los cambios <b>sin guardar</b> del {hora(borrador.aviso.guardadoEn)}. Acordate de tocar <b>Guardar borrador</b>.
+          </span>
+          <button
+            type="button"
+            className="underline hover:text-amber-950"
+            onClick={() => window.confirm("¿Descartar los cambios sin guardar y volver a lo último guardado?") && borrador.descartar()}
+          >
+            {p.id ? "Descartar cambios" : "Descartar y empezar de cero"}
+          </button>
+        </div>
+      )}
+      {borrador.aviso?.tipo === "pregunta" && (
+        <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">
+          <span>Hay cambios sin guardar del {hora(borrador.aviso.guardadoEn)}, de antes de la última vez que se guardó este presupuesto.</span>
+          <button type="button" className="btn-sec" onClick={borrador.recuperar}>Recuperarlos</button>
+          <button type="button" className="underline" onClick={borrador.descartar}>Descartarlos</button>
+        </div>
+      )}
       {congelado ? (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
           🔒 Versión {version} aprobada · solo lectura. Para cambiarla, creá una nueva versión (los costos reales cargados se mantienen).
@@ -405,7 +452,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               {estado === "enviado" && p.id && (
                 <button
                   className="btn-sec"
-                  onClick={() => ejecutar(() => crearNuevaVersion(p.id!))}
+                  onClick={() => ejecutar(() => crearNuevaVersion(p.id!), () => { borrador.limpiar(); router.refresh(); })}
                   disabled={pendiente}
                   title="Guarda la versión que se mandó al cliente y abre una nueva para modificar"
                 >
@@ -495,7 +542,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                               title="El cliente aprobó esta versión"
                               onClick={() => {
                                 if (window.confirm(`¿Aprobar la versión ${v.version}? La versión ${version} queda guardada en Versiones.`)) {
-                                  ejecutar(() => aprobarVersion(p.id!, v.version));
+                                  ejecutar(() => aprobarVersion(p.id!, v.version), () => { borrador.limpiar(); router.refresh(); });
                                 }
                               }}
                             >
@@ -522,7 +569,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                       window.confirm(
                         `¿Eliminar ${codigo ?? "este presupuesto"}${p.titulo ? ` · ${p.titulo}` : ""}?\n\n` +
                           "Va a la Papelera: deja de verse en Presupuestos, Facturación y Panel. Se puede restaurar desde Presupuestos → Papelera.",
-                      ) && ejecutar(() => eliminarPresupuesto(p.id!), () => router.push("/presupuestos"))
+                      ) && ejecutar(() => eliminarPresupuesto(p.id!), () => { borrador.limpiar(); router.push("/presupuestos"); })
                     }
                   >
                     Eliminar presupuesto

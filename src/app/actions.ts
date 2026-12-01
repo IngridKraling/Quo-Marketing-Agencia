@@ -88,8 +88,14 @@ export async function guardarPresupuesto(input: PresupuestoInput): Promise<{ ok:
   if (!parsed.success) return error(parsed.error.issues[0]?.message ?? "Datos inválidos");
   const { id, lineas: lineasRecibidas, ...cabecera } = parsed.data;
   // Un presupuesto nuevo nunca reutiliza ids de línea: si no, el upsert movería líneas de otro presupuesto.
-  const lineas = id ? lineasRecibidas : lineasRecibidas.map((l) => ({ ...l, id: crypto.randomUUID() }));
+  const conIds = id ? lineasRecibidas : lineasRecibidas.map((l) => ({ ...l, id: crypto.randomUUID() }));
   const supabase = await db();
+  // Si mientras se armaba se eliminó un concepto del catálogo (ej. cambios recuperados del navegador), la línea
+  // queda con su texto y precio pero sin el vínculo, en vez de fallar al guardar.
+  const idsConcepto = [...new Set(conIds.map((l) => l.concepto_id).filter((x): x is string => !!x))];
+  const { data: existentes } = idsConcepto.length ? await supabase.from("conceptos").select("id").in("id", idsConcepto) : { data: [] };
+  const hay = new Set((existentes ?? []).map((c) => c.id as string));
+  const lineas = conIds.map((l) => (l.concepto_id && !hay.has(l.concepto_id) ? { ...l, concepto_id: null } : l));
 
   let presupuestoId = id;
   if (presupuestoId) {
