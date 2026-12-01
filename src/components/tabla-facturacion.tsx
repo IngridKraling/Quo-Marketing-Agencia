@@ -11,6 +11,8 @@ import {
 } from "@/app/actions";
 import { CampoPesos } from "@/components/campo-pesos";
 import { VolverAlPanel } from "@/components/volver-al-panel";
+import { descargarXlsx, type ColumnaExcel } from "@/lib/excel";
+import { hoy } from "@/lib/formato";
 import { pesos } from "@/lib/formato";
 import { alfabetico } from "@/lib/opciones";
 import { PRIMER_MES } from "@/lib/panel";
@@ -344,12 +346,42 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
         <p className={`rounded-md px-3 py-2 text-sm ${aviso.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`} role="status">{aviso.texto}</p>
       )}
 
-      <p className="text-sm text-zinc-500">
-        Clic en el título de una columna para ordenar.
-        {orden && (
-          <button type="button" className="ml-2 underline" onClick={() => setOrden(null)}>Volver al orden por ID</button>
-        )}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-zinc-500">
+          {visibles.length} {visibles.length === 1 ? "fila" : "filas"} · Clic en el título de una columna para ordenar.
+          {orden && (
+            <button type="button" className="ml-2 underline" onClick={() => setOrden(null)}>Volver al orden por ID</button>
+          )}
+        </p>
+        <button
+          type="button"
+          className="btn-sec"
+          disabled={!visibles.length}
+          title="Baja a Excel las filas que se ven, con los filtros y el orden elegidos"
+          onClick={() => {
+            const columnas: ColumnaExcel<FilaFactura>[] = [
+              { titulo: "Período", valor: (f) => (f.periodo ? nombreMes(f.periodo) : null), ancho: 10 },
+              { titulo: "Área", valor: (f) => f.area, ancho: 18 },
+              { titulo: "Cliente", valor: (f) => f.cliente, ancho: 22 },
+              { titulo: "Marca", valor: (f) => f.marca, ancho: 18 },
+              { titulo: "Proyecto", valor: (f) => f.titulo, ancho: 34 },
+              { titulo: "ID", valor: (f) => f.codigo, ancho: 16 },
+              { titulo: "Parte", valor: (f) => ((partesPorPpto.get(f.presupuestoId) ?? 1) > 1 ? `${f.orden + 1} de ${partesPorPpto.get(f.presupuestoId)}` : null), ancho: 8 },
+              { titulo: "Importe neto", valor: (f) => f.importe, tipo: "pesos", ancho: 16 },
+              { titulo: "OC N°", valor: (f) => f.oc, ancho: 14 },
+              { titulo: "FC N°", valor: (f) => f.fc, ancho: 16 },
+              { titulo: "Estado", valor: (f) => (facturada(f) ? "Facturado" : "Pendiente de facturar"), ancho: 20 },
+              { titulo: "FC enviada", valor: (f) => (f.fcEnviada ? "Sí" : "No"), ancho: 11 },
+              { titulo: "Pago", valor: (f) => (f.pagada ? "Pagada" : "Pendiente"), ancho: 11 },
+              { titulo: "Comentarios", valor: (f) => f.comentarios, ancho: 30 },
+              { titulo: "Venta del presupuesto", valor: (f) => f.ventaPresupuesto, tipo: "pesos", ancho: 18 },
+            ];
+            descargarXlsx(`facturacion-${hoy()}`, "Facturación", columnas, visibles);
+          }}
+        >
+          Descargar Excel
+        </button>
+      </div>
 
       <div className="card overflow-x-auto p-0">
         <table className="w-full min-w-[1620px]">

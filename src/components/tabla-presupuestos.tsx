@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { VolverAlPanel } from "@/components/volver-al-panel";
+import { descargarXlsx, type ColumnaExcel } from "@/lib/excel";
 import { aprobarPresupuesto, cambiarEstado } from "@/app/actions";
 import {
   COLOR_EJECUCION,
@@ -61,6 +62,28 @@ const COLUMNAS: { col: Columna; titulo: string; numero?: boolean }[] = [
   { col: "costo", titulo: "Costo", numero: true },
   { col: "venta", titulo: "Venta", numero: true },
   { col: "costoReal", titulo: "Costo real", numero: true },
+];
+
+const FACTURACION_TEXTO = { pendiente: "Pendiente", parcial: "Facturado en parte", facturado: "Facturado" } as const;
+/** Columnas del Excel: lo mismo que la tabla, con cliente y marca separados y las fechas de envío y certificación. */
+const COLUMNAS_EXCEL: ColumnaExcel<FilaPresupuesto>[] = [
+  { titulo: "ID", valor: (f) => f.codigo, ancho: 16 },
+  { titulo: "Cliente", valor: (f) => f.cliente, ancho: 22 },
+  { titulo: "Marca", valor: (f) => f.marca, ancho: 18 },
+  { titulo: "Proyecto", valor: (f) => f.titulo, ancho: 34 },
+  { titulo: "Responsable", valor: (f) => f.responsable, ancho: 16 },
+  { titulo: "Área", valor: (f) => f.area, ancho: 18 },
+  { titulo: "Elaboración", valor: (f) => f.fechaElaboracion, tipo: "fecha", ancho: 12 },
+  { titulo: "Evento", valor: (f) => f.fechaEvento, tipo: "fecha", ancho: 12 },
+  { titulo: "Certificación", valor: (f) => f.fechaCertificacion, tipo: "fecha", ancho: 13 },
+  { titulo: "Enviado", valor: (f) => f.fechaEnvio, tipo: "fecha", ancho: 12 },
+  { titulo: "Estado", valor: (f) => ETIQUETA_ESTADO[estadoComercial(f.estado)], ancho: 12 },
+  { titulo: "Ejecución", valor: (f) => (estaCongelado(f.estado) ? ETIQUETA_EJECUCION[f.estado as (typeof ETAPAS_EJECUCION)[number]] : null), ancho: 14 },
+  { titulo: "Versión", valor: (f) => f.version, tipo: "numero", ancho: 8 },
+  { titulo: "Costo", valor: (f) => f.costo, tipo: "pesos", ancho: 16 },
+  { titulo: "Venta", valor: (f) => f.venta, tipo: "pesos", ancho: 16 },
+  { titulo: "Costo real", valor: (f) => f.costoReal, tipo: "pesos", ancho: 16 },
+  { titulo: "Facturación", valor: (f) => (f.facturacion ? FACTURACION_TEXTO[f.facturacion] : null), ancho: 18 },
 ];
 
 /** Valor con el que se ordena cada columna (null = sin dato, va siempre al final). */
@@ -228,10 +251,21 @@ export function TablaPresupuestos({ filas }: { filas: FilaPresupuesto[] }) {
           {aviso.texto}
         </p>
       )}
-      <p className="text-sm text-zinc-500">
-        {visibles.length === filas.length ? `${filas.length} presupuestos` : `${visibles.length} de ${filas.length} presupuestos`}
-        {" · "}Clic en el título de una columna para ordenar.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-zinc-500">
+          {visibles.length === filas.length ? `${filas.length} presupuestos` : `${visibles.length} de ${filas.length} presupuestos`}
+          {" · "}Clic en el título de una columna para ordenar.
+        </p>
+        <button
+          type="button"
+          className="btn-sec"
+          disabled={!visibles.length}
+          title="Baja a Excel los presupuestos que se ven, con los filtros y el orden elegidos"
+          onClick={() => descargarXlsx(`presupuestos-${hoy()}`, "Presupuestos", COLUMNAS_EXCEL, visibles.map((x) => ({ ...x, estado: estados[x.id] ?? x.estado })))}
+        >
+          Descargar Excel
+        </button>
+      </div>
 
       <div className="card overflow-x-auto p-0">
         <table className="w-full min-w-[1250px]">
