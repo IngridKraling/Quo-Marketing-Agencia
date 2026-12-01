@@ -6,7 +6,8 @@ import { ReiniciarAlEntrar } from "@/components/reiniciar-al-entrar";
 import { createClient } from "@/lib/supabase/server";
 import { numONull } from "@/lib/presupuesto-calc";
 import { catalogo, referenciasMedidas } from "@/lib/servicios/datos";
-import { hoy } from "@/lib/formato";
+import { fecha, hoy } from "@/lib/formato";
+import { AccionesPapelera } from "@/components/acciones-papelera";
 
 export default function Page({ params }: PageProps<"/presupuestos/[id]">) {
   return (
@@ -29,6 +30,22 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   const { data: autor } = p.created_by
     ? await supabase.from("usuarios").select("nombre, email").eq("id", p.created_by).maybeSingle()
     : { data: null };
+
+  // En la Papelera: no se edita; se puede restaurar o borrar definitivamente.
+  if (p.eliminado_at) {
+    return (
+      <div className="space-y-4">
+        <h1 className="text-xl font-semibold">{p.codigo} · {p.titulo}</h1>
+        <div className="card space-y-3 border-red-200 bg-red-50">
+          <p className="text-sm text-red-900">
+            Este presupuesto está en la <b>Papelera</b> desde el {fecha(p.eliminado_at)}. No aparece en Presupuestos, Facturación ni Panel.
+          </p>
+          <AccionesPapelera id={p.id} nombre={`${p.codigo ?? ""} · ${p.titulo}`} alBorrar="/papelera" />
+        </div>
+        <Link className="text-sm underline" href="/papelera">Ir a la Papelera</Link>
+      </div>
+    );
+  }
 
   const sigmaConfigurado = !!process.env.SIGMA_TOKEN;
   type Fila = Record<string, unknown> & { id: string; orden: number; presupuestada: boolean };

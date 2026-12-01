@@ -25,7 +25,8 @@ async function Datos() {
       .from("presupuestos")
       .select(
         "id, codigo, titulo, marca, estado, area_id, fecha_elaboracion, fecha_evento, fecha_envio, fecha_certificacion, aprobado_at, clientes(nombre), presupuesto_lineas(*)",
-      ),
+      )
+      .is("eliminado_at", null),
     supabase.from("presupuesto_facturas").select("presupuesto_id, importe_neto, periodo, fc_numero, pagada"),
     supabase.from("areas").select("id, nombre, orden").order("orden"),
     parametros(),

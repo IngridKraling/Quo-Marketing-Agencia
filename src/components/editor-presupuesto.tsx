@@ -7,6 +7,7 @@ import {
   aprobarPresupuesto,
   aprobarVersion,
   duplicarPresupuesto,
+  eliminarPresupuesto,
   guardarFechaCertificacion,
   cambiarEstado,
   crearNuevaVersion,
@@ -509,6 +510,23 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                       <span>v{version} <span className="text-zinc-500">· la que estás editando</span></span>
                     </div>
                   )}
+                </div>
+              )}
+              {p.id && (
+                <div className="border-t border-zinc-100 pt-2">
+                  <button
+                    type="button"
+                    className="text-sm text-red-700 underline hover:text-red-900 disabled:opacity-50"
+                    disabled={pendiente}
+                    onClick={() =>
+                      window.confirm(
+                        `¿Eliminar ${codigo ?? "este presupuesto"}${p.titulo ? ` · ${p.titulo}` : ""}?\n\n` +
+                          "Va a la Papelera: deja de verse en Presupuestos, Facturación y Panel. Se puede restaurar desde Presupuestos → Papelera.",
+                      ) && ejecutar(() => eliminarPresupuesto(p.id!), () => router.push("/presupuestos"))
+                    }
+                  >
+                    Eliminar presupuesto
+                  </button>
                 </div>
               )}
             </div>

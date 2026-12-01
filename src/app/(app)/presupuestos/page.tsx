@@ -10,7 +10,10 @@ export default function Page() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">Presupuestos</h1>
-        <Link href="/presupuestos/nuevo" className="btn">Nuevo presupuesto</Link>
+        <div className="flex items-center gap-4">
+          <Link href="/papelera" className="text-sm text-zinc-500 underline hover:text-zinc-900">Papelera</Link>
+          <Link href="/presupuestos/nuevo" className="btn">Nuevo presupuesto</Link>
+        </div>
       </div>
       <Suspense fallback={<p className="text-sm text-zinc-500">Cargando…</p>}>
         <Listado />
@@ -34,6 +37,7 @@ async function Listado() {
       .select(
         "id, codigo, titulo, marca, responsable, estado, version, area_id, fecha_elaboracion, fecha_evento, fecha_envio, fecha_certificacion, clientes(nombre), areas(nombre), presupuesto_lineas(*), presupuesto_facturas(fc_numero)",
       )
+      .is("eliminado_at", null)
       .order("created_at", { ascending: false }),
     parametros(),
     tramos(),
