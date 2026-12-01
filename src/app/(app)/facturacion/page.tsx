@@ -29,6 +29,7 @@ async function Listado() {
       .select(
         "*, presupuestos!inner(id, codigo, titulo, marca, estado, area_id, clientes(nombre), areas(nombre), presupuesto_lineas(*))",
       )
+      .is("presupuestos.eliminado_at", null)
       .order("orden"),
     parametros(),
     tramos(),

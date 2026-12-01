@@ -336,6 +336,58 @@ export async function guardarFechaCertificacion(id: string, fecha: string | null
   return { ok: true, mensaje: fecha ? "Fecha de certificación guardada" : "Fecha de certificación borrada" };
 }
 
+/* ======================= Papelera ======================= */
+
+/** ¿Tiene algo ya facturado? (FC N° en Facturación o facturas registradas): entonces no se puede eliminar. */
+async function motivoParaNoEliminar(supabase: Awaited<ReturnType<typeof db>>, id: string): Promise<string | null> {
+  const [{ data: partes }, { count: sigma }, { count: control }] = await Promise.all([
+    supabase.from("presupuesto_facturas").select("fc_numero").eq("presupuesto_id", id),
+    supabase.from("facturas").select("id", { count: "exact", head: true }).eq("presupuesto_id", id),
+    supabase.from("facturacion").select("id", { count: "exact", head: true }).eq("presupuesto_id", id),
+  ]);
+  if ((partes ?? []).some((f) => !!f.fc_numero?.trim())) return "Tiene FC N° cargado en Facturación: para eliminarlo, primero sacá el número de factura.";
+  if (sigma || control) return "Tiene facturas registradas: no se puede eliminar.";
+  return null;
+}
+
+/** Manda el presupuesto a la Papelera: deja de verse en Presupuestos, Facturación y Panel. */
+export async function eliminarPresupuesto(id: string): Promise<Resultado> {
+  const supabase = await db();
+  const motivo = await motivoParaNoEliminar(supabase, id);
+  if (motivo) return error(motivo);
+  const { data: claims } = await supabase.auth.getClaims();
+  const { error: e } = await supabase
+    .from("presupuestos")
+    .update({ eliminado_at: new Date().toISOString(), eliminado_por: (claims?.claims.sub as string | undefined) ?? null })
+    .eq("id", id);
+  if (e) return error(e.message);
+  for (const r of ["/presupuestos", "/facturacion", "/panel", "/papelera", `/presupuestos/${id}`]) revalidatePath(r);
+  return { ok: true, mensaje: "Presupuesto enviado a la Papelera" };
+}
+
+/** Saca el presupuesto de la Papelera, tal como estaba. */
+export async function restaurarPresupuesto(id: string): Promise<Resultado> {
+  const supabase = await db();
+  const { error: e } = await supabase.from("presupuestos").update({ eliminado_at: null, eliminado_por: null }).eq("id", id);
+  if (e) return error(e.message);
+  for (const r of ["/presupuestos", "/facturacion", "/panel", "/papelera", `/presupuestos/${id}`]) revalidatePath(r);
+  return { ok: true, mensaje: "Presupuesto restaurado" };
+}
+
+/** Borra para siempre un presupuesto que está en la Papelera (con sus líneas, versiones y filas de facturación). */
+export async function eliminarDefinitivamente(id: string): Promise<Resultado> {
+  const supabase = await db();
+  const { data: p } = await supabase.from("presupuestos").select("eliminado_at").eq("id", id).maybeSingle();
+  if (!p) return error("Presupuesto no encontrado");
+  if (!p.eliminado_at) return error("Solo se borran definitivamente los presupuestos que están en la Papelera");
+  const motivo = await motivoParaNoEliminar(supabase, id);
+  if (motivo) return error(motivo);
+  const { error: e } = await supabase.from("presupuestos").delete().eq("id", id);
+  if (e) return error(e.message);
+  revalidatePath("/papelera");
+  return { ok: true, mensaje: "Presupuesto borrado definitivamente" };
+}
+
 /**
  * Copia un presupuesto como uno nuevo en borrador (versión 1, con su propio ID): mismos datos y líneas
  * presupuestadas, sin fechas de evento ni de envío, sin costos reales ni facturación.

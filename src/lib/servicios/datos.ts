@@ -70,7 +70,8 @@ export async function referenciasMedidas(): Promise<Referencia[]> {
     .select("concepto_id, concepto, proveedor, base, altura, cantidad, cotizacion_total, markup_aplicado, presupuesto_id, presupuestos!inner(codigo, estado, fecha_elaboracion)")
     .not("cotizacion_total", "is", null)
     .eq("presupuestada", true)
-    .neq("presupuestos.estado", "cancelado");
+    .neq("presupuestos.estado", "cancelado")
+    .is("presupuestos.eliminado_at", null);
   return (data ?? []).map((l) => {
     const p = l.presupuestos as unknown as { codigo: string | null; estado: Estado; fecha_elaboracion: string | null };
     return {
