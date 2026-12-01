@@ -375,8 +375,14 @@ function Grafico({ meses, series }: { meses: string[]; series: Serie[] }) {
           </svg>
           {activo != null && (
             <div
-              className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-md bg-zinc-900 px-2.5 py-1.5 text-xs text-white shadow"
-              style={{ left: `${((izq + activo * paso + paso / 2) / W) * 100}%`, top: `${(y(totales[activo]) / H) * 100}%` }}
+              // Al costado de la barra y arriba del gráfico (a la derecha en la primera mitad, a la izquierda en la segunda),
+              // para que no se corte arriba ni en los bordes.
+              className="pointer-events-none absolute z-10 rounded-md bg-zinc-900 px-2.5 py-1.5 text-xs text-white shadow"
+              style={{
+                left: `${((izq + activo * paso + (activo >= meses.length / 2 ? (paso - ancho) / 2 - 6 : (paso + ancho) / 2 + 6)) / W) * 100}%`,
+                top: `${(arriba / H) * 100}%`,
+                transform: activo >= meses.length / 2 ? "translateX(-100%)" : undefined,
+              }}
             >
               <p className="font-semibold">{nombreMes(meses[activo])}</p>
               {varias &&
