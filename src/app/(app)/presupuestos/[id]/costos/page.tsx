@@ -7,7 +7,7 @@ import { FormAccion } from "@/components/form-accion";
 import { createClient } from "@/lib/supabase/server";
 import { ETIQUETA_ESTADO, estaCongelado, lineaDesdeFila, numONull, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
 import { catalogo } from "@/lib/servicios/datos";
-import { fecha, hoy, pesos } from "@/lib/formato";
+import { fecha, hoy, pesos, PRIMER_DIA } from "@/lib/formato";
 
 export default function Page({ params }: PageProps<"/presupuestos/[id]/costos">) {
   return (
@@ -110,7 +110,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
         )}
         <FormAccion action={registrarFactura} boton="Registrar factura" className="flex flex-wrap items-end gap-2">
           <input type="hidden" name="presupuesto_id" value={id} />
-          <label className="text-sm">Fecha<input type="date" name="fecha" defaultValue={hoy()} required className="input mt-1 w-40" /></label>
+          <label className="text-sm">Fecha<input type="date" min={PRIMER_DIA} name="fecha" defaultValue={hoy()} required className="input mt-1 w-40" /></label>
           <label className="text-sm">N° factura<input name="numero" required className="input mt-1 w-36" placeholder="0001-00001234" /></label>
           <label className="text-sm">Monto neto (sin IVA)<input name="monto_neto" type="number" step="any" min="0" required className="input mt-1 w-40" /></label>
           <label className="text-sm">Observaciones<input name="observaciones" className="input mt-1 w-56" /></label>

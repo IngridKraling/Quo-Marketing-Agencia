@@ -32,7 +32,7 @@ import {
 } from "@/lib/presupuesto-calc";
 import type { Catalogo } from "@/lib/servicios/datos";
 import { conceptosParaArea, opcionesMarca as marcasDelCliente, proveedoresParaRubro, rubrosParaArea } from "@/lib/opciones";
-import { DIAS_SIN_RESPUESTA, decimal, diasEntre, fecha, pesos, porcentaje, textoDias } from "@/lib/formato";
+import { decimal, DIAS_SIN_RESPUESTA, diasEntre, fecha, pesos, porcentaje, PRIMER_DIA, textoDias } from "@/lib/formato";
 import { CampoNumero } from "@/components/campo-numero";
 import { CampoPesos } from "@/components/campo-pesos";
 import { aLinea, agruparPorRubro, arrastrarLinea, arrastrarRubro, lineaDesdeConcepto, ordenDeRubros, usaHoras } from "@/lib/lineas";
@@ -281,17 +281,17 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               <input className="input mt-1" value={p.titulo} onChange={(e) => set("titulo", e.target.value)} placeholder="Ej. Festival del Limón" />
             </label>
             <label className="text-sm">Fecha de elaboración
-              <input type="date" required className="input mt-1" value={p.fecha_elaboracion} onChange={(e) => set("fecha_elaboracion", e.target.value)} />
+              <input type="date" min={PRIMER_DIA} required className="input mt-1" value={p.fecha_elaboracion} onChange={(e) => set("fecha_elaboracion", e.target.value)} />
             </label>
             {/* Trade (y las áreas sin "Lleva fecha de evento") no son eventos. */}
             {cat.areas.find((a) => a.id === p.area_id)?.conEvento !== false && (
               <label className="text-sm">Fecha del evento
-                <input type="date" className="input mt-1" value={p.fecha_evento ?? ""} onChange={(e) => set("fecha_evento", e.target.value || null)} />
+                <input type="date" min={PRIMER_DIA} className="input mt-1" value={p.fecha_evento ?? ""} onChange={(e) => set("fecha_evento", e.target.value || null)} />
               </label>
             )}
             {(estado === "enviado" || p.fecha_envio) && (
               <label className="text-sm">Fecha de envío
-                <input type="date" className="input mt-1" value={p.fecha_envio ?? ""} onChange={(e) => set("fecha_envio", e.target.value || null)} />
+                <input type="date" min={PRIMER_DIA} className="input mt-1" value={p.fecha_envio ?? ""} onChange={(e) => set("fecha_envio", e.target.value || null)} />
                 {estado === "enviado" && p.fecha_envio && (() => {
                   const dias = diasEntre(p.fecha_envio, hoy);
                   return (
@@ -452,7 +452,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                   {congelado && cat.areas.find((a) => a.id === p.area_id)?.conEvento === false && (
                     <label className="col-span-2 text-sm">Fecha de certificación
                       <input
-                        type="date"
+                        type="date" min={PRIMER_DIA}
                         className="input mt-1"
                         defaultValue={fechaCertificacion ?? ""}
                         disabled={pendiente}

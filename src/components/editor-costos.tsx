@@ -16,7 +16,7 @@ import {
 } from "@/lib/presupuesto-calc";
 import { CampoNumero } from "@/components/campo-numero";
 import { CampoPesos } from "@/components/campo-pesos";
-import { decimal, pesos, porcentaje } from "@/lib/formato";
+import { decimal, pesos, porcentaje, PRIMER_DIA } from "@/lib/formato";
 
 /** Línea con lo presupuestado (solo lectura) y los campos de costo real (editables). */
 export type FilaCosto = RealInput & {
@@ -201,7 +201,7 @@ export function EditorCostos({
                       </select>
                     </td>
                     <td className="td"><input className="input min-w-28" value={f.real_comprobante ?? ""} aria-label="Comprobante" onChange={(e) => set(f.id, { real_comprobante: e.target.value })} /></td>
-                    <td className="td"><input type="date" className="input min-w-36" value={f.real_fecha ?? ""} aria-label="Fecha" onChange={(e) => set(f.id, { real_fecha: e.target.value || null })} /></td>
+                    <td className="td"><input type="date" min={PRIMER_DIA} className="input min-w-36" value={f.real_fecha ?? ""} aria-label="Fecha" onChange={(e) => set(f.id, { real_fecha: e.target.value || null })} /></td>
                     <td className="td"><input className="input min-w-40" value={f.real_observaciones ?? ""} aria-label="Observaciones" onChange={(e) => set(f.id, { real_observaciones: e.target.value })} /></td>
                     <td className="td">
                       {!f.presupuestada && (

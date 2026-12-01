@@ -2,7 +2,7 @@
  * Números del Panel: ventas del mes (por facturación, aprobación o ejecución), pendientes, seguimiento de
  * enviados y márgenes. Funciones puras: la página trae los datos y el navegador filtra y calcula.
  */
-import { DIAS_SIN_RESPUESTA, diasEntre } from "@/lib/formato";
+import { DIAS_SIN_RESPUESTA, PRIMER_DIA, diasEntre } from "@/lib/formato";
 import { estaCongelado, redondear, type Estado } from "@/lib/presupuesto-calc";
 
 export type PanelPpto = {
@@ -54,6 +54,9 @@ export function sumarMeses(aaaamm: string, n: number) {
   const total = Number(aaaamm.slice(0, 4)) * 12 + Number(aaaamm.slice(5, 7)) - 1 + n;
   return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, "0")}`;
 }
+/** Primer mes con datos en la app: los selectores de mes y el gráfico arrancan acá. */
+export const PRIMER_MES = PRIMER_DIA.slice(0, 7);
+
 /** Los últimos `n` meses terminando en `hasta` (el más viejo primero). */
 export const ultimosMeses = (hasta: string, n: number) => Array.from({ length: n }, (_, i) => sumarMeses(hasta, i - n + 1));
 
@@ -153,7 +156,7 @@ export function calcularPanel(pptos: PanelPpto[], facturasTodas: PanelFactura[],
     sinRespuesta: sinRespuesta.length,
     sinRespuestaVenta: redondear(sinRespuesta.reduce((s, e) => s + e.p.venta, 0)),
     tasa: { aprobados, total: decididos.length, pct: pct(aprobados, decididos.length) },
-    serie: ultimosMeses(mes, 12).map((m) => ({ mes: m, monto: redondear(movs.filter((x) => x.mes === m).reduce((s, x) => s + x.monto, 0)) })),
+    serie: ultimosMeses(mes, 12).filter((m) => m >= PRIMER_MES).map((m) => ({ mes: m, monto: redondear(movs.filter((x) => x.mes === m).reduce((s, x) => s + x.monto, 0)) })),
     porCliente: [...clientes.values()]
       .filter((c) => c.venta || c.aFacturar || c.aCobrar)
       .sort((a, b) => b.venta - a.venta || b.aFacturar - a.aFacturar),
