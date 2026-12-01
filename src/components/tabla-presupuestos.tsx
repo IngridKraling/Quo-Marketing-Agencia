@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { VolverAlPanel } from "@/components/volver-al-panel";
 import { aprobarPresupuesto, cambiarEstado } from "@/app/actions";
 import {
   COLOR_EJECUCION,
@@ -16,7 +17,7 @@ import {
   opcionesComerciales,
   type Estado,
 } from "@/lib/presupuesto-calc";
-import { DIAS_SIN_RESPUESTA, diasEntre, fecha, hoy, pesos, textoDias } from "@/lib/formato";
+import { DIAS_SIN_RESPUESTA, diasEntre, fecha, hoy, pesos, PRIMER_DIA, textoDias } from "@/lib/formato";
 import { alfabetico } from "@/lib/opciones";
 
 export type FilaPresupuesto = {
@@ -196,15 +197,16 @@ export function TablaPresupuestos({ filas }: { filas: FilaPresupuesto[] }) {
     <div key={desde} className="text-xs text-zinc-500">
       {etiqueta}
       <div className="mt-1 flex items-center gap-1">
-        <input type="date" className="input w-36" aria-label={`${etiqueta} desde`} value={f[desde]} onChange={(e) => set(desde, e.target.value)} />
+        <input type="date" min={PRIMER_DIA} className="input w-36" aria-label={`${etiqueta} desde`} value={f[desde]} onChange={(e) => set(desde, e.target.value)} />
         <span>a</span>
-        <input type="date" className="input w-36" aria-label={`${etiqueta} hasta`} value={f[hasta]} onChange={(e) => set(hasta, e.target.value)} />
+        <input type="date" min={PRIMER_DIA} className="input w-36" aria-label={`${etiqueta} hasta`} value={f[hasta]} onChange={(e) => set(hasta, e.target.value)} />
       </div>
     </div>
   );
 
   return (
     <div className="space-y-3">
+      <VolverAlPanel />
       <div className="card flex flex-wrap items-end gap-3">
         <label className="text-xs text-zinc-500">
           Buscar

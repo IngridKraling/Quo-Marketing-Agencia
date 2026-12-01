@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { DIAS_SIN_RESPUESTA, decimal, pesos } from "@/lib/formato";
 import { alfabetico } from "@/lib/opciones";
-import { BASES, calcularPanel, nombreMes, ultimosMeses, type Base, type Panel, type PanelFactura, type PanelPpto } from "@/lib/panel";
+import { BASES, PRIMER_MES, calcularPanel, nombreMes, sumarMeses, type Base, type Panel, type PanelFactura, type PanelPpto } from "@/lib/panel";
 
 type Area = { id: string; nombre: string };
 
@@ -27,11 +27,45 @@ const millones = (n: number) => `${decimal(Math.round((n / 1e6) * 10) / 10)} M`;
 
 /** Panel: números del mes por área, con la base de ventas elegida (facturación, aprobación o ejecución). */
 export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]; facturas: PanelFactura[]; areas: Area[]; hoy: string }) {
-  const meses = useMemo(() => ultimosMeses(hoy.slice(0, 7), 18).reverse(), [hoy]);
-  const [mes, setMes] = useState(meses[0]);
-  const [cliente, setCliente] = useState("");
-  const [area, setArea] = useState(""); // "" = todas
-  const [base, setBase] = useState<Base>("fac");
+  // Del mes actual hacia atrás, hasta enero 2026 (antes no hay datos).
+  const meses = useMemo(() => {
+    const lista = [hoy.slice(0, 7)];
+    while (lista.at(-1)! > PRIMER_MES) lista.push(sumarMeses(lista.at(-1)!, -1));
+    return lista;
+  }, [hoy]);
+  // Lo elegido queda en la URL (?mes=…&area=…&cliente=…&base=…): así "Volver al panel" vuelve al mismo lugar.
+  const params = useSearchParams();
+  const desdeUrl = () => ({
+    mes: meses.includes(params.get("mes") ?? "") ? params.get("mes")! : meses[0],
+    cliente: params.get("cliente") ?? "",
+    area: params.get("area") ?? "",
+    base: (params.get("base") ?? "") in BASES ? (params.get("base") as Base) : "fac",
+  });
+  const [mes, setMes] = useState(() => desdeUrl().mes);
+  const [cliente, setCliente] = useState(() => desdeUrl().cliente);
+  const [area, setArea] = useState(() => desdeUrl().area); // "" = todas
+  const [base, setBase] = useState<Base>(() => desdeUrl().base);
+  const consulta = new URLSearchParams(
+    Object.entries({ mes: mes === meses[0] ? "" : mes, area, cliente, base: base === "fac" ? "" : base }).filter((e) => !!e[1]),
+  ).toString();
+  // Si se vuelve con otra URL (la pantalla queda en memoria), se toma lo que dice la URL.
+  const [url, setUrl] = useState(params.toString());
+  if (url !== params.toString()) {
+    setUrl(params.toString());
+    if (params.toString() !== consulta) {
+      const d = desdeUrl();
+      setMes(d.mes);
+      setCliente(d.cliente);
+      setArea(d.area);
+      setBase(d.base);
+    }
+  }
+  useEffect(() => {
+    const nueva = consulta ? `/panel?${consulta}` : "/panel";
+    try {
+      if (location.pathname + location.search !== nueva) history.replaceState(history.state, "", nueva);
+    } catch {}
+  }, [consulta]);
 
   const clientes = useMemo(() => [...new Set(pptos.map((p) => p.cliente).filter((c): c is string => !!c))].sort(alfabetico), [pptos]);
   // Solo las áreas que tienen presupuestos.
@@ -101,7 +135,7 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
         ))}
       </nav>
 
-      <Numeros panel={panel} titulo={b.titulo} mes={mes} base={base} filtros={{ area: area ? nombreArea : undefined, cliente: cliente || undefined }} />
+      <Numeros panel={panel} titulo={b.titulo} mes={mes} base={base} filtros={{ area: area ? nombreArea : undefined, cliente: cliente || undefined, volver: consulta ? `/panel?${consulta}` : "/panel" }} />
 
       {!area && porArea.length > 1 && (
         <section>
@@ -134,7 +168,7 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
 
       <section className="card">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-          {b.titulo} por mes · últimos 12 meses · {nombreArea}{cliente ? ` · ${cliente}` : ""}
+          {b.titulo} por mes · {nombreMes(panel.serie[0].mes)} a {nombreMes(panel.serie.at(-1)!.mes)} · {nombreArea}{cliente ? ` · ${cliente}` : ""}
         </h2>
         <Grafico
           meses={panel.serie.map((x) => x.mes)}
@@ -200,7 +234,7 @@ function Tarjeta({ titulo, valor, detalle, alerta, href }: { titulo: string; val
   );
 }
 
-function Numeros({ panel, titulo, mes, base, filtros }: { panel: Panel; titulo: string; mes: string; base: Base; filtros: { area?: string; cliente?: string } }) {
+function Numeros({ panel, titulo, mes, base, filtros }: { panel: Panel; titulo: string; mes: string; base: Base; filtros: { area?: string; cliente?: string; volver: string } }) {
   const v = panel.variacionPct;
   // Lo vendido: en Facturación, las facturas de ese período; en Ejecución, los presupuestos con evento/certificación en el mes.
   const finDeMes = `${mes}-${String(new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0).getDate()).padStart(2, "0")}`;

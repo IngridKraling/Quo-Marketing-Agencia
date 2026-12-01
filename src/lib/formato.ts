@@ -24,6 +24,9 @@ export function parsearMonto(texto: string): number | null {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
+/** Primer día con datos en la app: los selectores de fecha y de mes arrancan acá (enero 2026). */
+export const PRIMER_DIA = "2026-01-01";
+
 /** Días entre dos fechas AAAA-MM-DD (hasta - desde). */
 export const diasEntre = (desde: string, hasta: string) =>
   Math.round((Date.parse(hasta.slice(0, 10)) - Date.parse(desde.slice(0, 10))) / 864e5);

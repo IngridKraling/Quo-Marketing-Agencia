@@ -89,7 +89,7 @@ describe("calcularPanel", () => {
   });
   it("por cliente y serie de 12 meses", () => {
     expect(panel.porCliente.map((c) => [c.cliente, c.venta, c.aFacturar, c.aCobrar])).toEqual([["ARCA", 3000, 3000, 0], ["CCU", 1000, 0, 1000]]);
-    expect(panel.serie).toHaveLength(12);
+    expect(panel.serie).toHaveLength(11); // de Ene 26 (primer mes con datos) a Nov 26
     expect(panel.serie.at(-1)).toEqual({ mes: "2026-11", monto: 4000 });
   });
 });

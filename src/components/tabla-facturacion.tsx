@@ -10,8 +10,10 @@ import {
   type FacturaInput,
 } from "@/app/actions";
 import { CampoPesos } from "@/components/campo-pesos";
+import { VolverAlPanel } from "@/components/volver-al-panel";
 import { pesos } from "@/lib/formato";
 import { alfabetico } from "@/lib/opciones";
+import { PRIMER_MES } from "@/lib/panel";
 
 export type FilaFactura = {
   id: string;
@@ -48,13 +50,13 @@ const aInput = (f: FilaFactura): FacturaInput => ({
 const MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 /** "2026-11" → "Nov 26". */
 const nombreMes = (aaaamm: string) => `${MESES[Number(aaaamm.slice(5, 7)) - 1]} ${aaaamm.slice(2, 4)}`;
-/** Opciones de período: del mes que viene hacia atrás, 18 meses. */
+/** Opciones de período: del mes que viene hacia atrás, hasta enero 2026 (antes no hay datos). */
 function opcionesMes(hoy = new Date()) {
   return Array.from({ length: 18 }, (_, i) => {
     const d = new Date(hoy.getFullYear(), hoy.getMonth() + 1 - i, 1);
     const valor = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
     return { valor, nombre: nombreMes(valor) };
-  });
+  }).filter((m) => m.valor >= PRIMER_MES);
 }
 
 type Columna = "periodo" | "area" | "cliente" | "marca" | "detalle" | "importe" | "oc" | "fc" | "fcEnviada" | "pagada";
@@ -273,6 +275,7 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
 
   return (
     <div className="space-y-3">
+      <VolverAlPanel />
       <div className="card flex flex-wrap items-end gap-3">
         <label className="text-xs text-zinc-500">
           Buscar
