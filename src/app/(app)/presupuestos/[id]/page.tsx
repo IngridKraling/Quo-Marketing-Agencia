@@ -4,7 +4,8 @@ import { Suspense } from "react";
 import { EditorPresupuesto } from "@/components/editor-presupuesto";
 import { ReiniciarAlEntrar } from "@/components/reiniciar-al-entrar";
 import { createClient } from "@/lib/supabase/server";
-import { numONull } from "@/lib/presupuesto-calc";
+import { estaCongelado, numONull, type Estado } from "@/lib/presupuesto-calc";
+import { CambiarNombre } from "@/components/cambiar-nombre";
 import { catalogo, referenciasMedidas } from "@/lib/servicios/datos";
 import { fecha, hoy } from "@/lib/formato";
 import { AccionesPapelera } from "@/components/acciones-papelera";
@@ -54,7 +55,12 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">{p.codigo} · {p.titulo}</h1>
+        {/* Aprobado: el editor está congelado, el nombre se cambia desde acá. Si no, desde "Proyecto / evento". */}
+        {estaCongelado(p.estado as Estado) ? (
+          <CambiarNombre id={p.id} codigo={p.codigo} titulo={p.titulo} />
+        ) : (
+          <h1 className="text-xl font-semibold">{p.codigo} · {p.titulo}</h1>
+        )}
         {sigmaConfigurado && p.estado !== "facturado" && (
           <Link className="btn-sec" href={`/presupuestos/${id}/facturar`}>Facturar en Sigma</Link>
         )}

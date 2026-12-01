@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { VolverAlPanel } from "@/components/volver-al-panel";
+import { fechaHora, useBorradoresSinGuardar } from "@/components/borradores-sin-guardar";
 import { descargarXlsx, type ColumnaExcel } from "@/lib/excel";
 import { aprobarPresupuesto, cambiarEstado } from "@/app/actions";
 import {
@@ -116,7 +117,14 @@ const normalizar = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toL
 const enRango = (valor: string | null, desde: string, hasta: string) =>
   (!desde && !hasta) || (!!valor && (!desde || valor >= desde) && (!hasta || valor <= hasta));
 
-export function TablaPresupuestos({ filas }: { filas: FilaPresupuesto[] }) {
+export function TablaPresupuestos({
+  filas,
+  nombres = { clientes: {}, areas: {} },
+}: {
+  filas: FilaPresupuesto[];
+  /** Nombres de clientes y áreas por id, para mostrar el presupuesto nuevo a medias (que solo tiene los ids). */
+  nombres?: { clientes: Record<string, string>; areas: Record<string, string> };
+}) {
   const router = useRouter();
   // Los filtros pueden venir en la URL (desde el Panel): ?estado=enviado&area=BTL&cliente=CCU
   const params = useSearchParams();
@@ -135,6 +143,8 @@ export function TablaPresupuestos({ filas }: { filas: FilaPresupuesto[] }) {
   const [estados, setEstados] = useState<Record<string, Estado>>({});
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   const [guardando, startTransition] = useTransition();
+  // Cambios sin guardar en este navegador (un presupuesto nuevo a medias o cambios en uno existente).
+  const sinGuardar = useBorradoresSinGuardar();
 
   function cambiar(p: FilaPresupuesto, nuevo: Estado) {
     const anterior = estados[p.id] ?? p.estado;
@@ -282,11 +292,57 @@ export function TablaPresupuestos({ filas }: { filas: FilaPresupuesto[] }) {
             </tr>
           </thead>
           <tbody>
+            {/* Presupuesto nuevo empezado y sin guardar (en este navegador): primero, en ámbar. */}
+            {sinGuardar.borradores.nuevo && (() => {
+              const n = sinGuardar.borradores.nuevo;
+              return (
+                <tr className="cursor-pointer bg-amber-100/70 hover:bg-amber-100" onClick={() => router.push("/presupuestos/nuevo")} title="Abrir y seguir cargándolo">
+                  <td className="td whitespace-nowrap border-l-4 border-l-amber-400 text-xs italic text-amber-800">sin ID</td>
+                  <td className="td">
+                    {(n.cliente_id && nombres.clientes[n.cliente_id]) || "—"}
+                    {n.marca && <span className="text-zinc-500"> · {n.marca}</span>}
+                  </td>
+                  <td className="td font-medium">
+                    {n.titulo || <i className="font-normal text-zinc-500">sin nombre</i>}
+                    <span className="ml-2 whitespace-nowrap rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-900">a medias · sin guardar</span>
+                  </td>
+                  <td className="td">{n.responsable ?? "—"}</td>
+                  <td className="td">{(n.area_id && nombres.areas[n.area_id]) || "—"}</td>
+                  <td className="td whitespace-nowrap">{fecha(n.fecha_elaboracion)}</td>
+                  <td className="td whitespace-nowrap">{fecha(n.fecha_evento)}</td>
+                  <td className="td whitespace-nowrap text-xs text-amber-900" colSpan={2}>
+                    Empezado el {fechaHora(n.guardadoEn)} ·{" "}
+                    <button
+                      type="button"
+                      className="underline hover:text-amber-950"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (window.confirm("¿Descartar el presupuesto nuevo sin guardar? Se pierde lo que cargaste.")) sinGuardar.descartar("nuevo");
+                      }}
+                    >
+                      Descartar
+                    </button>
+                  </td>
+                  <td className="td text-right text-zinc-400" colSpan={3}>—</td>
+                </tr>
+              );
+            })()}
             {visibles.map((p) => (
-              <tr key={p.id} className="cursor-pointer hover:bg-zinc-50" onClick={() => router.push(`/presupuestos/${p.id}`)}>
-                <td className="td whitespace-nowrap font-mono text-xs"><Link className="hover:underline" href={`/presupuestos/${p.id}`}>{p.codigo}</Link></td>
+              <tr
+                key={p.id}
+                className={`cursor-pointer ${sinGuardar.borradores[p.id] ? "bg-amber-100/70 hover:bg-amber-100" : "hover:bg-zinc-50"}`}
+                onClick={() => router.push(`/presupuestos/${p.id}`)}
+              >
+                <td className={`td whitespace-nowrap font-mono text-xs ${sinGuardar.borradores[p.id] ? "border-l-4 border-l-amber-400" : ""}`}><Link className="hover:underline" href={`/presupuestos/${p.id}`}>{p.codigo}</Link></td>
                 <td className="td">{p.cliente ?? "—"}{p.marca && <span className="text-zinc-500"> · {p.marca}</span>}</td>
-                <td className="td font-medium">{p.titulo}</td>
+                <td className="td font-medium">
+                  {p.titulo}
+                  {sinGuardar.borradores[p.id] && (
+                    <span className="ml-2 whitespace-nowrap rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-900" title="Hay cambios sin guardar en este navegador: abrilo y tocá Guardar borrador">
+                      a medias · cambios sin guardar
+                    </span>
+                  )}
+                </td>
                 <td className="td">{p.responsable ?? "—"}</td>
                 <td className="td">{p.area ?? "—"}</td>
                 <td className="td whitespace-nowrap">{fecha(p.fechaElaboracion)}</td>
@@ -359,7 +415,11 @@ export function TablaPresupuestos({ filas }: { filas: FilaPresupuesto[] }) {
               </tr>
             ))}
             {!visibles.length && (
-              <tr><td colSpan={COLUMNAS.length} className="td py-6 text-center text-sm text-zinc-500">Ningún presupuesto coincide con los filtros.</td></tr>
+              <tr>
+                <td colSpan={COLUMNAS.length} className="td py-6 text-center text-sm text-zinc-500">
+                  {filas.length ? "Ningún presupuesto coincide con los filtros." : "Todavía no hay presupuestos guardados."}
+                </td>
+              </tr>
             )}
           </tbody>
           {visibles.length > 1 && (

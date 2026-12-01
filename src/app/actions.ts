@@ -342,6 +342,17 @@ export async function guardarFechaCertificacion(id: string, fecha: string | null
   return { ok: true, mensaje: fecha ? "Fecha de certificación guardada" : "Fecha de certificación borrada" };
 }
 
+/** Cambia el nombre (proyecto / evento) de un presupuesto, esté o no aprobado. No toca nada más. */
+export async function renombrarPresupuesto(id: string, titulo: string): Promise<Resultado> {
+  const t = titulo.trim();
+  if (!t) return error("Completá el nombre");
+  const supabase = await db();
+  const { error: e } = await supabase.from("presupuestos").update({ titulo: t }).eq("id", id);
+  if (e) return error(e.message);
+  for (const r of ["/presupuestos", "/facturacion", "/panel", `/presupuestos/${id}`]) revalidatePath(r);
+  return { ok: true, mensaje: "Nombre cambiado" };
+}
+
 /* ======================= Papelera ======================= */
 
 /** ¿Tiene algo ya facturado? (FC N° en Facturación o facturas registradas): entonces no se puede eliminar. */
