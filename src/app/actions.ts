@@ -658,6 +658,19 @@ export async function guardarConcepto(_: Resultado, form: FormData): Promise<Res
   );
 }
 
+/**
+ * Borra un concepto del catálogo. Los presupuestos que lo usaban no cambian: cada línea guarda su propio nombre,
+ * precio y markup; solo pierde el vínculo con el concepto (no se ofrece "Actualizar precios" para esa línea).
+ */
+export async function eliminarConcepto(id: string): Promise<Resultado> {
+  if (!z.string().uuid().safeParse(id).success) return error("Concepto inválido");
+  const supabase = await db();
+  const { error: e } = await supabase.from("conceptos").delete().eq("id", id);
+  if (e) return error(e.message);
+  revalidatePath("/conceptos");
+  return { ok: true, mensaje: "Concepto eliminado" };
+}
+
 export async function guardarRubro(_: Resultado, form: FormData): Promise<Resultado> {
   const parsed = z
     .object({
