@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 import {
   ESTADOS,
   MODOS_RUBRO,
@@ -783,6 +783,33 @@ export async function guardarUsuario(_: Resultado, form: FormData): Promise<Resu
   if (e) return error(e.message);
   revalidatePath("/configuracion");
   return { ok: true, mensaje: "Usuario guardado" };
+}
+
+/**
+ * Da de alta a una persona para que pueda entrar a la app: se crea su usuario en Supabase (con la clave secreta,
+ * solo en el servidor) y queda en Usuarios con su nombre. Entra con su email: en el login pide el link de acceso.
+ */
+export async function agregarUsuario(_: Resultado, form: FormData): Promise<Resultado> {
+  const parsed = z
+    .object({ email: z.string().trim().toLowerCase().email("Revisá el email"), nombre: textoOpc })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) return error(parsed.error.issues[0]?.message ?? "Revisá el email");
+  const { email, nombre } = parsed.data;
+  const supabase = await db(); // solo alguien que ya entró puede agregar usuarios
+  if (!process.env.SUPABASE_SECRET_KEY) {
+    return error("Falta configurar SUPABASE_SECRET_KEY en Vercel (Settings → Environment Variables) para poder agregar usuarios.");
+  }
+  const admin = createAdminClient();
+  const { data, error: e } = await admin.auth.admin.createUser({ email, email_confirm: true });
+  if (e) {
+    const yaExiste = /already|registered|exists/i.test(e.message);
+    return error(yaExiste ? `Ya hay un usuario con el email ${email}` : e.message);
+  }
+  // La fila de Usuarios la crea un trigger; por las dudas se asegura acá, con el nombre.
+  const { error: u } = await supabase.from("usuarios").upsert({ id: data.user.id, email, nombre }, { onConflict: "id" });
+  if (u) return error(u.message);
+  revalidatePath("/configuracion");
+  return { ok: true, mensaje: `Listo: ${email} ya puede entrar a la app con su email` };
 }
 
 /** Tramo de markup por costo total. "Hasta" vacío = último tramo, sin tope. */

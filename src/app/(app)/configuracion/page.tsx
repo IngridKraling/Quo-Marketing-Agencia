@@ -8,6 +8,7 @@ import {
   guardarResponsable,
   guardarRubro,
   guardarTramo,
+  agregarUsuario,
   guardarUsuario,
 } from "@/app/actions";
 import { CampoPesosForm } from "@/components/campo-pesos-form";
@@ -230,6 +231,24 @@ async function Contenido() {
             </FormAccion>
           ))}
           {!usuarios?.length && <p className="text-sm text-zinc-500">Todavía no hay usuarios cargados (corré el SQL de la última actualización).</p>}
+        </div>
+        <div className="space-y-2 border-t border-zinc-200 pt-3">
+          <h3 className="text-sm font-medium">Agregar usuario</h3>
+          {process.env.SUPABASE_SECRET_KEY ? (
+            <>
+              <FormAccion action={agregarUsuario} boton="Agregar" className="flex flex-wrap items-center gap-2">
+                <input name="email" type="email" required placeholder="email@quomarketing.com.ar" className="input w-64" aria-label="Email" />
+                <input name="nombre" placeholder="Nombre" className="input w-44" aria-label="Nombre" />
+              </FormAccion>
+              <p className="text-xs text-zinc-500">
+                Para entrar, la persona va a la app, escribe su email y abre el link que le llega por mail. No hace falta contraseña.
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-amber-800">
+              Para agregar usuarios desde acá falta cargar la clave <b>SUPABASE_SECRET_KEY</b> en Vercel (Settings → Environment Variables).
+            </p>
+          )}
         </div>
       </section>
 
