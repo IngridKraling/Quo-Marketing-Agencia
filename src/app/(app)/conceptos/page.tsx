@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { guardarConcepto } from "@/app/actions";
 import { CampoPesosForm } from "@/components/campo-pesos-form";
+import { BotonEliminarConcepto } from "@/components/boton-eliminar-concepto";
 import { FormAccion } from "@/components/form-accion";
 import { createClient } from "@/lib/supabase/server";
 import { UNIDADES } from "@/lib/servicios/datos";
@@ -155,6 +156,7 @@ async function Listado({ searchParams }: { searchParams: Promise<Record<string, 
             {lista.map((c) => (
               <FormAccion key={c.id} action={guardarConcepto} boton="Guardar" variante="sec" className={`flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-2 ${c.activo ? "" : "opacity-60"}`}>
                 <Campos c={c} rubros={r} proveedores={p} porTramo={porTramo} areas={areasConRubros} todasLasAreas={areas ?? []} />
+                <BotonEliminarConcepto id={c.id} nombre={c.nombre} />
               </FormAccion>
             ))}
           </section>
