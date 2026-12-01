@@ -1,0 +1,162 @@
+/**
+ * Números del Panel: ventas del mes (por facturación, aprobación o ejecución), pendientes, seguimiento de
+ * enviados y márgenes. Funciones puras: la página trae los datos y el navegador filtra y calcula.
+ */
+import { DIAS_SIN_RESPUESTA, diasEntre } from "@/lib/formato";
+import { estaCongelado, redondear, type Estado } from "@/lib/presupuesto-calc";
+
+export type PanelPpto = {
+  id: string;
+  codigo: string | null;
+  titulo: string;
+  cliente: string | null;
+  marca: string | null;
+  areaId: string | null;
+  estado: Estado;
+  venta: number;
+  contribucion: number;
+  impuestos: number;
+  costoReal: number | null;
+  fechaElaboracion: string | null;
+  /** AAAA-MM-DD (hora de Argentina). */
+  aprobadoAt: string | null;
+  fechaEvento: string | null;
+  fechaCertificacion: string | null;
+  fechaEnvio: string | null;
+};
+
+export type PanelFactura = {
+  presupuestoId: string;
+  importe: number;
+  /** AAAA-MM o "". */
+  periodo: string;
+  facturada: boolean;
+  pagada: boolean;
+};
+
+/** Cómo se cuentan las ventas del mes. */
+export type Base = "fac" | "apr" | "eje";
+export const BASES: Record<Base, { boton: string; titulo: string; explicacion: string }> = {
+  fac: { boton: "Facturación", titulo: "Facturado", explicacion: "Importe de las facturas con FC N°, según su período (pestaña Facturación)." },
+  apr: { boton: "Aprobación", titulo: "Aprobado", explicacion: "Venta de los presupuestos según la fecha en que se aprobaron." },
+  eje: {
+    boton: "Ejecución",
+    titulo: "Ejecutado",
+    explicacion: "Venta de los presupuestos aprobados según la fecha del evento o, en Trade, la fecha de certificación.",
+  },
+};
+
+const MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+/** "2026-11" → "Nov 26". */
+export const nombreMes = (aaaamm: string) => `${MESES[Number(aaaamm.slice(5, 7)) - 1]} ${aaaamm.slice(2, 4)}`;
+/** Suma meses a un AAAA-MM. */
+export function sumarMeses(aaaamm: string, n: number) {
+  const total = Number(aaaamm.slice(0, 4)) * 12 + Number(aaaamm.slice(5, 7)) - 1 + n;
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, "0")}`;
+}
+/** Los últimos `n` meses terminando en `hasta` (el más viejo primero). */
+export const ultimosMeses = (hasta: string, n: number) => Array.from({ length: n }, (_, i) => sumarMeses(hasta, i - n + 1));
+
+/** Fecha con la que cuenta un presupuesto aprobado en "Ejecución": la del evento o, en Trade, la de certificación. */
+export const fechaEjecucion = (p: PanelPpto) => p.fechaEvento ?? p.fechaCertificacion;
+
+type Movimiento = { p: PanelPpto; mes: string; monto: number };
+
+/** Lo que suma a las ventas de cada mes según la base elegida. */
+export function movimientos(pptos: PanelPpto[], facturas: PanelFactura[], base: Base): Movimiento[] {
+  if (base === "fac") {
+    const porId = new Map(pptos.map((p) => [p.id, p]));
+    return facturas
+      .filter((f) => f.facturada && f.periodo && porId.has(f.presupuestoId))
+      .map((f) => ({ p: porId.get(f.presupuestoId)!, mes: f.periodo, monto: f.importe }));
+  }
+  return pptos
+    .filter((p) => estaCongelado(p.estado))
+    .map((p) => ({ p, fecha: base === "apr" ? p.aprobadoAt : fechaEjecucion(p) }))
+    .filter((x): x is { p: PanelPpto; fecha: string } => !!x.fecha)
+    .map(({ p, fecha }) => ({ p, mes: fecha.slice(0, 7), monto: p.venta }));
+}
+
+/** Aprobados que no entran en "Ejecución" porque no tienen fecha de evento ni de certificación. */
+export const sinFechaEjecucion = (pptos: PanelPpto[]) => pptos.filter((p) => estaCongelado(p.estado) && !fechaEjecucion(p));
+
+const anulado = (p: PanelPpto) => p.estado === "cancelado" || p.estado === "rechazado";
+const pct = (parte: number, total: number) => (total ? redondear((parte / total) * 100) : null);
+
+export type Panel = ReturnType<typeof calcularPanel>;
+
+/**
+ * Todos los números del panel para un conjunto de presupuestos (ya filtrados por área y cliente) y sus facturas.
+ * `mes` es el AAAA-MM elegido; `hoy` (AAAA-MM-DD) se usa para los días sin respuesta.
+ */
+export function calcularPanel(pptos: PanelPpto[], facturasTodas: PanelFactura[], base: Base, mes: string, hoy: string) {
+  const ids = new Set(pptos.map((p) => p.id));
+  const facturas = facturasTodas.filter((f) => ids.has(f.presupuestoId));
+  const movs = movimientos(pptos, facturas, base);
+  const delMes = movs.filter((m) => m.mes === mes);
+  const venta = redondear(delMes.reduce((s, m) => s + m.monto, 0));
+  const ventaAnterior = redondear(movs.filter((m) => m.mes === sumarMeses(mes, -1)).reduce((s, m) => s + m.monto, 0));
+
+  // Margen de contribución de lo vendido en el mes (cada monto con el margen de su presupuesto).
+  const contribucion = delMes.reduce((s, m) => s + (m.p.venta ? (m.monto * m.p.contribucion) / m.p.venta : 0), 0);
+  // Margen real: solo los presupuestos del mes que tienen costos reales cargados.
+  const conReal = [...new Map(delMes.filter((m) => m.p.costoReal != null).map((m) => [m.p.id, m.p])).values()];
+  const ventaConReal = conReal.reduce((s, p) => s + p.venta, 0);
+  const contribReal = conReal.reduce((s, p) => s + p.venta - (p.costoReal ?? 0) - p.impuestos, 0);
+
+  // Pendientes: foto de hoy (no dependen del mes elegido).
+  const anulados = new Set(pptos.filter(anulado).map((p) => p.id));
+  const aFacturar = facturas.filter((f) => !f.facturada && !anulados.has(f.presupuestoId));
+  const aCobrar = facturas.filter((f) => f.facturada && !f.pagada);
+  const suma = (fs: PanelFactura[]) => redondear(fs.reduce((s, f) => s + f.importe, 0));
+
+  // Enviados: los que esperan respuesta, del que lleva más días al que menos.
+  const enviados = pptos
+    .filter((p) => p.estado === "enviado")
+    .map((p) => ({ p, dias: p.fechaEnvio ? diasEntre(p.fechaEnvio, hoy) : null }))
+    .sort((a, b) => (b.dias ?? -1) - (a.dias ?? -1));
+  const sinRespuesta = enviados.filter((e) => e.dias != null && e.dias >= DIAS_SIN_RESPUESTA);
+
+  // Tasa de aprobación: de los elaborados en los 3 meses que terminan en el mes elegido (sin borradores ni enviados
+  // que todavía esperan respuesta), cuántos se aprobaron.
+  const desde = sumarMeses(mes, -2);
+  const decididos = pptos.filter((p) => {
+    const m = p.fechaElaboracion?.slice(0, 7);
+    return !!m && m >= desde && m <= mes && p.estado !== "borrador" && p.estado !== "enviado";
+  });
+  const aprobados = decididos.filter((p) => estaCongelado(p.estado)).length;
+
+  // Por cliente: lo vendido en el mes y lo pendiente.
+  const clientes = new Map<string, { cliente: string; venta: number; aFacturar: number; aCobrar: number }>();
+  const fila = (c: string | null) => {
+    const k = c ?? "Sin cliente";
+    if (!clientes.has(k)) clientes.set(k, { cliente: k, venta: 0, aFacturar: 0, aCobrar: 0 });
+    return clientes.get(k)!;
+  };
+  const porId = new Map(pptos.map((p) => [p.id, p]));
+  for (const m of delMes) fila(m.p.cliente).venta += m.monto;
+  for (const f of aFacturar) fila(porId.get(f.presupuestoId)?.cliente ?? null).aFacturar += f.importe;
+  for (const f of aCobrar) fila(porId.get(f.presupuestoId)?.cliente ?? null).aCobrar += f.importe;
+
+  return {
+    venta,
+    ventaAnterior,
+    variacionPct: ventaAnterior ? redondear(((venta - ventaAnterior) / ventaAnterior) * 100) : null,
+    cantidad: new Set(delMes.map((m) => m.p.id)).size,
+    margenPct: pct(contribucion, venta),
+    margenRealPct: pct(contribReal, ventaConReal),
+    aFacturar: suma(aFacturar),
+    cantAFacturar: new Set(aFacturar.map((f) => f.presupuestoId)).size,
+    aCobrar: suma(aCobrar),
+    cantACobrar: aCobrar.length,
+    enviados,
+    sinRespuesta: sinRespuesta.length,
+    sinRespuestaVenta: redondear(sinRespuesta.reduce((s, e) => s + e.p.venta, 0)),
+    tasa: { aprobados, total: decididos.length, pct: pct(aprobados, decididos.length) },
+    serie: ultimosMeses(mes, 12).map((m) => ({ mes: m, monto: redondear(movs.filter((x) => x.mes === m).reduce((s, x) => s + x.monto, 0)) })),
+    porCliente: [...clientes.values()]
+      .filter((c) => c.venta || c.aFacturar || c.aCobrar)
+      .sort((a, b) => b.venta - a.venta || b.aFacturar - a.aFacturar),
+    sinFecha: base === "eje" ? sinFechaEjecucion(pptos).length : 0,
+  };
+}

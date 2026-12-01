@@ -33,6 +33,8 @@ export type FilaPresupuesto = {
   fechaEvento: string | null;
   /** Fecha en que pasó a Enviado. */
   fechaEnvio: string | null;
+  /** Trade: fecha de certificación (se muestra en la columna Evento). */
+  fechaCertificacion: string | null;
   costo: number;
   venta: number;
   costoReal: number | null;
@@ -63,6 +65,7 @@ const COLUMNAS: { col: Columna; titulo: string; numero?: boolean }[] = [
 /** Valor con el que se ordena cada columna (null = sin dato, va siempre al final). */
 function valorOrden(f: FilaPresupuesto, col: Columna): string | number | null {
   switch (col) {
+    case "fechaEvento": return f.fechaEvento ?? f.fechaCertificacion;
     case "estado": return ESTADOS_COMERCIALES.indexOf(estadoComercial(f.estado));
     case "ejecucion": return estaCongelado(f.estado) ? ETAPAS_EJECUCION.indexOf(f.estado as (typeof ETAPAS_EJECUCION)[number]) : null;
     default: return f[col];
@@ -239,7 +242,9 @@ export function TablaPresupuestos({ filas }: { filas: FilaPresupuesto[] }) {
                 <td className="td">{p.responsable ?? "—"}</td>
                 <td className="td">{p.area ?? "—"}</td>
                 <td className="td whitespace-nowrap">{fecha(p.fechaElaboracion)}</td>
-                <td className="td whitespace-nowrap">{fecha(p.fechaEvento)}</td>
+                <td className="td whitespace-nowrap">
+                  {p.fechaEvento || !p.fechaCertificacion ? fecha(p.fechaEvento) : <span title="Fecha de certificación">Cert. {fecha(p.fechaCertificacion)}</span>}
+                </td>
                 {(() => {
                   const actual = estados[p.id] ?? p.estado;
                   const comercial = estadoComercial(actual);
