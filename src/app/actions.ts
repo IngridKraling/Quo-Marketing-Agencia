@@ -761,6 +761,7 @@ export async function guardarProveedor(_: Resultado, form: FormData): Promise<Re
     const ins = await supabase.from("proveedor_rubros").insert(rubros.data.map((rubro_id) => ({ proveedor_id: proveedorId, rubro_id })));
     if (ins.error) return error(ins.error.message);
   }
+  revalidatePath("/proveedores");
   revalidatePath("/configuracion");
   return { ok: true, mensaje: "Proveedor guardado" };
 }

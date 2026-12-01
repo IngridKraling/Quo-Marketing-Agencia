@@ -12,6 +12,7 @@ const ICONOS: Record<string, ReactNode> = {
   conceptos: <path d="M4 6h16M4 12h16M4 18h10" />,
   clientes: <path d="M16 19v-1a4 4 0 0 0-8 0v1M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19 19v-1a3 3 0 0 0-2-2.8M17 5.2a3 3 0 0 1 0 5.6" />,
   configuracion: <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.7a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.5a7 7 0 0 0 0 2.4l-2 1.5 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.7a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2" />,
+  proveedores: <path d="M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4M17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4" />,
   salir: <path d="M15 17l5-5-5-5M20 12H9M12 21H5V3h7" />,
 };
 
@@ -27,6 +28,7 @@ const LINKS = [
   { href: "/panel", label: "Panel", icono: "panel" },
   { href: "/conceptos", label: "Conceptos", icono: "conceptos" },
   { href: "/clientes", label: "Clientes", icono: "clientes" },
+  { href: "/proveedores", label: "Proveedores", icono: "proveedores" },
   { href: "/configuracion", label: "Configuración", icono: "configuracion" },
 ];
 
