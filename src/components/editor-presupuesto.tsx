@@ -239,6 +239,21 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
   // Se guarda en el orden en que se ve (rubros y líneas como se acomodaron con las flechas).
   const ordenarLineas = () => agruparPorRubro(p.lineas);
 
+  /** Guarda y lo pasa a Enviado en un solo paso (guarda la fecha de envío). */
+  const guardarYEnviar = () =>
+    ejecutar(
+      async () => {
+        const g = await guardarPresupuesto({ ...p, lineas: ordenarLineas() });
+        if (!g?.ok || !g.id) return g;
+        const r = await cambiarEstado(g.id, "enviado");
+        return r?.ok ? { ok: true, mensaje: "Guardado y marcado como Enviado", id: g.id } : r;
+      },
+      () => {
+        borrador.limpiar();
+        router.push("/presupuestos");
+      },
+    );
+
   const guardar = () =>
     ejecutar(
       () => guardarPresupuesto({ ...p, lineas: ordenarLineas() }),
@@ -437,7 +452,14 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
             <Fila label="Markup promedio" valor={markupPct(resumen.markupPromedio)} />
 
             <div className="flex flex-col gap-1.5 pt-2">
-              {!congelado && <button className="btn" onClick={guardar} disabled={pendiente}>{pendiente ? "Guardando…" : "Guardar borrador"}</button>}
+              {!congelado && (
+                <BotonGuardar
+                  pendiente={pendiente}
+                  guardar={guardar}
+                  // "Guardar y marcar como Enviado" solo mientras está en borrador.
+                  guardarYEnviar={estado === "borrador" ? guardarYEnviar : undefined}
+                />
+              )}
               {!congelado && p.id && <button className="btn-sec" onClick={aprobar} disabled={pendiente}>Aprobar y congelar</button>}
               {!congelado && desactualizadas > 0 && (
                 <button
@@ -768,6 +790,41 @@ function Fila({ label, valor, fuerte, clase = "" }: { label: string; valor: stri
     <div className={`flex justify-between gap-2 text-[13px] ${fuerte ? "font-semibold" : ""}`}>
       <span>{label}</span>
       <span className={`whitespace-nowrap tabular-nums ${clase}`}>{valor}</span>
+    </div>
+  );
+}
+
+/** "Guardar borrador" con un desplegable para guardar y marcarlo como Enviado en el mismo paso. */
+function BotonGuardar({ pendiente, guardar, guardarYEnviar }: { pendiente: boolean; guardar: () => void; guardarYEnviar?: () => void }) {
+  const [abierto, setAbierto] = useState(false);
+  if (!guardarYEnviar) {
+    return <button className="btn" onClick={guardar} disabled={pendiente}>{pendiente ? "Guardando…" : "Guardar borrador"}</button>;
+  }
+  return (
+    <div className="relative flex" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setAbierto(false)}>
+      <button className="btn flex-1 rounded-r-none" onClick={guardar} disabled={pendiente}>{pendiente ? "Guardando…" : "Guardar borrador"}</button>
+      <button
+        type="button"
+        className="btn rounded-l-none border-l border-zinc-600 px-2.5"
+        aria-label="Más opciones para guardar"
+        aria-haspopup="menu"
+        aria-expanded={abierto}
+        disabled={pendiente}
+        onClick={() => setAbierto((a) => !a)}
+      >
+        ▾
+      </button>
+      {abierto && (
+        <div role="menu" className="absolute right-0 top-full z-20 mt-1 w-full min-w-56 overflow-hidden rounded-md border border-zinc-200 bg-white shadow-lg">
+          <button type="button" role="menuitem" className="block w-full px-3 py-2 text-left text-sm hover:bg-zinc-50" onClick={() => { setAbierto(false); guardar(); }}>
+            Guardar borrador
+          </button>
+          <button type="button" role="menuitem" className="block w-full border-t border-zinc-100 px-3 py-2 text-left text-sm hover:bg-zinc-50" onClick={() => { setAbierto(false); guardarYEnviar(); }}>
+            Guardar y marcar como <b>Enviado</b>
+            <span className="block text-xs text-zinc-500">Guarda la fecha de envío de hoy</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }
