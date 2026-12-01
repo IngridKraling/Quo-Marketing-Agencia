@@ -465,8 +465,12 @@ async function sincronizarFacturado(supabase: Awaited<ReturnType<typeof db>>, pr
   ]);
   if (!p || !estaCongelado(p.estado) || !filas?.length) return;
   const todas = filas.every((f) => !!f.fc_numero?.trim());
-  if (todas && p.estado !== "facturado") await supabase.from("presupuestos").update({ estado: "facturado" }).eq("id", presupuestoId);
-  if (!todas && p.estado === "facturado") await supabase.from("presupuestos").update({ estado: "finalizado" }).eq("id", presupuestoId);
+  const nuevo = todas && p.estado !== "facturado" ? "facturado" : !todas && p.estado === "facturado" ? "finalizado" : null;
+  if (!nuevo) return;
+  const { error: e } = await supabase.from("presupuestos").update({ estado: nuevo }).eq("id", presupuestoId);
+  if (e) console.error("No se pudo actualizar la ejecución a", nuevo, e.message);
+  revalidatePath(`/presupuestos/${presupuestoId}`);
+  revalidatePath("/panel");
 }
 
 const facturaSchema = z.object({
