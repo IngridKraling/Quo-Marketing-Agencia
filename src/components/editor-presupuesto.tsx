@@ -41,6 +41,7 @@ import { comparar, type Comparacion, type Referencia } from "@/lib/medidas";
 import { TablaMedidas, medidaDe } from "@/components/lineas-medida";
 import { AccionesLinea, useArrastre, type Arrastre } from "@/components/flechas-linea";
 import { useBorradorLocal } from "@/components/borrador-local";
+import { CambiarNombre } from "@/components/cambiar-nombre";
 
 const UNIDADES = ["Hora", "Unidad", "Día", "Jornada", "Servicio"];
 
@@ -321,7 +322,8 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
       <datalist id="lista-unidades">{UNIDADES.map((x) => <option key={x} value={x} />)}</datalist>
       <div className="grid gap-6 2xl:grid-cols-[1fr_320px]">
         <div className="min-w-0 space-y-4">
-          <fieldset disabled={congelado} className="card grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {/* Aprobado: todo bloqueado menos el nombre, que se puede cambiar con su propio Guardar. */}
+          <fieldset className="card grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <label className="text-sm">Cliente
               <select className="input mt-1" value={p.cliente_id ?? ""} onChange={(e) => cambiarCliente(e.target.value || null)} disabled={!!p.id}>
                 <option value="">— Elegir —</option>
@@ -329,7 +331,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               </select>
             </label>
             <label className="text-sm">Marca / cliente real
-              <select className="input mt-1" value={p.marca ?? ""} onChange={(e) => set("marca", e.target.value || null)} disabled={!p.cliente_id}>
+              <select className="input mt-1" value={p.marca ?? ""} onChange={(e) => set("marca", e.target.value || null)} disabled={congelado || !p.cliente_id}>
                 <option value="">{p.cliente_id ? "— Elegir —" : "— Elegí primero el cliente —"}</option>
                 {opcionesMarca.map((m) => <option key={m} value={m}>{m}</option>)}
               </select>
@@ -340,21 +342,28 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                 {cat.areas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
               </select>
             </label>
-            <label className="text-sm sm:col-span-2">Proyecto / evento
-              <input className="input mt-1" value={p.titulo} onChange={(e) => set("titulo", e.target.value)} placeholder="Ej. Festival del Limón" />
-            </label>
+            {congelado && p.id ? (
+              <div className="text-sm sm:col-span-2">
+                Proyecto / evento
+                <CambiarNombre id={p.id} codigo={codigo} titulo={p.titulo} como="campo" />
+              </div>
+            ) : (
+              <label className="text-sm sm:col-span-2">Proyecto / evento
+                <input className="input mt-1" value={p.titulo} onChange={(e) => set("titulo", e.target.value)} placeholder="Ej. Festival del Limón" />
+              </label>
+            )}
             <label className="text-sm">Fecha de elaboración
-              <input type="date" min={PRIMER_DIA} required className="input mt-1" value={p.fecha_elaboracion} onChange={(e) => set("fecha_elaboracion", e.target.value)} />
+              <input type="date" min={PRIMER_DIA} required disabled={congelado} className="input mt-1" value={p.fecha_elaboracion} onChange={(e) => set("fecha_elaboracion", e.target.value)} />
             </label>
             {/* Trade (y las áreas sin "Lleva fecha de evento") no son eventos. */}
             {cat.areas.find((a) => a.id === p.area_id)?.conEvento !== false && (
               <label className="text-sm">Fecha del evento
-                <input type="date" min={PRIMER_DIA} className="input mt-1" value={p.fecha_evento ?? ""} onChange={(e) => set("fecha_evento", e.target.value || null)} />
+                <input type="date" min={PRIMER_DIA} disabled={congelado} className="input mt-1" value={p.fecha_evento ?? ""} onChange={(e) => set("fecha_evento", e.target.value || null)} />
               </label>
             )}
             {(estado === "enviado" || p.fecha_envio) && (
               <label className="text-sm">Fecha de envío
-                <input type="date" min={PRIMER_DIA} className="input mt-1" value={p.fecha_envio ?? ""} onChange={(e) => set("fecha_envio", e.target.value || null)} />
+                <input type="date" min={PRIMER_DIA} disabled={congelado} className="input mt-1" value={p.fecha_envio ?? ""} onChange={(e) => set("fecha_envio", e.target.value || null)} />
                 {estado === "enviado" && p.fecha_envio && (() => {
                   const dias = diasEntre(p.fecha_envio, hoy);
                   return (
@@ -366,7 +375,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               </label>
             )}
             <label className="text-sm">Responsable
-              <select className="input mt-1" value={p.responsable ?? ""} onChange={(e) => set("responsable", e.target.value || null)}>
+              <select className="input mt-1" value={p.responsable ?? ""} disabled={congelado} onChange={(e) => set("responsable", e.target.value || null)}>
                 <option value="">— Elegir —</option>
                 {opcionesResponsable.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
