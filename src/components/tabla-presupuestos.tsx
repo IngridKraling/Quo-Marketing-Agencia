@@ -141,6 +141,12 @@ export function TablaPresupuestos({
   }
   // Estado cambiado desde la lista: se muestra al instante mientras se guarda.
   const [estados, setEstados] = useState<Record<string, Estado>>({});
+  // Cuando llegan datos nuevos del servidor (ej. Facturación lo pasó a Facturado), manda lo guardado.
+  const [filasRecibidas, setFilasRecibidas] = useState(filas);
+  if (filasRecibidas !== filas) {
+    setFilasRecibidas(filas);
+    setEstados({});
+  }
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   const [guardando, startTransition] = useTransition();
   // Cambios sin guardar en este navegador (un presupuesto nuevo a medias o cambios en uno existente).
