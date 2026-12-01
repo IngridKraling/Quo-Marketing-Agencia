@@ -621,6 +621,32 @@ export async function eliminarFactura(_: Resultado, form: FormData): Promise<Res
 
 /* ======================= Catálogo y configuración ======================= */
 
+/** Para buscar un nombre exacto sin importar mayúsculas (ilike sin comodines). */
+const nombreExacto = (n: string) => n.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+/** ¿Hay otro concepto con ese nombre en el mismo rubro? Devuelve el mensaje para mostrar. */
+async function conceptoRepetido(supabase: Awaited<ReturnType<typeof db>>, rubroId: string, nombre: string, id?: string) {
+  let q = supabase.from("conceptos").select("id, activo, rubros(nombre)").eq("rubro_id", rubroId).ilike("nombre", nombreExacto(nombre));
+  if (id) q = q.neq("id", id);
+  const { data } = await q.limit(1);
+  const otro = data?.[0];
+  if (!otro) return null;
+  const rubro = (otro.rubros as unknown as { nombre: string } | null)?.nombre ?? "este rubro";
+  return `Ya existe el concepto "${nombre}" en el rubro ${rubro}${otro.activo ? "" : " (está inactivo: activalo en vez de crearlo)"}`;
+}
+
+/** ¿Hay otro rubro con ese nombre en la misma área (o entre los comunes)? Devuelve el mensaje para mostrar. */
+async function rubroRepetido(supabase: Awaited<ReturnType<typeof db>>, areaId: string | null, nombre: string, id?: string) {
+  let q = supabase.from("rubros").select("id, activo, areas(nombre)").ilike("nombre", nombreExacto(nombre));
+  q = areaId ? q.eq("area_id", areaId) : q.is("area_id", null);
+  if (id) q = q.neq("id", id);
+  const { data } = await q.limit(1);
+  const otro = data?.[0];
+  if (!otro) return null;
+  const area = (otro.areas as unknown as { nombre: string } | null)?.nombre;
+  return `Ya existe el rubro "${nombre}" ${area ? `en el área ${area}` : "entre los comunes"}${otro.activo ? "" : " (está inactivo: activalo en Configuración en vez de crearlo)"}`;
+}
+
 async function guardarFila(tabla: string, id: string | undefined, fila: Record<string, unknown>, ruta: string, mensaje: string): Promise<Resultado> {
   const supabase = await db();
   const { error: e } = id ? await supabase.from(tabla).update(fila).eq("id", id) : await supabase.from(tabla).insert(fila);
@@ -649,6 +675,8 @@ export async function guardarConcepto(_: Resultado, form: FormData): Promise<Res
   if (!ocultas.success) return error("Revisá las áreas donde se oculta");
   const porDefecto = z.array(z.string().uuid()).safeParse(form.getAll("por_defecto_areas"));
   if (!porDefecto.success) return error("Revisá las áreas por defecto");
+  const repetido = await conceptoRepetido(await db(), fila.rubro_id, fila.nombre, id);
+  if (repetido) return error(repetido);
   return guardarFila(
     "conceptos",
     id,
@@ -683,6 +711,8 @@ export async function guardarRubro(_: Resultado, form: FormData): Promise<Result
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) return error("Revisá nombre y orden");
   const { id, ...fila } = parsed.data;
+  const repetido = await rubroRepetido(await db(), fila.area_id, fila.nombre, id);
+  if (repetido) return error(repetido);
   return guardarFila(
     "rubros",
     id,
