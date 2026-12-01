@@ -22,9 +22,9 @@ const Icono = ({ nombre }: { nombre: string }) => (
 );
 
 const LINKS = [
-  { href: "/panel", label: "Panel", icono: "panel" },
   { href: "/presupuestos", label: "Presupuestos", icono: "presupuestos" },
   { href: "/facturacion", label: "Facturación", icono: "facturacion" },
+  { href: "/panel", label: "Panel", icono: "panel" },
   { href: "/conceptos", label: "Conceptos", icono: "conceptos" },
   { href: "/clientes", label: "Clientes", icono: "clientes" },
   { href: "/configuracion", label: "Configuración", icono: "configuracion" },
