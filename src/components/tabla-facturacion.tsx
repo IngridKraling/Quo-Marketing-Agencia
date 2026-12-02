@@ -10,6 +10,7 @@ import {
   type FacturaInput,
 } from "@/app/actions";
 import { CampoPesos } from "@/components/campo-pesos";
+import { CampoComentario } from "@/components/campo-comentario";
 import { VolverAlPanel } from "@/components/volver-al-panel";
 import { descargarXlsx, type ColumnaExcel } from "@/lib/excel";
 import { hoy } from "@/lib/formato";
@@ -110,7 +111,7 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
     cliente: params.get("cliente") ?? "",
     area: params.get("area") ?? "",
     periodo: params.get("periodo") ?? "",
-    mostrar: (["pendiente", "facturado", "sin-cobrar", "todo"].includes(params.get("mostrar") ?? "") ? params.get("mostrar") : "pendiente") as Mostrar,
+    mostrar: (["pendiente", "facturado", "sin-cobrar", "todo"].includes(params.get("mostrar") ?? "") ? params.get("mostrar") : "todo") as Mostrar,
   });
   const [cliente, setCliente] = useState(() => desdeUrl().cliente);
   const [area, setArea] = useState(() => desdeUrl().area);
@@ -307,10 +308,10 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
         <label className="text-xs text-zinc-500">
           Mostrar
           <select className="input mt-1 block w-48" value={mostrar} onChange={(e) => setMostrar(e.target.value as typeof mostrar)}>
+            <option value="todo">Todo</option>
             <option value="pendiente">Pendiente de facturar</option>
             <option value="facturado">Facturado</option>
             <option value="sin-cobrar">Facturado sin cobrar</option>
-            <option value="todo">Todo</option>
           </select>
         </label>
         <label className="text-xs text-zinc-500">
@@ -460,7 +461,7 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                     </select>
                   </td>
                   <td className="td">
-                    <input className="input min-w-40" aria-label="Comentarios" value={f.comentarios} onChange={(e) => set(f.id, { comentarios: e.target.value })} onBlur={() => guardar(f.id)} />
+                    <CampoComentario valor={f.comentarios} onCambio={(v) => set(f.id, { comentarios: v })} onSalir={() => guardar(f.id)} />
                   </td>
                   <td className="td whitespace-nowrap text-xs">
                     {!facturada(f) && (
