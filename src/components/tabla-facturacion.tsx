@@ -102,11 +102,14 @@ type Mostrar = "todo" | "pendiente" | "facturado" | "sin-cobrar";
 export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] }) {
   const router = useRouter();
   const [filas, setFilas] = useState(iniciales);
+  // Lo que se escribió y todavía no se guardó (por fila). Cuando llegan datos nuevos del servidor (por ejemplo,
+  // al guardar otro campo), esto se mantiene: si no, se borraría lo que se está escribiendo.
+  const [sinGuardar, setSinGuardar] = useState<Record<string, Partial<FilaFactura>>>({});
   // Cuando el servidor manda datos nuevos (después de guardar o de dividir), la tabla se actualiza.
   const [recibidas, setRecibidas] = useState(iniciales);
   if (recibidas !== iniciales) {
     setRecibidas(iniciales);
-    setFilas(iniciales);
+    setFilas(iniciales.map((f) => (sinGuardar[f.id] ? { ...f, ...sinGuardar[f.id] } : f)));
   }
   // Los filtros pueden venir en la URL (desde el Panel): ?mostrar=sin-cobrar&periodo=2026-11&area=BTL&cliente=CCU
   const params = useSearchParams();
@@ -210,15 +213,27 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
     return m;
   }, [filas]);
 
-  const set = (id: string, cambios: Partial<FilaFactura>) => setFilas((prev) => prev.map((f) => (f.id === id ? { ...f, ...cambios } : f)));
+  const set = (id: string, cambios: Partial<FilaFactura>) => {
+    setFilas((prev) => prev.map((f) => (f.id === id ? { ...f, ...cambios } : f)));
+    setSinGuardar((prev) => ({ ...prev, [id]: { ...prev[id], ...cambios } }));
+  };
 
   function guardar(id: string, cambios: Partial<FilaFactura> = {}) {
     const actual = filas.find((f) => f.id === id);
     if (!actual) return;
     const fila = { ...actual, ...cambios };
-    set(id, cambios);
+    setFilas((prev) => prev.map((f) => (f.id === id ? fila : f)));
+    // Lo de esta fila se manda a guardar: deja de estar "sin guardar" (si se sigue escribiendo, vuelve a marcarse).
+    const pendientesDeLaFila = { ...sinGuardar[id], ...cambios };
+    setSinGuardar((prev) => {
+      const resto = { ...prev };
+      delete resto[id];
+      return resto;
+    });
     startTransition(async () => {
       const r = await guardarFacturaPresupuesto(id, aInput(fila));
+      // Si no se pudo guardar, lo escrito no se pierde.
+      if (!r?.ok) setSinGuardar((prev) => ({ ...prev, [id]: { ...pendientesDeLaFila, ...prev[id] } }));
       if (r?.ok) setFcGuardado((g) => ({ ...g, [id]: fila.fc }));
       setAviso(r?.ok ? { ok: true, texto: `${fila.codigo}: guardado` } : { ok: false, texto: `${fila.codigo}: ${r?.mensaje ?? "no se pudo guardar"}` });
       if (r?.ok) router.refresh();
