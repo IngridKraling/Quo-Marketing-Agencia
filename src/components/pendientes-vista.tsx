@@ -128,8 +128,8 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
               <div className="overflow-x-auto"><table className="w-full"><tbody>
                 {r.pedirOC.map(({ f, p, diasAprobado }) => (
                   <Fila key={f.id}>
-                    <Td><Nombre p={p} f={f} /><Comentario f={f} /></Td>
-                    <Td className="text-zinc-600">{diasAprobado != null ? `aprobado ${hace(diasAprobado)}` : "aprobado"}</Td>
+                    <Td><Nombre p={p} f={f} /></Td>
+                    <Td className="text-zinc-600">{diasAprobado != null ? `aprobado ${hace(diasAprobado)}` : "aprobado"}<Comentario f={f} /></Td>
                     <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
                     <Td className="text-right">{boton("Pedí la OC", () => ejecutar(() => registrarPedidoOC([f.id])), true)}</Td>
                   </Fila>
@@ -143,7 +143,7 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
               <div className="overflow-x-auto"><table className="w-full"><tbody>
                 {r.esperandoOC.map(({ f, p, pedidos, desdePrimero, desdeUltimo, alerta }) => (
                   <Fila key={f.id}>
-                    <Td><Nombre p={p} f={f} /><Comentario f={f} /></Td>
+                    <Td><Nombre p={p} f={f} /></Td>
                     <Td>
                       <span className="text-sm">
                         Pedida <b>{pedidos.length} {pedidos.length === 1 ? "vez" : "veces"}</b> · última <b>{hace(desdeUltimo)}</b>{" "}
@@ -153,6 +153,7 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
                         {pedidos.map(dd).join(" · ")}
                         {pedidos.length > 1 && ` — la primera ${hace(desdePrimero)}`}
                       </span>
+                      <Comentario f={f} />
                     </Td>
                     <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
                     <Td className="text-right">{boton("La volví a pedir", () => ejecutar(() => registrarPedidoOC([f.id])))}</Td>
@@ -167,8 +168,8 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
               <div className="overflow-x-auto"><table className="w-full"><tbody>
                 {r.facturar.map(({ f, p }) => (
                   <Fila key={f.id}>
-                    <Td><Nombre p={p} f={f} /><Comentario f={f} /></Td>
-                    <Td>OC <b>{f.oc}</b></Td>
+                    <Td><Nombre p={p} f={f} /></Td>
+                    <Td>OC <b>{f.oc}</b><Comentario f={f} /></Td>
                     <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
                     <Td className="text-right">
                       <Link className="btn whitespace-nowrap px-2.5 py-1 text-xs" href={`/facturacion?mostrar=pendiente&cliente=${encodeURIComponent(p.cliente ?? "")}`}>
@@ -244,9 +245,8 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
                     <Td>
                       <span className="font-medium">{f.fc}</span> · {p ? <Link href={`/presupuestos/${p.id}`} className="hover:underline">{p.titulo}</Link> : "—"}
                       <span className="block text-xs text-zinc-500">{p?.codigo}{parte(f)}</span>
-                      <Comentario f={f} />
                     </Td>
-                    <Td className="text-zinc-600">{dias != null ? `facturada ${hace(dias)}` : ""}</Td>
+                    <Td className="text-zinc-600">{dias != null ? `facturada ${hace(dias)}` : ""}<Comentario f={f} /></Td>
                     <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
                     <Td className="text-right">{boton("Marcar enviada", () => ejecutar(() => marcarFcEnviada(f.id)), true)}</Td>
                   </Fila>
@@ -266,9 +266,8 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
                 <Td>
                   <span className="font-medium">{f.fc}</span> · {p ? <Link href={`/presupuestos/${p.id}`} className="hover:underline">{p.titulo}</Link> : "—"}
                   <span className="block text-xs text-zinc-500">{p?.cliente ?? "—"}{parte(f)}</span>
-                  <Comentario f={f} />
                 </Td>
-                <Td><Chip color={color}>{dias} {dias === 1 ? "día" : "días"}</Chip></Td>
+                <Td><Chip color={color}>{dias} {dias === 1 ? "día" : "días"}</Chip><Comentario f={f} /></Td>
                 <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
                 <Td className="text-right">
                   {cobrando?.id === f.id ? (
