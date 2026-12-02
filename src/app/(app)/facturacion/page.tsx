@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { TablaFacturacion, type FilaFactura } from "@/components/tabla-facturacion";
 import { createClient } from "@/lib/supabase/server";
-import { lineaDesdeFila, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
+import { estaCongelado, lineaDesdeFila, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
 import { parametros, tramos } from "@/lib/servicios/datos";
 
 export default function Page() {
@@ -43,7 +43,8 @@ async function Listado() {
   const filas: FilaFactura[] = data
     .filter((f) => {
       const estado = (f.presupuestos as unknown as { estado: Estado }).estado;
-      return !((estado === "cancelado" || estado === "rechazado") && !f.fc_numero?.trim());
+      // Sin FC: solo los aprobados (no los cancelados, rechazados ni los que se desaprobaron para editarlos).
+      return !!f.fc_numero?.trim() || estaCongelado(estado);
     })
     .map((f) => {
     const p = f.presupuestos as unknown as {

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
-import { costoReal, lineaDesdeFila, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
+import { costoReal, estaCongelado, lineaDesdeFila, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
 import { parametros, tramos } from "@/lib/servicios/datos";
 import { TablaPresupuestos, type FilaPresupuesto } from "@/components/tabla-presupuestos";
 
@@ -71,7 +71,7 @@ async function Listado() {
       costoReal: reales.length ? reales.reduce((s, x) => s + x, 0) : null,
       // Cancelado o rechazado: no está pendiente de facturar.
       facturacion:
-        p.estado === "cancelado" || p.estado === "rechazado"
+        !estaCongelado(p.estado as Estado)
           ? null
           : estadoFacturacion((p.presupuesto_facturas as { fc_numero: string | null }[] | null) ?? []),
     };

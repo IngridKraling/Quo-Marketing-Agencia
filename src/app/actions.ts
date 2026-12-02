@@ -209,6 +209,67 @@ export async function aprobarPresupuesto(id: string): Promise<Resultado> {
 }
 
 /**
+ * Vuelve un presupuesto aprobado a "Enviado" para poder editarlo de nuevo (por ejemplo, para cambiar precios).
+ * Solo si todavía no tiene FC N° ni facturas registradas. Sus filas de Facturación (OC, comentarios) se conservan:
+ * mientras no esté aprobado no aparecen en Facturación, y al volver a aprobarlo se actualiza el importe.
+ */
+export async function desaprobarPresupuesto(id: string): Promise<Resultado> {
+  const supabase = await db();
+  const { data: p } = await supabase.from("presupuestos").select("estado").eq("id", id).single();
+  if (!p) return error("Presupuesto no encontrado");
+  if (!estaCongelado(p.estado)) return error("El presupuesto no está aprobado");
+  const [{ data: partes }, { count: sigma }, { count: control }] = await Promise.all([
+    supabase.from("presupuesto_facturas").select("fc_numero").eq("presupuesto_id", id),
+    supabase.from("facturas").select("id", { count: "exact", head: true }).eq("presupuesto_id", id),
+    supabase.from("facturacion").select("id", { count: "exact", head: true }).eq("presupuesto_id", id),
+  ]);
+  if ((partes ?? []).some((f) => !!f.fc_numero?.trim()) || sigma || control) {
+    return error("Ya tiene factura: no se puede desaprobar. Para corregir el proveedor usá Corregir proveedores.");
+  }
+  const { error: e } = await supabase.from("presupuestos").update({ estado: "enviado", aprobado_at: null }).eq("id", id);
+  if (e) return error(e.message);
+  for (const r of ["/presupuestos", "/facturacion", "/panel", `/presupuestos/${id}`]) revalidatePath(r);
+  return { ok: true, mensaje: "Presupuesto desaprobado: volvió a Enviado y se puede editar" };
+}
+
+/**
+ * Corrige el proveedor y las observaciones de las líneas de un presupuesto (también aprobado), sin tocar precios,
+ * venta ni facturación. También se corrige la copia de la versión aprobada.
+ */
+export async function corregirProveedores(
+  id: string,
+  cambios: { id: string; proveedor: string | null; observaciones: string | null }[],
+): Promise<Resultado> {
+  const parsed = z
+    .array(z.object({ id: z.string().uuid(), proveedor: textoOpc, observaciones: textoOpc }))
+    .safeParse(cambios);
+  if (!parsed.success) return error("Datos inválidos");
+  if (!parsed.data.length) return { ok: true, mensaje: "No había cambios" };
+  const supabase = await db();
+  for (const c of parsed.data) {
+    const { error: e } = await supabase
+      .from("presupuesto_lineas")
+      .update({ proveedor: c.proveedor, observaciones: c.observaciones })
+      .eq("id", c.id)
+      .eq("presupuesto_id", id);
+    if (e) return error(e.message);
+  }
+  // La copia de la versión aprobada (la que se ve en Versiones) también lleva el proveedor corregido.
+  const { data: p } = await supabase.from("presupuestos").select("version").eq("id", id).single();
+  if (p) {
+    const { data: v } = await supabase.from("presupuesto_versiones").select("id, datos").eq("presupuesto_id", id).eq("version", p.version).maybeSingle();
+    const datos = v?.datos as { lineas?: { id: string; proveedor?: string | null; observaciones?: string | null }[] } | null;
+    if (v && datos?.lineas) {
+      const porId = new Map(parsed.data.map((c) => [c.id, c]));
+      const lineas = datos.lineas.map((l) => (porId.has(l.id) ? { ...l, proveedor: porId.get(l.id)!.proveedor, observaciones: porId.get(l.id)!.observaciones } : l));
+      await supabase.from("presupuesto_versiones").update({ datos: { ...datos, lineas } }).eq("id", v.id);
+    }
+  }
+  revalidatePath(`/presupuestos/${id}`);
+  return { ok: true, mensaje: `Proveedores corregidos (${parsed.data.length} ${parsed.data.length === 1 ? "línea" : "líneas"})` };
+}
+
+/**
  * Nueva versión de un presupuesto ENVIADO (el cliente pidió cambios): guarda una copia de la versión que se
  * mandó (se ve en Versiones → Ver) y abre la siguiente en borrador, con las mismas líneas para modificar.
  * Los aprobados no tienen versiones nuevas.

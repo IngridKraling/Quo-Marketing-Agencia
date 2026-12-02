@@ -83,7 +83,6 @@ export function movimientos(pptos: PanelPpto[], facturas: PanelFactura[], base: 
 /** Aprobados que no entran en "Ejecución" porque no tienen fecha de evento ni de certificación. */
 export const sinFechaEjecucion = (pptos: PanelPpto[]) => pptos.filter((p) => estaCongelado(p.estado) && !fechaEjecucion(p));
 
-const anulado = (p: PanelPpto) => p.estado === "cancelado" || p.estado === "rechazado";
 const pct = (parte: number, total: number) => (total ? redondear((parte / total) * 100) : null);
 
 export type Panel = ReturnType<typeof calcularPanel>;
@@ -108,8 +107,9 @@ export function calcularPanel(pptos: PanelPpto[], facturasTodas: PanelFactura[],
   const contribReal = conReal.reduce((s, p) => s + p.venta - (p.costoReal ?? 0) - p.impuestos, 0);
 
   // Pendientes: foto de hoy (no dependen del mes elegido).
-  const anulados = new Set(pptos.filter(anulado).map((p) => p.id));
-  const aFacturar = facturas.filter((f) => !f.facturada && !anulados.has(f.presupuestoId));
+  // Solo lo aprobado (no los cancelados, rechazados ni los desaprobados para editarlos).
+  const aprobadosIds = new Set(pptos.filter((p) => estaCongelado(p.estado)).map((p) => p.id));
+  const aFacturar = facturas.filter((f) => !f.facturada && aprobadosIds.has(f.presupuestoId));
   const aCobrar = facturas.filter((f) => f.facturada && !f.pagada);
   const suma = (fs: PanelFactura[]) => redondear(fs.reduce((s, f) => s + f.importe, 0));
 

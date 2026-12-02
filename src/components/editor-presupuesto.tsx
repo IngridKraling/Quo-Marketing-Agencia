@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import {
   aprobarPresupuesto,
   aprobarVersion,
+  corregirProveedores,
+  desaprobarPresupuesto,
   duplicarPresupuesto,
   eliminarPresupuesto,
   guardarFechaCertificacion,
@@ -42,6 +44,7 @@ import { TablaMedidas, medidaDe } from "@/components/lineas-medida";
 import { AccionesLinea, useArrastre, type Arrastre } from "@/components/flechas-linea";
 import { useBorradorLocal } from "@/components/borrador-local";
 import { CambiarNombre } from "@/components/cambiar-nombre";
+import { CorregirProveedores } from "@/components/corregir-proveedores";
 import { CampoComentario } from "@/components/campo-comentario";
 
 const UNIDADES = ["Hora", "Unidad", "Día", "Jornada", "Servicio"];
@@ -122,6 +125,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
   });
   const [p, setP] = useState(arranque);
   const [mensaje, setMensaje] = useState<{ ok: boolean; texto: string } | null>(null);
+  const [corrigiendo, setCorrigiendo] = useState(false);
   const [pendiente, startTransition] = useTransition();
   const router = useRouter();
   const congelado = estaCongelado(estado);
@@ -314,7 +318,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
       )}
       {congelado ? (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          🔒 Versión {version} aprobada · solo lectura. Para cambiarla, creá una nueva versión (los costos reales cargados se mantienen).
+          🔒 Versión {version} aprobada · solo lectura. Si te equivocaste de proveedor, usá <b>Corregir proveedores</b>; para cambiar precios o líneas, <b>Desaprobar</b> (si todavía no tiene FC).
         </p>
       ) : (
         <p className="text-sm text-zinc-500">Elegí el rubro, después el concepto: si está en Conceptos se completan origen, proveedor, unidad, precio y markup.</p>
@@ -480,6 +484,35 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                 >
                   Actualizar {desactualizadas === 1 ? "1 precio" : `${desactualizadas} precios`} desde Conceptos
                 </button>
+              )}
+              {/* Aprobado: corregir el proveedor sin tocar nada más, o desaprobarlo para editar todo. */}
+              {congelado && p.id && (
+                <div className="grid grid-cols-2 gap-2">
+                  <button className="btn-sec" disabled={pendiente} onClick={() => setCorrigiendo(true)} title="Cambiar el proveedor u observaciones de las líneas, sin tocar precios ni venta">
+                    Corregir proveedores
+                  </button>
+                  <button
+                    className="btn-sec"
+                    disabled={pendiente}
+                    title="Vuelve a Enviado para editar todo (solo si todavía no tiene FC)"
+                    onClick={() =>
+                      window.confirm(
+                        "¿Desaprobar este presupuesto?\n\nVuelve a Enviado y se puede editar todo. Sale de Facturación hasta que lo vuelvas a aprobar (la OC y los comentarios se conservan). Solo se puede si todavía no tiene FC.",
+                      ) && ejecutar(() => desaprobarPresupuesto(p.id!))
+                    }
+                  >
+                    Desaprobar
+                  </button>
+                </div>
+              )}
+              {corrigiendo && p.id && (
+                <CorregirProveedores
+                  lineas={p.lineas}
+                  cat={cat}
+                  pendiente={pendiente}
+                  onCerrar={() => setCorrigiendo(false)}
+                  onGuardar={(cambios) => ejecutar(() => corregirProveedores(p.id!, cambios), () => { setCorrigiendo(false); router.refresh(); })}
+                />
               )}
               {estado === "enviado" && p.id && (
                 <button
