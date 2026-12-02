@@ -10,6 +10,7 @@ import { metros2, type Comparacion } from "@/lib/medidas";
 import { AccionesLinea, type Arrastre } from "@/components/flechas-linea";
 import type { Parametros, Resultado } from "@/lib/presupuesto-calc";
 import { CampoComentario } from "@/components/campo-comentario";
+import { ProveedorAprobado } from "@/components/proveedor-aprobado";
 
 /** Medida de una línea del editor, para calcular y comparar. */
 export const medidaDe = (l: LineaInput) => ({
@@ -161,6 +162,7 @@ export function TablaMedidas({
   filaDnd,
   arrastre,
   conMedidas = true,
+  corregirProveedor,
 }: {
   lineas: LineaInput[];
   calc: (Resultado & { markup: number })[];
@@ -176,6 +178,8 @@ export function TablaMedidas({
   /** Props de arrastre de cada fila y el arrastre del editor (para la manija). */
   filaDnd: (id: string) => Record<string, unknown> & { className: string };
   arrastre?: Arrastre;
+  /** Aprobado: el proveedor se puede cambiar igual (el resto de la línea queda bloqueado). */
+  corregirProveedor?: (l: LineaInput, proveedor: string | null) => void;
   /** false = por unidad (Merchandising): sin base, altura, m² ni costo por m². */
   conMedidas?: boolean;
 }) {
@@ -234,6 +238,9 @@ export function TablaMedidas({
                 </td>
                 <td className="td"><CampoComentario etiqueta="Observaciones" className="input min-w-32" valor={l.observaciones ?? ""} onCambio={(v) => setLinea(l.id, { observaciones: v })} /></td>
                 <td className="td">
+                  {corregirProveedor ? (
+                    <ProveedorAprobado valor={l.proveedor ?? null} delRubro={proveedores.delRubro} sinAsignar={proveedores.sinAsignar} onElegir={(v) => corregirProveedor(l, v)} />
+                  ) : (
                   <select className="input min-w-36" value={l.proveedor ?? ""} aria-label="Proveedor" onChange={(e) => setLinea(l.id, { proveedor: e.target.value || null })}>
                     <option value="">— Elegir —</option>
                     {l.proveedor && !enLista && <option value={l.proveedor}>{l.proveedor}</option>}
@@ -244,6 +251,7 @@ export function TablaMedidas({
                       </optgroup>
                     )}
                   </select>
+                  )}
                 </td>
                 {conMedidas && <td className="td"><CampoNumero valor={aCm(l.base)} etiqueta="Base (cm)" placeholder="—" className="input min-w-16" onCambio={(v) => setLinea(l.id, { base: aMetros(v) })} /></td>}
                 {conMedidas && <td className="td"><CampoNumero valor={aCm(l.altura)} etiqueta="Altura (cm)" placeholder="—" className="input min-w-16" onCambio={(v) => setLinea(l.id, { altura: aMetros(v) })} /></td>}

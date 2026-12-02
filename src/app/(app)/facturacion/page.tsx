@@ -78,6 +78,7 @@ async function Listado() {
       fcEnviada: f.fc_enviada,
       pagada: f.pagada,
       comentarios: f.comentarios ?? "",
+      ocPedidos: ((f.oc_pedidos as string[] | null) ?? []).map((d) => String(d).slice(0, 10)).sort(),
     };
   });
   return <TablaFacturacion filas={filas} />;

@@ -44,7 +44,7 @@ import { TablaMedidas, medidaDe } from "@/components/lineas-medida";
 import { AccionesLinea, useArrastre, type Arrastre } from "@/components/flechas-linea";
 import { useBorradorLocal } from "@/components/borrador-local";
 import { CambiarNombre } from "@/components/cambiar-nombre";
-import { CorregirProveedores } from "@/components/corregir-proveedores";
+import { ProveedorAprobado } from "@/components/proveedor-aprobado";
 import { CampoComentario } from "@/components/campo-comentario";
 
 const UNIDADES = ["Hora", "Unidad", "Día", "Jornada", "Servicio"];
@@ -125,7 +125,6 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
   });
   const [p, setP] = useState(arranque);
   const [mensaje, setMensaje] = useState<{ ok: boolean; texto: string } | null>(null);
-  const [corrigiendo, setCorrigiendo] = useState(false);
   const [pendiente, startTransition] = useTransition();
   const router = useRouter();
   const congelado = estaCongelado(estado);
@@ -245,6 +244,12 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
   // Se guarda en el orden en que se ve (rubros y líneas como se acomodaron con las flechas).
   const ordenarLineas = () => agruparPorRubro(p.lineas);
 
+  /** Aprobado: cambia el proveedor de una línea (se ve al instante y se guarda), sin tocar nada más. */
+  const corregirProveedor = (l: LineaInput, proveedor: string | null) => {
+    setP((prev) => ({ ...prev, lineas: prev.lineas.map((x) => (x.id === l.id ? { ...x, proveedor } : x)) }));
+    ejecutar(() => corregirProveedores(p.id!, [{ id: l.id, proveedor, observaciones: l.observaciones ?? null }]));
+  };
+
   /** Guarda y lo pasa a Enviado en un solo paso (guarda la fecha de envío). */
   const guardarYEnviar = () =>
     ejecutar(
@@ -318,7 +323,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
       )}
       {congelado ? (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          🔒 Versión {version} aprobada · solo lectura. Si te equivocaste de proveedor, usá <b>Corregir proveedores</b>; para cambiar precios o líneas, <b>Desaprobar</b> (si todavía no tiene FC).
+          🔒 Versión {version} aprobada · solo lectura. El <b>proveedor</b> se puede cambiar tocándolo en la línea. Para cambiar precios o líneas, en <b>Estado</b> elegí <b>Desaprobar</b> (si todavía no tiene FC).
         </p>
       ) : (
         <p className="text-sm text-zinc-500">Elegí el rubro, después el concepto: si está en Conceptos se completan origen, proveedor, unidad, precio y markup.</p>
@@ -405,6 +410,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               comparar={(l) => comparar(medidaDe(l), referencias, p.id ?? null, hoy)}
               areaId={p.area_id}
               {...{ cat, params, congelado, setLinea, quitar, cambiarConcepto }}
+              corregirProveedor={congelado && p.id ? corregirProveedor : undefined}
               onAgregar={() => agregar(lineaVacia(r.id))}
             />
           ))}
@@ -416,6 +422,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               comparar={(l) => comparar(medidaDe(l), referencias, p.id ?? null, hoy)}
               areaId={p.area_id}
               {...{ cat, params, congelado, setLinea, quitar, cambiarConcepto }}
+              corregirProveedor={congelado && p.id ? corregirProveedor : undefined}
               onAgregar={() => agregar(lineaVacia(null))}
             />
           )}
@@ -485,35 +492,6 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                   Actualizar {desactualizadas === 1 ? "1 precio" : `${desactualizadas} precios`} desde Conceptos
                 </button>
               )}
-              {/* Aprobado: corregir el proveedor sin tocar nada más, o desaprobarlo para editar todo. */}
-              {congelado && p.id && (
-                <div className="grid grid-cols-2 gap-2">
-                  <button className="btn-sec" disabled={pendiente} onClick={() => setCorrigiendo(true)} title="Cambiar el proveedor u observaciones de las líneas, sin tocar precios ni venta">
-                    Corregir proveedores
-                  </button>
-                  <button
-                    className="btn-sec"
-                    disabled={pendiente}
-                    title="Vuelve a Enviado para editar todo (solo si todavía no tiene FC)"
-                    onClick={() =>
-                      window.confirm(
-                        "¿Desaprobar este presupuesto?\n\nVuelve a Enviado y se puede editar todo. Sale de Facturación hasta que lo vuelvas a aprobar (la OC y los comentarios se conservan). Solo se puede si todavía no tiene FC.",
-                      ) && ejecutar(() => desaprobarPresupuesto(p.id!))
-                    }
-                  >
-                    Desaprobar
-                  </button>
-                </div>
-              )}
-              {corrigiendo && p.id && (
-                <CorregirProveedores
-                  lineas={p.lineas}
-                  cat={cat}
-                  pendiente={pendiente}
-                  onCerrar={() => setCorrigiendo(false)}
-                  onGuardar={(cambios) => ejecutar(() => corregirProveedores(p.id!, cambios), () => { setCorrigiendo(false); router.refresh(); })}
-                />
-              )}
               {estado === "enviado" && p.id && (
                 <button
                   className="btn-sec"
@@ -544,9 +522,20 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                       className={`input mt-1 font-medium ${COLOR_ESTADO[comercial]}`}
                       value={comercial}
                       disabled={pendiente}
-                      onChange={(e) => e.target.value !== comercial && ejecutar(() => cambiarEstado(p.id!, e.target.value as Estado))}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (v === comercial) return;
+                        // Aprobado → "Desaprobar": vuelve a Enviado para editar todo (si no tiene FC).
+                        if (v === "desaprobar") {
+                          if (window.confirm("¿Desaprobar este presupuesto?\n\nVuelve a Enviado y se puede editar todo. Sale de Facturación hasta que lo vuelvas a aprobar (la OC y los comentarios se conservan). Solo se puede si todavía no tiene FC.")) ejecutar(() => desaprobarPresupuesto(p.id!));
+                          else e.target.value = comercial;
+                          return;
+                        }
+                        ejecutar(() => cambiarEstado(p.id!, v as Estado));
+                      }}
                     >
                       {opcionesEstado.map((e) => <option key={e} value={e} className="bg-white text-zinc-900">{ETIQUETA_ESTADO[e]}</option>)}
+                      {congelado && <option value="desaprobar" className="bg-white text-zinc-900">Desaprobar (volver a Enviado)</option>}
                     </select>
                   </label>
                   {congelado && (
@@ -684,8 +673,11 @@ function SeccionRubro({
   comparar: compararLinea,
   areaId,
   arrastre,
+  corregirProveedor,
 }: {
   areaId: string | null;
+  /** Aprobado: el proveedor se puede cambiar igual (el resto de la línea queda bloqueado). */
+  corregirProveedor?: (l: LineaInput, proveedor: string | null) => void;
   /** Arrastrar el rubro y sus líneas (no está en "Sin rubro" ni en una versión aprobada). */
   arrastre?: Arrastre;
   titulo: string;
@@ -755,6 +747,7 @@ function SeccionRubro({
               conMedidas={modo === "medida"}
               filaDnd={filaDnd}
               arrastre={arrastre}
+              corregirProveedor={corregirProveedor}
               {...{ setLinea, quitar, cambiarConcepto }}
             />
           ) : (
@@ -788,7 +781,13 @@ function SeccionRubro({
                       <input className="input min-w-44" list={listaId} value={l.concepto} aria-label="Concepto" placeholder="Elegí o escribí" onChange={(e) => cambiarConcepto(l, e.target.value)} />
                     </td>
                     <td className="td"><CampoComentario etiqueta="Observaciones" className="input min-w-32" valor={l.observaciones ?? ""} onCambio={(v) => setLinea(l.id, { observaciones: v })} /></td>
-                    <td className="td"><input className="input min-w-32" list={listaProveedoresId} value={l.proveedor ?? ""} aria-label="Proveedor" onChange={(e) => setLinea(l.id, { proveedor: e.target.value })} /></td>
+                    <td className="td">
+                      {corregirProveedor ? (
+                        <ProveedorAprobado valor={l.proveedor} delRubro={provs.delRubro} sinAsignar={provs.sinAsignar} className="input min-w-32" onElegir={(v) => corregirProveedor(l, v)} />
+                      ) : (
+                        <input className="input min-w-32" list={listaProveedoresId} value={l.proveedor ?? ""} aria-label="Proveedor" onChange={(e) => setLinea(l.id, { proveedor: e.target.value })} />
+                      )}
+                    </td>
                     <td className="td"><input className="input min-w-24" list="lista-unidades" value={l.unidad ?? ""} aria-label="Unidad" onChange={(e) => setLinea(l.id, usaHoras(e.target.value) ? { unidad: e.target.value } : { unidad: e.target.value, horas: null })} /></td>
                     <td className="td"><CampoPesos valor={l.precio_unitario} etiqueta="Precio unitario" className="input min-w-32" onCambio={(v) => setLinea(l.id, { precio_unitario: v })} /></td>
                     <td className="td"><CampoNumero valor={l.cantidad} etiqueta="Cantidad" className="input min-w-16" onCambio={(v) => setLinea(l.id, { cantidad: v })} /></td>

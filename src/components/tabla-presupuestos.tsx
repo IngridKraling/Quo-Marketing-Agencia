@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { VolverAlPanel } from "@/components/volver-al-panel";
 import { fechaHora, useBorradoresSinGuardar } from "@/components/borradores-sin-guardar";
 import { descargarXlsx, type ColumnaExcel } from "@/lib/excel";
-import { aprobarPresupuesto, cambiarEstado } from "@/app/actions";
+import { aprobarPresupuesto, cambiarEstado, desaprobarPresupuesto } from "@/app/actions";
 import {
   COLOR_EJECUCION,
   COLOR_ESTADO,
@@ -165,6 +165,13 @@ export function TablaPresupuestos({
         setEstados((e) => ({ ...e, [p.id]: anterior }));
         setAviso({ ok: false, texto: `${p.codigo ?? p.titulo}: ${r?.mensaje ?? "no se pudo cambiar el estado"}` });
       }
+    });
+  }
+  function desaprobar(p: FilaPresupuesto) {
+    startTransition(async () => {
+      const r = await desaprobarPresupuesto(p.id);
+      setAviso({ ok: !!r?.ok, texto: `${p.codigo ?? p.titulo}: ${r?.mensaje ?? "no se pudo desaprobar"}` });
+      if (r?.ok) router.refresh();
     });
   }
   const [orden, setOrden] = useState<{ col: Columna; asc: boolean } | null>(null);
@@ -368,9 +375,19 @@ export function TablaPresupuestos({
                           value={comercial}
                           disabled={guardando}
                           aria-label={`Estado de ${p.codigo ?? p.titulo}`}
-                          onChange={(e) => e.target.value !== comercial && cambiar(p, e.target.value as Estado)}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            if (v === comercial) return;
+                            if (v === "desaprobar") {
+                              e.target.value = comercial;
+                              if (window.confirm("¿Desaprobar este presupuesto?\n\nVuelve a Enviado y se puede editar todo. Sale de Facturación hasta que lo vuelvas a aprobar (la OC y los comentarios se conservan). Solo se puede si todavía no tiene FC.")) desaprobar(p);
+                              return;
+                            }
+                            cambiar(p, v as Estado);
+                          }}
                         >
                           {opcionesComerciales(actual).map((e) => <option key={e} value={e} className="bg-white text-zinc-900">{ETIQUETA_ESTADO[e]}</option>)}
+                          {aprobado && <option value="desaprobar" className="bg-white text-zinc-900">Desaprobar (volver a Enviado)</option>}
                         </select>
                         {p.version > 1 && <span className="ml-1 text-xs text-zinc-500">v{p.version}</span>}
                         {actual === "enviado" && p.fechaEnvio && (() => {

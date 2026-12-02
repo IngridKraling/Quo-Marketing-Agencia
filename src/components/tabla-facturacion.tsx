@@ -5,6 +5,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   dividirFacturaPresupuesto,
+  registrarPedidoOC,
   guardarFacturaPresupuesto,
   quitarParteFacturaPresupuesto,
   type FacturaInput,
@@ -36,6 +37,8 @@ export type FilaFactura = {
   fcEnviada: boolean;
   pagada: boolean;
   comentarios: string;
+  /** Días en que se le pidió la OC al cliente (AAAA-MM-DD). */
+  ocPedidos?: string[];
 };
 
 const detalle = (f: FilaFactura) => [f.cliente, f.marca, f.titulo].filter(Boolean).join(" · ");
@@ -269,6 +272,11 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
     try {
       await navigator.clipboard.writeText(textoOC);
       setCopiado("Copiado");
+      // Ofrece registrar el pedido de OC en todos los que van en el texto (los que todavía no tienen OC).
+      const sinOC = pendientes.filter((f) => !f.oc.trim());
+      if (sinOC.length && window.confirm(`¿Registrar que hoy pediste la OC de ${sinOC.length === 1 ? "este presupuesto" : `estos ${sinOC.length} presupuestos`}?`)) {
+        accion(() => registrarPedidoOC(sinOC.map((f) => f.id)));
+      }
     } catch {
       setCopiado("No se pudo copiar: seleccioná el texto y copialo con Ctrl+C");
     }
@@ -441,6 +449,27 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                   </td>
                   <td className="td">
                     <input className="input min-w-28" aria-label="OC N°" value={f.oc} placeholder="—" onChange={(e) => set(f.id, { oc: e.target.value })} onBlur={() => guardar(f.id)} />
+                    {/* Sin OC: cuántas veces se le pidió al cliente (y botón para registrar el pedido de hoy). */}
+                    {!f.oc.trim() && !facturada(f) && (
+                      <span className="mt-1 block text-[11px] leading-tight">
+                        {(f.ocPedidos ?? []).length > 0 && (
+                          <span className="mr-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">
+                            OC pedida {f.ocPedidos!.length} {f.ocPedidos!.length === 1 ? "vez" : "veces"}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          className="text-zinc-600 underline hover:text-zinc-900"
+                          onClick={() => accion(() => registrarPedidoOC([f.id]))}
+                          title="Registrar que hoy le pediste la OC al cliente"
+                        >
+                          + La pedí hoy
+                        </button>
+                        {(f.ocPedidos ?? []).length > 0 && (
+                          <span className="mt-0.5 block text-zinc-500">{f.ocPedidos!.map((d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`).join(" · ")}</span>
+                        )}
+                      </span>
+                    )}
                   </td>
                   <td className="td">
                     <input className="input min-w-28" aria-label="FC N°" value={f.fc} placeholder="—" onChange={(e) => set(f.id, { fc: e.target.value })} onBlur={() => guardar(f.id)} />

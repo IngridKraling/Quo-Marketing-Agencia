@@ -1,0 +1,69 @@
+import "server-only";
+import { createClient } from "@/lib/supabase/server";
+import { lineaDesdeFila, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
+import { calcularPendientes, type PendFactura, type PendPpto } from "@/lib/pendientes";
+import { parametros, tramos } from "@/lib/servicios/datos";
+import { hoy } from "@/lib/formato";
+
+const diaAR = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
+const dia = (iso: string | null) => (iso ? diaAR.format(new Date(iso)) : null);
+
+/**
+ * Datos de la pestaña Pendientes. Con conVenta = false no se traen las líneas (más liviano: solo para contar,
+ * por ejemplo el numerito del menú).
+ */
+export async function datosPendientes(conVenta = true) {
+  const supabase = await createClient();
+  const campos =
+    "id, codigo, titulo, marca, estado, area_id, aprobado_at, fecha_envio, fecha_evento, fecha_certificacion, clientes(nombre), presupuesto_facturas(*)" +
+    (conVenta ? ", presupuesto_lineas(*)" : "");
+  const [{ data, error }, params, listaTramos] = await Promise.all([
+    supabase.from("presupuestos").select(campos).is("eliminado_at", null),
+    conVenta ? parametros() : Promise.resolve(null),
+    conVenta ? tramos() : Promise.resolve(null),
+  ]);
+  if (error) throw new Error(error.message);
+  type Fila = Record<string, unknown> & { id: string; area_id: string | null; presupuesto_facturas: Record<string, unknown>[]; presupuesto_lineas?: Parameters<typeof lineaDesdeFila>[0][] };
+  const filas = (data ?? []) as unknown as Fila[];
+  const pptos: PendPpto[] = filas.map((p) => ({
+    id: p.id,
+    codigo: p.codigo as string | null,
+    titulo: p.titulo as string,
+    cliente: (p.clientes as { nombre: string } | null)?.nombre ?? null,
+    marca: p.marca as string | null,
+    estado: p.estado as Estado,
+    venta: conVenta && params && listaTramos
+      ? resumenPresupuesto((p.presupuesto_lineas ?? []).map(lineaDesdeFila), [], paramsDeArea(params, listaTramos, p.area_id)).venta
+      : 0,
+    aprobadoAt: dia(p.aprobado_at as string | null),
+    fechaEnvio: p.fecha_envio as string | null,
+    fechaEvento: p.fecha_evento as string | null,
+    fechaCertificacion: p.fecha_certificacion as string | null,
+  }));
+  const facturas: PendFactura[] = filas.flatMap((p) =>
+    p.presupuesto_facturas.map((f) => ({
+      id: f.id as string,
+      presupuestoId: p.id,
+      orden: Number(f.orden ?? 0),
+      partes: p.presupuesto_facturas.length,
+      importe: Number(f.importe_neto),
+      oc: (f.oc_numero as string | null) ?? null,
+      fc: (f.fc_numero as string | null) ?? null,
+      ocPedidos: ((f.oc_pedidos as string[] | null) ?? []).map((d) => String(d).slice(0, 10)),
+      pagada: !!f.pagada,
+      periodo: f.periodo ? String(f.periodo).slice(0, 7) : null,
+      fechaFc: f.fecha_fc ? String(f.fecha_fc).slice(0, 10) : null,
+    })),
+  );
+  return { pptos, facturas, hoy: hoy() };
+}
+
+/** Cuántos pendientes hay (para el numerito del menú). */
+export async function contarPendientes() {
+  try {
+    const d = await datosPendientes(false);
+    return calcularPendientes(d.pptos, d.facturas, d.hoy).total;
+  } catch {
+    return 0;
+  }
+}
