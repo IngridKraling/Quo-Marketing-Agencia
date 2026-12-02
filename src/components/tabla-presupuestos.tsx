@@ -288,8 +288,8 @@ export function TablaPresupuestos({
           <thead>
             <tr>
               {COLUMNAS.map(({ col, titulo, numero }) => (
-                <th key={col} className={`th ${numero ? "text-right" : ""}`} aria-sort={orden?.col === col ? (orden.asc ? "ascending" : "descending") : undefined}>
-                  <button type="button" className="inline-flex items-center gap-1 uppercase hover:text-zinc-900" onClick={() => ordenarPor(col, numero)}>
+                <th key={col} className="th text-center" aria-sort={orden?.col === col ? (orden.asc ? "ascending" : "descending") : undefined}>
+                  <button type="button" className="inline-flex items-center justify-center gap-1 text-center uppercase hover:text-zinc-900" onClick={() => ordenarPor(col, numero)}>
                     {titulo}
                     <span className={orden?.col === col ? "text-zinc-900" : "text-zinc-300"}>{orden?.col === col ? (orden.asc ? "▲" : "▼") : "↕"}</span>
                   </button>
