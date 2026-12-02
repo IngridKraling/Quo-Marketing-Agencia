@@ -25,7 +25,7 @@ async function Datos() {
     supabase
       .from("presupuestos")
       .select(
-        "id, codigo, titulo, marca, estado, area_id, fecha_elaboracion, fecha_evento, fecha_envio, fecha_certificacion, aprobado_at, clientes(nombre), presupuesto_lineas(*)",
+        "id, codigo, titulo, marca, estado, area_id, fecha_elaboracion, fecha_evento, fecha_envio, fecha_certificacion, aprobado_at, markup_tramo_fijo, clientes(nombre), presupuesto_lineas(*)",
       )
       .is("eliminado_at", null),
     supabase.from("presupuesto_facturas").select("presupuesto_id, importe_neto, periodo, fc_numero, pagada, fecha_fc, fecha_cobro"),
@@ -43,7 +43,7 @@ async function Datos() {
   const pptos: PanelPpto[] = (pres ?? []).map((p) => {
     const filas = p.presupuesto_lineas as (Parameters<typeof lineaDesdeFila>[0] & { proveedor?: string | null })[];
     const lineas = filas.map(lineaDesdeFila);
-    const paramsArea = paramsDeArea(params, listaTramos, p.area_id);
+    const paramsArea = paramsDeArea(params, listaTramos, p.area_id, p.markup_tramo_fijo);
     const r = resumenPresupuesto(lineas, [], paramsArea);
     // Panel nivel 2: venta y contribución por rubro, y costo por proveedor.
     const pTramo = conTramo(lineas, paramsArea);

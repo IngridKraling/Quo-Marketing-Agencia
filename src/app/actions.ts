@@ -98,8 +98,10 @@ export async function guardarPresupuesto(input: PresupuestoInput): Promise<{ ok:
   const lineas = conIds.map((l) => (l.concepto_id && !hay.has(l.concepto_id) ? { ...l, concepto_id: null } : l));
 
   let presupuestoId = id;
+  let markupTramoFijo: number | null = null;
   if (presupuestoId) {
-    const { data: actual } = await supabase.from("presupuestos").select("estado").eq("id", presupuestoId).single();
+    const { data: actual } = await supabase.from("presupuestos").select("estado, markup_tramo_fijo").eq("id", presupuestoId).single();
+    markupTramoFijo = actual?.markup_tramo_fijo ?? null;
     if (actual && estaCongelado(actual.estado)) return error("La versión está aprobada: creá una nueva versión para cambiarla");
     const { error: e } = await supabase.from("presupuestos").update(cabecera).eq("id", presupuestoId);
     if (e) return error(e.message);
@@ -123,7 +125,7 @@ export async function guardarPresupuesto(input: PresupuestoInput): Promise<{ ok:
   if (lineas.length) {
     // Se guarda el markup con el que quedó cada línea (tramo incluido) para compararlo en presupuestos futuros.
     const [paramsBase, listaTramos] = await Promise.all([parametros(), tramos()]);
-    const pCalc = conTramo(lineas.map(aLinea), paramsDeArea(paramsBase, listaTramos, cabecera.area_id));
+    const pCalc = conTramo(lineas.map(aLinea), paramsDeArea(paramsBase, listaTramos, cabecera.area_id, markupTramoFijo));
     const up = await supabase.from("presupuesto_lineas").upsert(
       lineas.map((l, orden) => ({
         ...l,
@@ -165,7 +167,7 @@ export async function aprobarPresupuesto(id: string): Promise<Resultado> {
   if (errores.length) return error(`No se puede aprobar: ${errores.join(" · ")}`);
 
   // Se guardan los parámetros con el tramo ya resuelto, para que la versión aprobada no cambie después.
-  const params = conTramo(lineas, paramsDeArea(cat.parametros, cat.tramos, p.area_id));
+  const params = conTramo(lineas, paramsDeArea(cat.parametros, cat.tramos, p.area_id, p.markup_tramo_fijo));
   const resumen = resumenPresupuesto(lineas, cat.rubros, params);
   if (vacias.length) {
     const d = await supabase.from("presupuesto_lineas").delete().in("id", vacias.map((f) => f.id));
@@ -284,7 +286,7 @@ export async function crearNuevaVersion(id: string): Promise<Resultado> {
   if (p.estado !== "enviado") return error("Solo se crea una versión nueva de un presupuesto Enviado");
   const filas = p.presupuesto_lineas as (Parameters<typeof lineaDesdeFila>[0] & { orden: number; presupuestada: boolean })[];
   const lineas = filas.map(lineaDesdeFila);
-  const params = conTramo(lineas, paramsDeArea(cat.parametros, cat.tramos, p.area_id));
+  const params = conTramo(lineas, paramsDeArea(cat.parametros, cat.tramos, p.area_id, p.markup_tramo_fijo));
   const resumen = resumenPresupuesto(lineas, cat.rubros, params);
   const cabecera = Object.fromEntries(Object.entries(p).filter(([k]) => k !== "presupuesto_lineas"));
   const v = await supabase.from("presupuesto_versiones").upsert(
@@ -303,7 +305,11 @@ export async function crearNuevaVersion(id: string): Promise<Resultado> {
     { onConflict: "presupuesto_id,version" },
   );
   if (v.error) return error(v.error.message);
-  const { error: e } = await supabase.from("presupuestos").update({ estado: "borrador", version: p.version + 1 }).eq("id", id);
+  // Trade: la versión nueva mantiene el markup del tramo de la versión 1 aunque el costo cambie de rango.
+  const { error: e } = await supabase
+    .from("presupuestos")
+    .update({ estado: "borrador", version: p.version + 1, markup_tramo_fijo: p.markup_tramo_fijo ?? params.markupTramo ?? null })
+    .eq("id", id);
   if (e) return error(e.message);
   revalidatePath("/presupuestos");
   revalidatePath(`/presupuestos/${id}`);
@@ -329,7 +335,7 @@ export async function aprobarVersion(id: string, version: number): Promise<Resul
   // 1) Guardar la versión actual tal como está.
   const filas = p.presupuesto_lineas as (Parameters<typeof lineaDesdeFila>[0] & { orden: number; presupuestada: boolean })[];
   const lineas = filas.map(lineaDesdeFila);
-  const params = conTramo(lineas, paramsDeArea(cat.parametros, cat.tramos, p.area_id));
+  const params = conTramo(lineas, paramsDeArea(cat.parametros, cat.tramos, p.area_id, p.markup_tramo_fijo));
   const resumen = resumenPresupuesto(lineas, cat.rubros, params);
   const cabecera = Object.fromEntries(Object.entries(p).filter(([k]) => k !== "presupuesto_lineas"));
   const g = await supabase.from("presupuesto_versiones").upsert(
@@ -1095,7 +1101,7 @@ export async function facturarPresupuesto(_: Resultado, form: FormData): Promise
     return error("Completá tipo de IVA y condición de venta del cliente en Clientes");
   }
 
-  const params = paramsDeArea(paramsBase, listaTramos, p.area_id);
+  const params = paramsDeArea(paramsBase, listaTramos, p.area_id, p.markup_tramo_fijo);
   const venta = resumenPresupuesto(p.presupuesto_lineas.map(lineaDesdeFila), [], params).venta;
   const facturaId = crypto.randomUUID();
   let payload;

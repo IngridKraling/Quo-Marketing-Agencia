@@ -30,7 +30,7 @@ async function Vista({ params, searchParams }: { params: Promise<{ id: string }>
     tramos(),
   ]);
   if (!p) notFound();
-  const paramsActuales = paramsDeArea(paramsBase, listaTramos, p.area_id);
+  const paramsActuales = paramsDeArea(paramsBase, listaTramos, p.area_id, p.markup_tramo_fijo);
 
   let filas = (p.presupuesto_lineas as Fila[]).filter((l) => l.presupuestada);
   let cab = p;

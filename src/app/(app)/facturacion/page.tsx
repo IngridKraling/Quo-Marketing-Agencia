@@ -27,7 +27,7 @@ async function Listado() {
     supabase
       .from("presupuesto_facturas")
       .select(
-        "*, presupuestos!inner(id, codigo, titulo, marca, estado, area_id, clientes(nombre), areas(nombre), presupuesto_lineas(*))",
+        "*, presupuestos!inner(id, codigo, titulo, marca, estado, area_id, markup_tramo_fijo, clientes(nombre), areas(nombre), presupuesto_lineas(*))",
       )
       .is("presupuestos.eliminado_at", null)
       .order("orden"),
@@ -54,12 +54,13 @@ async function Listado() {
       marca: string | null;
       estado: Estado;
       area_id: string | null;
+      markup_tramo_fijo: number | null;
       clientes: { nombre: string } | null;
       areas: { nombre: string } | null;
       presupuesto_lineas: Parameters<typeof lineaDesdeFila>[0][];
     };
     if (!ventas.has(p.id)) {
-      ventas.set(p.id, resumenPresupuesto(p.presupuesto_lineas.map(lineaDesdeFila), [], paramsDeArea(params, listaTramos, p.area_id)).venta);
+      ventas.set(p.id, resumenPresupuesto(p.presupuesto_lineas.map(lineaDesdeFila), [], paramsDeArea(params, listaTramos, p.area_id, p.markup_tramo_fijo)).venta);
     }
     return {
       id: f.id,

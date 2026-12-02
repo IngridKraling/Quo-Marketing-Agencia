@@ -109,11 +109,13 @@ type Props = {
   elaboradoPor?: string | null;
   /** Trade: fecha de certificación (se carga con el presupuesto aprobado). */
   fechaCertificacion?: string | null;
+  /** Trade: markup del tramo fijado en la versión 1 (null = se calcula por el costo total). */
+  markupTramoFijo?: number | null;
   /** Última modificación guardada (para saber si los cambios sin guardar del navegador son de esta versión). */
   actualizado?: string | null;
 };
 
-export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versiones = [], referencias, hoy, elaboradoPor, fechaCertificacion = null, actualizado = null }: Props) {
+export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versiones = [], referencias, hoy, elaboradoPor, fechaCertificacion = null, actualizado = null, markupTramoFijo = null }: Props) {
   // Un presupuesto nuevo siempre arranca con ids de línea nuevos: si se reutilizaran (por ejemplo, porque la
   // página quedó en memoria), al guardar se moverían las líneas de otro presupuesto con esos mismos ids.
   // Además, en las líneas por medida se aplica desde el arranque la regla de "mismo costo → mismo markup".
@@ -138,7 +140,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
     aplicar: setP,
   });
   // Parámetros del área del presupuesto, con el markup por tramo resuelto según el costo total (Trade).
-  const params = conTramo(p.lineas.map(aLinea), paramsDeArea(cat.parametros, cat.tramos, p.area_id));
+  const params = conTramo(p.lineas.map(aLinea), paramsDeArea(cat.parametros, cat.tramos, p.area_id, markupTramoFijo));
 
   const conceptoPorNombre = useMemo(() => new Map(cat.conceptos.map((c) => [c.nombre.toLowerCase(), c])), [cat.conceptos]);
   const conceptoPorId = useMemo(() => new Map(cat.conceptos.map((c) => [c.id, c])), [cat.conceptos]);
@@ -468,7 +470,10 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               clase={resumen.venta > 0 && resumen.margenPct < params.margenMinimoPct ? "text-red-700" : ""}
             />
             {resumen.markupTramo != null && (
-              <Fila label="Markup por tramo" valor={markupPct(resumen.markupTramo)} />
+              <Fila
+                label={markupTramoFijo != null ? "Markup por tramo (fijo de la v1)" : "Markup por tramo"}
+                valor={markupPct(resumen.markupTramo)}
+              />
             )}
             <Fila label="Markup promedio" valor={markupPct(resumen.markupPromedio)} />
 
