@@ -13,10 +13,7 @@ export default function Page({ searchParams }: PageProps<"/conceptos">) {
   return (
     <div className="space-y-4">
       <div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-xl font-semibold">Conceptos</h1>
-          <Link href="/historial" className="btn-sec">Historial de precios</Link>
-        </div>
+        <h1 className="text-xl font-semibold">Conceptos</h1>
         <p className="text-sm text-zinc-500">
           La base de todo lo que se presupuesta. La tarifa es el costo neto (vacía = se cotiza en cada presupuesto); el markup es un
           multiplicador (1,4 = +40 %) y si queda vacío se usa el general. Con <b>Por defecto en</b> elegís en qué áreas el concepto se carga solo al crear un presupuesto.
@@ -162,7 +159,6 @@ async function Listado({ searchParams }: { searchParams: Promise<Record<string, 
             {lista.map((c) => (
               <FormAccion key={c.id} action={guardarConcepto} boton="Guardar" variante="sec" className={`flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-2 ${c.activo ? "" : "opacity-60"}`}>
                 <Campos c={c} rubros={r} proveedores={p} porTramo={porTramo} areas={areasConRubros} todasLasAreas={areas ?? []} />
-                <Link href={`/historial?concepto=${c.id}`} className="text-xs text-zinc-600 underline hover:text-zinc-900" title="Ver cada vez que se cotizó este concepto">Historial</Link>
                 <BotonEliminarConcepto id={c.id} nombre={c.nombre} />
               </FormAccion>
             ))}
