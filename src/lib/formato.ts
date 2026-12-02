@@ -24,6 +24,34 @@ export function parsearMonto(texto: string): number | null {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
+/**
+ * Formato mientras se escribe un monto: "$ " + miles con punto + coma y hasta 2 decimales.
+ * "200000" → "$ 200.000", "1234,5" → "$ 1.234,5". Un punto escrito al final (teclado numérico) cuenta como coma.
+ */
+export function formatearMientrasEscribe(texto: string): string {
+  let t = texto.replace(/[$\s]/g, "");
+  if (!t.includes(",") && t.endsWith(".")) t = `${t.slice(0, -1)},`;
+  const coma = t.indexOf(",");
+  const entera = (coma >= 0 ? t.slice(0, coma) : t).replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  const decimales = coma >= 0 ? t.slice(coma + 1).replace(/\D/g, "").slice(0, 2) : "";
+  if (!entera && coma < 0) return "";
+  const miles = (entera || "0").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `$ ${miles}${coma >= 0 ? `,${decimales}` : ""}`;
+}
+
+/**
+ * Dónde queda el cursor después de formatear: después de la misma cantidad de dígitos (y coma) que tenía antes.
+ */
+export function cursorDespuesDeFormatear(anterior: string, cursor: number, formateado: string): number {
+  const cuenta = anterior.slice(0, cursor).replace(/[^\d,]/g, "").length + (/\.$/.test(anterior.slice(0, cursor)) && !anterior.includes(",") ? 1 : 0);
+  if (!cuenta) return formateado.startsWith("$ ") ? 2 : 0;
+  let vistos = 0;
+  for (let i = 0; i < formateado.length; i++) {
+    if (/[\d,]/.test(formateado[i]) && ++vistos === cuenta) return i + 1;
+  }
+  return formateado.length;
+}
+
 /** Primer día con datos en la app: los selectores de fecha y de mes arrancan acá (enero 2026). */
 export const PRIMER_DIA = "2026-01-01";
 

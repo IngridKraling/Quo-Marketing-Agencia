@@ -21,6 +21,10 @@ export const medidaDe = (l: LineaInput) => ({
   cotizacionTotal: l.cotizacion_total ?? null,
 });
 
+/** Las medidas se cargan en centímetros y se guardan en metros (con precisión de milímetro). */
+const aCm = (m: number | null | undefined) => (m == null ? null : Math.round(m * 1000) / 10);
+const aMetros = (cm: number | null) => (cm ? Math.round(cm * 10) / 1000 : null);
+
 /** "11 % más caro" / "5 % más barato" / "igual", con color. */
 function Diferencia({ pct }: { pct: number }) {
   const n = Math.round(pct);
@@ -198,8 +202,8 @@ export function TablaMedidas({
           <th className="th">Concepto</th>
           <th className="th">Observaciones</th>
           <th className="th w-40">Proveedor</th>
-          {conMedidas && <th className="th w-20">Base (m)</th>}
-          {conMedidas && <th className="th w-20">Altura (m)</th>}
+          {conMedidas && <th className="th w-20">Base (cm)</th>}
+          {conMedidas && <th className="th w-20">Altura (cm)</th>}
           <th className="th w-16">{conMedidas ? "Piezas" : "Cantidad"}</th>
           {conMedidas && <th className="th w-16 text-right">m²</th>}
           <th className="th w-32">Costo unitario</th>
@@ -240,8 +244,8 @@ export function TablaMedidas({
                     )}
                   </select>
                 </td>
-                {conMedidas && <td className="td"><CampoNumero valor={l.base ?? null} etiqueta="Base (m)" placeholder="—" className="input min-w-16" onCambio={(v) => setLinea(l.id, { base: v || null })} /></td>}
-                {conMedidas && <td className="td"><CampoNumero valor={l.altura ?? null} etiqueta="Altura (m)" placeholder="—" className="input min-w-16" onCambio={(v) => setLinea(l.id, { altura: v || null })} /></td>}
+                {conMedidas && <td className="td"><CampoNumero valor={aCm(l.base)} etiqueta="Base (cm)" placeholder="—" className="input min-w-16" onCambio={(v) => setLinea(l.id, { base: aMetros(v) })} /></td>}
+                {conMedidas && <td className="td"><CampoNumero valor={aCm(l.altura)} etiqueta="Altura (cm)" placeholder="—" className="input min-w-16" onCambio={(v) => setLinea(l.id, { altura: aMetros(v) })} /></td>}
                 <td className="td"><CampoNumero valor={l.cantidad} etiqueta="Piezas" className="input min-w-14" onCambio={(v) => cambiarPiezas(l, v)} /></td>
                 {conMedidas && <td className="td text-right tabular-nums">{m2 ? decimal(m2) : "—"}</td>}
                 <td className="td"><CampoPesos valor={unitario(l)} etiqueta="Costo unitario" placeholder={conMedidas ? "Por pieza" : "Por unidad"} className="input min-w-32" onCambio={(v) => cambiarUnitario(l, v)} /></td>
