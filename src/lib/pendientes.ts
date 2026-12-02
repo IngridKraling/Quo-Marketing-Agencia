@@ -4,6 +4,7 @@
  *     facturar).
  *   · Sin respuesta: enviados hace 7 días o más, y los que tienen el evento en los próximos 7 días sin aprobar.
  *   · No ejecutados: aprobados cuyo evento o certificación ya pasó y no están en Finalizado.
+ *   · FC sin enviar: facturas con FC N° que todavía no se le mandaron al cliente.
  *   · Cobranzas: facturas sin cobrar, de la más vieja a la más nueva.
  */
 import { DIAS_SIN_RESPUESTA, diasEntre } from "@/lib/formato";
@@ -33,6 +34,8 @@ export type PendFactura = {
   fc: string | null;
   ocPedidos: string[]; // AAAA-MM-DD
   pagada: boolean;
+  /** Si la FC ya se le mandó al cliente. */
+  fcEnviada?: boolean;
   periodo: string | null; // AAAA-MM
   fechaFc: string | null;
 };
@@ -96,6 +99,12 @@ export function calcularPendientes(pptos: PendPpto[], facturas: PendFactura[], h
     .filter((x) => (x.diasDesdeFecha != null ? x.diasDesdeFecha > 0 : (x.diasAprobado ?? 0) > DIAS_SIN_FECHA_EJECUCION))
     .sort((a, b) => (b.diasDesdeFecha ?? b.diasAprobado ?? 0) - (a.diasDesdeFecha ?? a.diasAprobado ?? 0));
 
+  // ---- FC sin enviar: ya tienen FC N° pero todavía no se le mandó al cliente ----
+  const sinEnviar = facturas
+    .filter((f) => !!f.fc?.trim() && !f.fcEnviada)
+    .map((f) => ({ f, p: porId.get(f.presupuestoId) ?? null, dias: f.fechaFc ? Math.max(0, diasEntre(f.fechaFc, hoy)) : null }))
+    .sort((a, b) => (b.dias ?? 0) - (a.dias ?? 0));
+
   // ---- Cobranzas ----
   const cobranzas = facturas
     .filter((f) => !!f.fc?.trim() && !f.pagada)
@@ -113,6 +122,7 @@ export function calcularPendientes(pptos: PendPpto[], facturas: PendFactura[], h
     facturar,
     sinRespuesta,
     noEjecutados,
+    sinEnviar,
     cobranzas,
     totales: {
       paraFacturar: pedirOC.length + esperandoOC.length + facturar.length,
@@ -120,10 +130,12 @@ export function calcularPendientes(pptos: PendPpto[], facturas: PendFactura[], h
       sinRespuesta: sinRespuesta.length,
       sinRespuestaVenta: sinRespuesta.reduce((s, x) => s + x.p.venta, 0),
       noEjecutados: noEjecutados.length,
+      sinEnviar: sinEnviar.length,
+      sinEnviarImporte: suma(sinEnviar),
       cobranzas: cobranzas.length,
       cobranzasImporte: suma(cobranzas),
     },
-    total: pedirOC.length + esperandoOC.length + facturar.length + sinRespuesta.length + noEjecutados.length + cobranzas.length,
+    total: pedirOC.length + esperandoOC.length + facturar.length + sinRespuesta.length + noEjecutados.length + sinEnviar.length + cobranzas.length,
   };
 }
 
