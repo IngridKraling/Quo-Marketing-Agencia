@@ -228,6 +228,9 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
   const rubrosOrdenados = [...rubrosConLineas, ...cat.rubros.filter((r) => !rubrosConLineas.includes(r))];
   const resumen = resumenPresupuesto(p.lineas.map(aLinea), rubrosOrdenados, params);
   const ordenes = p.lineas.filter((l) => l.orden_publicidad);
+  // Presupuesto que es solo una orden de publicidad (las demás líneas, si hay, están vacías): el Resumen toma el
+  // formato del de la orden, sin markup por tramo ni resumen por rubro.
+  const soloOrdenes = ordenes.length > 0 && p.lineas.every((l) => l.orden_publicidad || (!l.concepto.trim() && l.precio_unitario == null && l.cotizacion_total == null));
   // Arrastrar y soltar rubros (con sus líneas) y líneas dentro de su rubro.
   const arrastre = useArrastre((tipo, id, destino) =>
     setP((prev) => ({ ...prev, lineas: tipo === "rubro" ? arrastrarRubro(prev.lineas, id, destino) : arrastrarLinea(prev.lineas, id, destino) })),
@@ -463,7 +466,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
         {/* Arriba (pantallas medianas): dos recuadros compactos uno al lado del otro. A la derecha (pantallas grandes): columna fija. */}
         <aside className="order-first flex h-fit flex-wrap items-start gap-3 2xl:order-none 2xl:sticky 2xl:top-4 2xl:block 2xl:space-y-3">
           <div className="card w-full space-y-1 p-3 sm:w-[360px] 2xl:w-auto">
-            <h2 className="text-sm font-medium">Resumen</h2>
+            <h2 className="text-sm font-medium">{soloOrdenes ? "Resumen de la orden" : "Resumen"}</h2>
             {/* Lo que se le pasa al cliente: bien a la vista. */}
             <div className="mb-2 rounded-md bg-emerald-600 px-3 py-2 text-white shadow-sm">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-100">Precio de venta al cliente</p>
@@ -484,7 +487,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               valor={porcentaje(resumen.margenPct)}
               clase={resumen.venta > 0 && resumen.margenPct < params.margenMinimoPct ? "text-red-700" : ""}
             />
-            {resumen.markupTramo != null && (
+            {resumen.markupTramo != null && !soloOrdenes && (
               <Fila
                 label={markupTramoFijo != null ? "Markup por tramo (fijo de la v1)" : "Markup por tramo"}
                 valor={markupPct(resumen.markupTramo)}
@@ -501,7 +504,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                 marca={p.marca}
                 congelado={congelado}
                 setLinea={setLinea}
-                titulo={ordenes.length > 1 ? `Orden ${i + 1}${l.orden_publicidad!.campana.trim() ? ` · ${l.orden_publicidad!.campana.trim()}` : ""}` : "Orden de publicidad"}
+                titulo={ordenes.length > 1 ? `Orden ${i + 1}${l.orden_publicidad!.campana.trim() ? ` · ${l.orden_publicidad!.campana.trim()}` : ""}` : soloOrdenes ? undefined : "Orden de publicidad"}
               />
             ))}
 
@@ -667,6 +670,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
             {mensaje && <p className={`pt-2 text-sm ${mensaje.ok ? "text-green-700" : "text-red-700"}`}>{mensaje.texto}</p>}
           </div>
 
+          {!soloOrdenes && (
           <div className="card w-full space-y-2 p-3 sm:w-[340px] 2xl:w-auto">
             <h2 className="text-sm font-medium">Resumen por rubro</h2>
             <table className="w-full text-sm">
@@ -684,6 +688,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               </tbody>
             </table>
           </div>
+          )}
         </aside>
       </div>
     </div>
