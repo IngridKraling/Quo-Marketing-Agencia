@@ -9,6 +9,7 @@ import { decimal, fecha, pesos } from "@/lib/formato";
 import { metros2, type Comparacion } from "@/lib/medidas";
 import { AccionesLinea, type Arrastre } from "@/components/flechas-linea";
 import type { Parametros, Resultado } from "@/lib/presupuesto-calc";
+import { CampoComentario } from "@/components/campo-comentario";
 
 /** Medida de una línea del editor, para calcular y comparar. */
 export const medidaDe = (l: LineaInput) => ({
@@ -231,7 +232,7 @@ export function TablaMedidas({
                 <td className="td">
                   <input className="input min-w-44" list={listaId} value={l.concepto} aria-label="Concepto" placeholder="Elegí o escribí" onChange={(e) => cambiarConcepto(l, e.target.value)} />
                 </td>
-                <td className="td"><input className="input min-w-32" value={l.observaciones ?? ""} aria-label="Observaciones" onChange={(e) => setLinea(l.id, { observaciones: e.target.value })} /></td>
+                <td className="td"><CampoComentario etiqueta="Observaciones" className="input min-w-32" valor={l.observaciones ?? ""} onCambio={(v) => setLinea(l.id, { observaciones: v })} /></td>
                 <td className="td">
                   <select className="input min-w-36" value={l.proveedor ?? ""} aria-label="Proveedor" onChange={(e) => setLinea(l.id, { proveedor: e.target.value || null })}>
                     <option value="">— Elegir —</option>

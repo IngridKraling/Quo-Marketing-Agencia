@@ -389,14 +389,14 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
           <thead>
             <tr>
               {COLUMNAS.map(({ col, titulo, clase, numero }) => (
-                <th key={col} className={`th ${clase ?? ""} ${numero ? "text-right" : ""}`} aria-sort={orden?.col === col ? (orden.asc ? "ascending" : "descending") : undefined}>
-                  <button type="button" className="inline-flex items-center gap-1 uppercase hover:text-zinc-900" onClick={() => ordenarPor(col, numero)}>
+                <th key={col} className={`th text-center ${clase ?? ""}`} aria-sort={orden?.col === col ? (orden.asc ? "ascending" : "descending") : undefined}>
+                  <button type="button" className="inline-flex items-center justify-center gap-1 text-center uppercase hover:text-zinc-900" onClick={() => ordenarPor(col, numero)}>
                     {titulo}
                     <span className={orden?.col === col ? "text-zinc-900" : "text-zinc-300"}>{orden?.col === col ? (orden.asc ? "▲" : "▼") : "↕"}</span>
                   </button>
                 </th>
               ))}
-              <th className="th">Comentarios</th>
+              <th className="th text-center">Comentarios</th>
               <th className="th w-24" />
             </tr>
           </thead>

@@ -17,6 +17,7 @@ import {
 import { CampoNumero } from "@/components/campo-numero";
 import { CampoPesos } from "@/components/campo-pesos";
 import { decimal, pesos, porcentaje, PRIMER_DIA } from "@/lib/formato";
+import { CampoComentario } from "@/components/campo-comentario";
 
 /** Línea con lo presupuestado (solo lectura) y los campos de costo real (editables). */
 export type FilaCosto = RealInput & {
@@ -202,7 +203,7 @@ export function EditorCostos({
                     </td>
                     <td className="td"><input className="input min-w-28" value={f.real_comprobante ?? ""} aria-label="Comprobante" onChange={(e) => set(f.id, { real_comprobante: e.target.value })} /></td>
                     <td className="td"><input type="date" min={PRIMER_DIA} className="input min-w-36" value={f.real_fecha ?? ""} aria-label="Fecha" onChange={(e) => set(f.id, { real_fecha: e.target.value || null })} /></td>
-                    <td className="td"><input className="input min-w-40" value={f.real_observaciones ?? ""} aria-label="Observaciones" onChange={(e) => set(f.id, { real_observaciones: e.target.value })} /></td>
+                    <td className="td"><CampoComentario etiqueta="Observaciones" className="input min-w-40" valor={f.real_observaciones ?? ""} onCambio={(v) => set(f.id, { real_observaciones: v })} /></td>
                     <td className="td">
                       {!f.presupuestada && (
                         <button type="button" className="text-zinc-400 hover:text-red-600" aria-label="Quitar gasto" onClick={() => setFilas((prev) => prev.filter((x) => x.id !== f.id))}>✕</button>
