@@ -94,7 +94,7 @@ async function Vista({ params, searchParams }: { params: Promise<{ id: string }>
                     <td className="td pl-6">
                       {f.concepto}
                       {f.base != null && f.altura != null && (
-                        <span className="text-zinc-500"> · {decimal(Number(f.base))} × {decimal(Number(f.altura))} m</span>
+                        <span className="text-zinc-500"> · {decimal(Number(f.base) * 100)} × {decimal(Number(f.altura) * 100)} cm</span>
                       )}
                     </td>
                     <td className="td text-right tabular-nums">{f.cantidad != null ? decimal(Number(f.cantidad)) : ""}</td>
