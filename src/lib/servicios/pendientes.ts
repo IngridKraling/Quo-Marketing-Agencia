@@ -51,6 +51,7 @@ export async function datosPendientes(conVenta = true) {
       fc: (f.fc_numero as string | null) ?? null,
       ocPedidos: ((f.oc_pedidos as string[] | null) ?? []).map((d) => String(d).slice(0, 10)),
       pagada: !!f.pagada,
+      fcEnviada: !!f.fc_enviada,
       periodo: f.periodo ? String(f.periodo).slice(0, 7) : null,
       fechaFc: f.fecha_fc ? String(f.fecha_fc).slice(0, 10) : null,
     })),

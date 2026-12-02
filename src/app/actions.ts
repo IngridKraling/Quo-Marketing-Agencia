@@ -599,6 +599,16 @@ export async function registrarPedidoOC(ids: string[]): Promise<Resultado> {
   return { ok: true, mensaje: n ? `Pedido de OC registrado (${n} ${n === 1 ? "presupuesto" : "presupuestos"})` : "Ya estaba registrado hoy" };
 }
 
+/** Marca que la FC ya se le mandó al cliente. */
+export async function marcarFcEnviada(id: string): Promise<Resultado> {
+  const supabase = await db();
+  const { error: e } = await supabase.from("presupuesto_facturas").update({ fc_enviada: true }).eq("id", id);
+  if (e) return error(e.message);
+  revalidatePath("/facturacion");
+  revalidatePath("/pendientes");
+  return { ok: true, mensaje: "FC marcada como enviada" };
+}
+
 /** Marca una factura como cobrada en una fecha (por defecto, hoy). */
 export async function marcarCobrada(id: string, fecha: string): Promise<Resultado> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return error("Fecha inválida");

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
-import { cambiarEstado, marcarCobrada, registrarPedidoOC } from "@/app/actions";
+import { cambiarEstado, marcarCobrada, marcarFcEnviada, registrarPedidoOC } from "@/app/actions";
 import { fecha, pesos } from "@/lib/formato";
 import { calcularPendientes, type Alerta, type PendFactura, type PendPpto } from "@/lib/pendientes";
 
@@ -86,11 +86,12 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
         <p className={`rounded-md px-3 py-2 text-sm ${aviso.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`} role="status">{aviso.texto}</p>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {[
           { lbl: "Para facturar", n: r.totales.paraFacturar, sub: pesos(r.totales.paraFacturarImporte), href: "#facturar" },
           { lbl: "Sin respuesta", n: r.totales.sinRespuesta, sub: `${pesos(r.totales.sinRespuestaVenta)} en juego`, href: "#sin-respuesta" },
           { lbl: "No ejecutados", n: r.totales.noEjecutados, sub: "evento o certificación vencidos", href: "#no-ejecutados" },
+          { lbl: "FC sin enviar", n: r.totales.sinEnviar, sub: pesos(r.totales.sinEnviarImporte), href: "#sin-enviar" },
           { lbl: "Cobranzas", n: r.totales.cobranzas, sub: `${pesos(r.totales.cobranzasImporte)} sin cobrar`, href: "#cobranzas" },
         ].map((t) => (
           <a key={t.lbl} href={t.href} className="card block hover:border-zinc-400">
@@ -203,6 +204,25 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
                     ? boton("Marcar finalizado", () => ejecutar(() => cambiarEstado(p.id, "finalizado")))
                     : <Link className="btn-sec whitespace-nowrap px-2.5 py-1 text-xs" href={`/presupuestos/${p.id}`}>Abrir</Link>}
                 </Td>
+              </Fila>
+            ))}
+          </tbody></table></div>
+        </Seccion>
+      </div>
+
+      {/* ---------- FC sin enviar ---------- */}
+      <div id="sin-enviar">
+        <Seccion titulo="FC sin enviar" cuenta={r.totales.sinEnviar} color="ambar" desc="Facturas con FC N° que todavía no se le mandaron al cliente.">
+          <div className="overflow-x-auto"><table className="w-full"><tbody>
+            {r.sinEnviar.map(({ f, p, dias }) => (
+              <Fila key={f.id}>
+                <Td>
+                  <span className="font-medium">{f.fc}</span> · {p ? <Link href={`/presupuestos/${p.id}`} className="hover:underline">{p.titulo}</Link> : "—"}
+                  <span className="block text-xs text-zinc-500">{[p?.cliente, p?.marca].filter(Boolean).join(" · ") || "—"}{parte(f)}</span>
+                </Td>
+                <Td className="text-zinc-600">{dias != null ? `facturada ${hace(dias)}` : ""}</Td>
+                <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
+                <Td className="text-right">{boton("Marcar enviada", () => ejecutar(() => marcarFcEnviada(f.id)), true)}</Td>
               </Fila>
             ))}
           </tbody></table></div>

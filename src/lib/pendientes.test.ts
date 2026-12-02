@@ -83,3 +83,20 @@ describe("sin respuesta, no ejecutados y cobranzas", () => {
     expect([colorCobranza(29), colorCobranza(30), colorCobranza(44), colorCobranza(45)]).toEqual(["verde", "ambar", "ambar", "rojo"]);
   });
 });
+
+describe("FC sin enviar", () => {
+  it("facturas con FC que todavía no se mandaron, de la más vieja a la más nueva", () => {
+    const r = calcularPendientes(
+      [ppto({ id: "a" })],
+      [
+        fac({ id: "x", presupuestoId: "a", fc: "FA 1", fechaFc: "2026-12-10" }),
+        fac({ id: "y", presupuestoId: "a", fc: "FA 2", fechaFc: "2026-12-01" }),
+        fac({ id: "z", presupuestoId: "a", fc: "FA 3", fechaFc: "2026-12-01", fcEnviada: true }),
+        fac({ id: "w", presupuestoId: "a" }), // sin FC: no va acá
+      ],
+      HOY,
+    );
+    expect(r.sinEnviar.map((x) => [x.f.id, x.dias])).toEqual([["y", 15], ["x", 6]]);
+    expect(r.totales.sinEnviar).toBe(2);
+  });
+});
