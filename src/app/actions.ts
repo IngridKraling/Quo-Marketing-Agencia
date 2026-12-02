@@ -551,9 +551,16 @@ export async function guardarFacturaPresupuesto(id: string, datos: FacturaInput)
   if (!parsed.success) return error(parsed.error.issues[0]?.message ?? "Revisá los datos");
   const { periodo, ...resto } = parsed.data;
   const supabase = await db();
+  // Fechas que se completan solas: la de la FC al cargar el número y la de cobro al marcarla pagada.
+  const { data: antes } = await supabase.from("presupuesto_facturas").select("fc_numero, fecha_fc, pagada, fecha_cobro").eq("id", id).single();
+  const fechas: { fecha_fc?: string | null; fecha_cobro?: string | null } = {};
+  if (resto.fc_numero && !antes?.fecha_fc) fechas.fecha_fc = hoy();
+  if (!resto.fc_numero) fechas.fecha_fc = null;
+  if (resto.pagada && !antes?.fecha_cobro) fechas.fecha_cobro = hoy();
+  if (!resto.pagada) fechas.fecha_cobro = null;
   const { data, error: e } = await supabase
     .from("presupuesto_facturas")
-    .update({ ...resto, periodo: periodo ? `${periodo}-01` : null })
+    .update({ ...resto, ...fechas, periodo: periodo ? `${periodo}-01` : null })
     .eq("id", id)
     .select("presupuesto_id")
     .single();
@@ -561,7 +568,41 @@ export async function guardarFacturaPresupuesto(id: string, datos: FacturaInput)
   await sincronizarFacturado(supabase, data.presupuesto_id);
   revalidatePath("/facturacion");
   revalidatePath("/presupuestos");
+  revalidatePath("/pendientes");
   return { ok: true, mensaje: "Guardado" };
+}
+
+/** Registra que hoy se le pidió la OC al cliente (en una o varias filas de Facturación que todavía no la tienen). */
+export async function registrarPedidoOC(ids: string[]): Promise<Resultado> {
+  if (!ids.length || !ids.every((x) => z.string().uuid().safeParse(x).success)) return error("Datos inválidos");
+  const supabase = await db();
+  const { data: filas, error: e } = await supabase.from("presupuesto_facturas").select("id, oc_numero, oc_pedidos").in("id", ids);
+  if (e) return error(e.message);
+  const dia = hoy();
+  let n = 0;
+  for (const f of filas ?? []) {
+    if (f.oc_numero?.trim()) continue;
+    const pedidos = (f.oc_pedidos as string[] | null) ?? [];
+    if (pedidos.includes(dia)) continue; // una vez por día alcanza
+    const u = await supabase.from("presupuesto_facturas").update({ oc_pedidos: [...pedidos, dia] }).eq("id", f.id);
+    if (u.error) return error(u.error.message);
+    n++;
+  }
+  revalidatePath("/facturacion");
+  revalidatePath("/pendientes");
+  return { ok: true, mensaje: n ? `Pedido de OC registrado (${n} ${n === 1 ? "presupuesto" : "presupuestos"})` : "Ya estaba registrado hoy" };
+}
+
+/** Marca una factura como cobrada en una fecha (por defecto, hoy). */
+export async function marcarCobrada(id: string, fecha: string): Promise<Resultado> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return error("Fecha inválida");
+  const supabase = await db();
+  const { error: e } = await supabase.from("presupuesto_facturas").update({ pagada: true, fecha_cobro: fecha }).eq("id", id);
+  if (e) return error(e.message);
+  revalidatePath("/facturacion");
+  revalidatePath("/pendientes");
+  revalidatePath("/panel");
+  return { ok: true, mensaje: "Marcada como cobrada" };
 }
 
 /** Divide una fila en dos (OC en partes): la nueva arranca con la mitad del importe de la original. */

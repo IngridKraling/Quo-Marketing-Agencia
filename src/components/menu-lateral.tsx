@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 const ICONOS: Record<string, ReactNode> = {
+  pendientes: <path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" />,
   panel: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   presupuestos: <path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6" />,
   facturacion: <path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3" />,
@@ -23,6 +24,7 @@ const Icono = ({ nombre }: { nombre: string }) => (
 );
 
 const LINKS = [
+  { href: "/pendientes", label: "Pendientes", icono: "pendientes" },
   { href: "/presupuestos", label: "Presupuestos", icono: "presupuestos" },
   { href: "/facturacion", label: "Facturación", icono: "facturacion" },
   { href: "/panel", label: "Panel", icono: "panel" },
@@ -38,16 +40,16 @@ const CLAVE = "quo-menu-fijo";
  * Menú lateral con el logo. En pantallas grandes se puede plegar (queda solo con íconos, para dar lugar a las
  * tablas anchas) y recuerda la elección. En el celular es un menú que se abre con el botón de arriba.
  */
-export function MenuLateral({ salir }: { salir: () => Promise<void> }) {
-  return <MenuLateralVista salir={salir} pathname={usePathname()} />;
+export function MenuLateral({ salir, pendientes = 0 }: { salir: () => Promise<void>; pendientes?: number }) {
+  return <MenuLateralVista salir={salir} pathname={usePathname()} pendientes={pendientes} />;
 }
 
 /** Mientras se resuelve la ruta (prerender), el mismo menú sin la sección actual resaltada. */
-export function MenuLateralSinRuta({ salir }: { salir: () => Promise<void> }) {
-  return <MenuLateralVista salir={salir} pathname="" />;
+export function MenuLateralSinRuta({ salir, pendientes = 0 }: { salir: () => Promise<void>; pendientes?: number }) {
+  return <MenuLateralVista salir={salir} pathname="" pendientes={pendientes} />;
 }
 
-function MenuLateralVista({ salir, pathname }: { salir: () => Promise<void>; pathname: string }) {
+function MenuLateralVista({ salir, pathname, pendientes }: { salir: () => Promise<void>; pathname: string; pendientes: number }) {
   // Pantallas grandes: el menú queda plegado (solo íconos) y se abre al acercar el cursor; se cierra al sacarlo.
   // "Dejar abierto" lo fija desplegado (se recuerda en este navegador).
   const [fijo, setFijo] = useState(false);
@@ -96,8 +98,17 @@ function MenuLateralVista({ salir, pathname }: { salir: () => Promise<void>; pat
               activo ? "bg-sky-50 font-medium text-sky-800" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
             } ${compacto ? "justify-center px-2" : ""}`}
           >
-            <Icono nombre={l.icono} />
+            <span className="relative">
+              <Icono nombre={l.icono} />
+              {/* Numerito de Pendientes (en el menú plegado, sobre el ícono). */}
+              {l.href === "/pendientes" && pendientes > 0 && compacto && (
+                <span className="absolute -right-2 -top-1.5 min-w-4 rounded-full bg-red-600 px-1 text-center text-[10px] font-bold leading-4 text-white">{pendientes}</span>
+              )}
+            </span>
             {!compacto && l.label}
+            {!compacto && l.href === "/pendientes" && pendientes > 0 && (
+              <span className="ml-auto rounded-full bg-red-600 px-1.5 text-[11px] font-bold leading-5 text-white">{pendientes}</span>
+            )}
           </Link>
         );
       })}

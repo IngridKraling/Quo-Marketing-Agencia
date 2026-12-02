@@ -1,0 +1,244 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, useTransition, type ReactNode } from "react";
+import { cambiarEstado, marcarCobrada, registrarPedidoOC } from "@/app/actions";
+import { fecha, pesos } from "@/lib/formato";
+import { calcularPendientes, type Alerta, type PendFactura, type PendPpto } from "@/lib/pendientes";
+
+const CHIP: Record<string, string> = {
+  rojo: "bg-red-100 text-red-800",
+  ambar: "bg-amber-100 text-amber-900",
+  verde: "bg-green-100 text-green-800",
+  azul: "bg-blue-100 text-blue-800",
+  gris: "bg-zinc-100 text-zinc-700",
+};
+const Chip = ({ color, children }: { color: keyof typeof CHIP; children: ReactNode }) => (
+  <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${CHIP[color]}`}>{children}</span>
+);
+const dd = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
+const hace = (n: number) => (n <= 0 ? "hoy" : `hace ${n} ${n === 1 ? "día" : "días"}`);
+const parte = (f: PendFactura) => (f.partes > 1 ? ` · parte ${f.orden + 1} de ${f.partes}` : "");
+
+function Nombre({ p, f }: { p: PendPpto; f?: PendFactura }) {
+  return (
+    <>
+      <Link href={`/presupuestos/${p.id}`} className="font-medium hover:underline">{p.titulo}</Link>{" "}
+      <span className="font-mono text-xs text-zinc-500">{p.codigo}</span>
+      <span className="block text-xs text-zinc-500">
+        {[p.cliente, p.marca].filter(Boolean).join(" · ") || "—"}
+        {f ? parte(f) : ""}
+      </span>
+    </>
+  );
+}
+
+function Seccion({ titulo, cuenta, color, desc, children }: { titulo: string; cuenta: number; color: keyof typeof CHIP; desc: string; children: ReactNode }) {
+  return (
+    <section className="card">
+      <h2 className="flex items-center gap-2 text-base font-semibold">
+        {titulo} <span className={`rounded-full px-2 text-xs font-bold ${CHIP[cuenta ? color : "gris"]}`}>{cuenta}</span>
+      </h2>
+      <p className="mb-2 mt-0.5 text-xs text-zinc-500">{desc}</p>
+      {cuenta ? children : <p className="text-sm text-zinc-500">Nada pendiente. 🎉</p>}
+    </section>
+  );
+}
+
+function Sub({ quien, titulo, desc }: { quien: "vos" | "cliente"; titulo: string; desc: string }) {
+  return (
+    <p className="mb-1 mt-4 flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wide">
+      <Chip color={quien === "vos" ? "gris" : "ambar"}>{quien === "vos" ? "Te toca a vos" : "Depende del cliente"}</Chip>
+      {titulo} <span className="font-normal normal-case tracking-normal text-zinc-500">· {desc}</span>
+    </p>
+  );
+}
+
+const Fila = ({ children }: { children: ReactNode }) => <tr className="border-t border-zinc-100 align-middle">{children}</tr>;
+const Td = ({ children, className = "" }: { children?: ReactNode; className?: string }) => <td className={`px-2 py-2 text-sm ${className}`}>{children}</td>;
+
+/** Pestaña Pendientes: lo que hay que hacer, con un botón para resolver cada cosa. */
+export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; facturas: PendFactura[]; hoy: string }) {
+  const router = useRouter();
+  const [pendiente, startTransition] = useTransition();
+  const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
+  const [cobrando, setCobrando] = useState<{ id: string; fecha: string } | null>(null);
+  const r = calcularPendientes(pptos, facturas, hoy);
+
+  const ejecutar = (fn: () => Promise<{ ok: boolean; mensaje: string } | null>) =>
+    startTransition(async () => {
+      const res = await fn();
+      setAviso(res ? { ok: res.ok, texto: res.mensaje } : null);
+      if (res?.ok) router.refresh();
+    });
+  const boton = (texto: string, onClick: () => void, principal = false) => (
+    <button type="button" disabled={pendiente} onClick={onClick} className={`${principal ? "btn" : "btn-sec"} whitespace-nowrap px-2.5 py-1 text-xs`}>
+      {texto}
+    </button>
+  );
+  const colorAlerta = (a: Alerta) => (a === "rojo" ? "rojo" : a === "ambar" ? "ambar" : "gris");
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-xl font-semibold">Pendientes</h1>
+      {aviso && (
+        <p className={`rounded-md px-3 py-2 text-sm ${aviso.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`} role="status">{aviso.texto}</p>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          { lbl: "Para facturar", n: r.totales.paraFacturar, sub: pesos(r.totales.paraFacturarImporte), href: "#facturar" },
+          { lbl: "Sin respuesta", n: r.totales.sinRespuesta, sub: `${pesos(r.totales.sinRespuestaVenta)} en juego`, href: "#sin-respuesta" },
+          { lbl: "No ejecutados", n: r.totales.noEjecutados, sub: "evento o certificación vencidos", href: "#no-ejecutados" },
+          { lbl: "Cobranzas", n: r.totales.cobranzas, sub: `${pesos(r.totales.cobranzasImporte)} sin cobrar`, href: "#cobranzas" },
+        ].map((t) => (
+          <a key={t.lbl} href={t.href} className="card block hover:border-zinc-400">
+            <p className="text-xs text-zinc-500">{t.lbl}</p>
+            <p className="text-2xl font-bold tabular-nums">{t.n}</p>
+            <p className="text-xs text-zinc-500">{t.sub}</p>
+          </a>
+        ))}
+      </div>
+
+      {/* ---------- Para facturar ---------- */}
+      <div id="facturar">
+        <Seccion titulo="Para facturar" cuenta={r.totales.paraFacturar} color="ambar" desc="Presupuestos aprobados sin FC N°, separados según de quién depende el próximo paso.">
+          {r.pedirOC.length > 0 && (
+            <>
+              <Sub quien="vos" titulo="Falta pedir la OC" desc="aprobados a los que todavía no les pediste la OC" />
+              <div className="overflow-x-auto"><table className="w-full"><tbody>
+                {r.pedirOC.map(({ f, p, diasAprobado }) => (
+                  <Fila key={f.id}>
+                    <Td><Nombre p={p} f={f} /></Td>
+                    <Td className="text-zinc-600">{diasAprobado != null ? `aprobado ${hace(diasAprobado)}` : "aprobado"}</Td>
+                    <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
+                    <Td className="text-right">{boton("Pedí la OC", () => ejecutar(() => registrarPedidoOC([f.id])), true)}</Td>
+                  </Fila>
+                ))}
+              </tbody></table></div>
+            </>
+          )}
+          {r.esperandoOC.length > 0 && (
+            <>
+              <Sub quien="cliente" titulo="Esperando la OC" desc="ya la pediste y todavía no llegó" />
+              <div className="overflow-x-auto"><table className="w-full"><tbody>
+                {r.esperandoOC.map(({ f, p, pedidos, desdePrimero, desdeUltimo, alerta }) => (
+                  <Fila key={f.id}>
+                    <Td><Nombre p={p} f={f} /></Td>
+                    <Td>
+                      <span className="text-sm">
+                        Pedida <b>{pedidos.length} {pedidos.length === 1 ? "vez" : "veces"}</b> · última <b>{hace(desdeUltimo)}</b>{" "}
+                        {alerta !== "normal" && <Chip color={colorAlerta(alerta)}>{alerta === "rojo" ? "demora del cliente" : "volver a pedir"}</Chip>}
+                      </span>
+                      <span className="block text-xs text-zinc-500">
+                        {pedidos.map(dd).join(" · ")}
+                        {pedidos.length > 1 && ` — la primera ${hace(desdePrimero)}`}
+                      </span>
+                    </Td>
+                    <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
+                    <Td className="text-right">{boton("La volví a pedir", () => ejecutar(() => registrarPedidoOC([f.id])))}</Td>
+                  </Fila>
+                ))}
+              </tbody></table></div>
+            </>
+          )}
+          {r.facturar.length > 0 && (
+            <>
+              <Sub quien="vos" titulo="Con OC, falta facturar" desc="el cliente ya mandó la OC" />
+              <div className="overflow-x-auto"><table className="w-full"><tbody>
+                {r.facturar.map(({ f, p }) => (
+                  <Fila key={f.id}>
+                    <Td><Nombre p={p} f={f} /></Td>
+                    <Td>OC <b>{f.oc}</b></Td>
+                    <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
+                    <Td className="text-right">
+                      <Link className="btn whitespace-nowrap px-2.5 py-1 text-xs" href={`/facturacion?mostrar=pendiente&cliente=${encodeURIComponent(p.cliente ?? "")}`}>
+                        Ir a Facturación
+                      </Link>
+                    </Td>
+                  </Fila>
+                ))}
+              </tbody></table></div>
+            </>
+          )}
+        </Seccion>
+      </div>
+
+      {/* ---------- Sin respuesta ---------- */}
+      <div id="sin-respuesta">
+        <Seccion titulo="Sin respuesta" cuenta={r.totales.sinRespuesta} color="rojo" desc="Enviados hace 7 días o más, y los que tienen el evento en los próximos 7 días sin aprobar.">
+          <div className="overflow-x-auto"><table className="w-full"><tbody>
+            {r.sinRespuesta.map(({ p, dias, eventoEnDias }) => (
+              <Fila key={p.id}>
+                <Td><Nombre p={p} /></Td>
+                <Td>
+                  <span className="flex flex-wrap gap-1">
+                    {dias != null && <Chip color={dias >= 7 ? "rojo" : "gris"}>enviado {hace(dias)}</Chip>}
+                    {p.estado === "borrador" && <Chip color="gris">en borrador</Chip>}
+                    {eventoEnDias != null && <Chip color="ambar">{eventoEnDias === 0 ? "el evento es hoy" : `evento en ${eventoEnDias} ${eventoEnDias === 1 ? "día" : "días"}`}</Chip>}
+                  </span>
+                </Td>
+                <Td className="text-right tabular-nums">{pesos(p.venta)}</Td>
+                <Td className="text-right"><Link className="btn-sec whitespace-nowrap px-2.5 py-1 text-xs" href={`/presupuestos/${p.id}`}>Abrir</Link></Td>
+              </Fila>
+            ))}
+          </tbody></table></div>
+        </Seccion>
+      </div>
+
+      {/* ---------- No ejecutados ---------- */}
+      <div id="no-ejecutados">
+        <Seccion titulo="No ejecutados" cuenta={r.totales.noEjecutados} color="azul" desc="Aprobados cuyo evento (o certificación, en Trade) ya pasó y la ejecución no está en Finalizado.">
+          <div className="overflow-x-auto"><table className="w-full"><tbody>
+            {r.noEjecutados.map(({ p, fecha: f, diasDesdeFecha, diasAprobado }) => (
+              <Fila key={p.id}>
+                <Td><Nombre p={p} /></Td>
+                <Td className="text-zinc-600">
+                  {f ? `${p.fechaEvento ? "evento" : "certificación"} ${fecha(f)} · ${hace(diasDesdeFecha ?? 0)}` : `sin fecha de evento ni certificación · aprobado ${hace(diasAprobado ?? 0)}`}
+                </Td>
+                <Td><Chip color={p.estado === "en_ejecucion" ? "azul" : "gris"}>{p.estado === "en_ejecucion" ? "En ejecución" : "Sin empezar"}</Chip></Td>
+                <Td className="text-right">
+                  {f
+                    ? boton("Marcar finalizado", () => ejecutar(() => cambiarEstado(p.id, "finalizado")))
+                    : <Link className="btn-sec whitespace-nowrap px-2.5 py-1 text-xs" href={`/presupuestos/${p.id}`}>Abrir</Link>}
+                </Td>
+              </Fila>
+            ))}
+          </tbody></table></div>
+        </Seccion>
+      </div>
+
+      {/* ---------- Cobranzas ---------- */}
+      <div id="cobranzas">
+        <Seccion titulo="Cobranzas" cuenta={r.totales.cobranzas} color="rojo" desc="Facturas sin cobrar, de la más vieja a la más nueva. Verde hasta 30 días, ámbar de 30 a 45, rojo desde 45. (Con Sigma conectado, las fechas exactas van a salir de ahí.)">
+          <div className="overflow-x-auto"><table className="w-full"><tbody>
+            {r.cobranzas.map(({ f, p, dias, color }) => (
+              <Fila key={f.id}>
+                <Td>
+                  <span className="font-medium">{f.fc}</span> · {p ? <Link href={`/presupuestos/${p.id}`} className="hover:underline">{p.titulo}</Link> : "—"}
+                  <span className="block text-xs text-zinc-500">{p?.cliente ?? "—"}{parte(f)}</span>
+                </Td>
+                <Td><Chip color={color}>{dias} {dias === 1 ? "día" : "días"}</Chip></Td>
+                <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
+                <Td className="text-right">
+                  {cobrando?.id === f.id ? (
+                    <span className="inline-flex flex-wrap items-center justify-end gap-1">
+                      <label className="text-xs text-zinc-500">Cobrada el
+                        <input type="date" className="input ml-1 inline-block w-36 py-0.5 text-xs" value={cobrando.fecha} max={hoy} onChange={(e) => setCobrando({ id: f.id, fecha: e.target.value })} />
+                      </label>
+                      {boton("Confirmar", () => { const fc = cobrando.fecha; setCobrando(null); ejecutar(() => marcarCobrada(f.id, fc)); }, true)}
+                      {boton("Cancelar", () => setCobrando(null))}
+                    </span>
+                  ) : (
+                    boton("Marcar cobrada", () => setCobrando({ id: f.id, fecha: hoy }))
+                  )}
+                </Td>
+              </Fila>
+            ))}
+          </tbody></table></div>
+        </Seccion>
+      </div>
+    </div>
+  );
+}
