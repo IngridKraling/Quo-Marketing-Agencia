@@ -65,3 +65,15 @@ describe("proveedoresParaRubro", () => {
     expect(proveedoresParaRubro(provs.slice(0, 3), "toldos").sinAsignar).toEqual(["MG Grafica", "Publisite", "Sonido SA"]);
   });
 });
+
+import { ordenarPorNombre } from "./opciones";
+
+describe("ordenarPorNombre", () => {
+  it("A → Z sin importar tildes ni mayúsculas, OTROS al final, y usuarios sin nombre por email", () => {
+    const rubros = [{ nombre: "Varios" }, { nombre: "OTROS" }, { nombre: "áreas" }, { nombre: "Logística" }, { nombre: "BTL" }];
+    const usuarios = [{ nombre: null, email: "zeta@x.com" }, { nombre: "Pilar", email: "a@x.com" }, { nombre: "Ingrid", email: "b@x.com" }];
+    ordenarPorNombre<{ nombre?: string | null; email?: string | null }>(rubros, usuarios);
+    expect(rubros.map((r) => r.nombre)).toEqual(["áreas", "BTL", "Logística", "Varios", "OTROS"]);
+    expect(usuarios.map((u) => u.nombre ?? u.email)).toEqual(["Ingrid", "Pilar", "zeta@x.com"]);
+  });
+});

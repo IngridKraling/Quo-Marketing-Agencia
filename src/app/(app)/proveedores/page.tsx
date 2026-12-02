@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { guardarProveedor } from "@/app/actions";
 import { FormAccion } from "@/components/form-accion";
 import { createClient } from "@/lib/supabase/server";
+import { ordenarPorNombre } from "@/lib/opciones";
 
 export default function Page() {
   return (
@@ -26,6 +27,8 @@ async function Listado() {
     supabase.from("rubros").select("id, nombre, area_id").eq("activo", true).order("orden"),
     supabase.from("areas").select("id, nombre").order("orden"),
   ]);
+  // De la A a la Z (sin importar tildes ni mayúsculas, OTROS al final).
+  ordenarPorNombre<{ nombre?: string | null; email?: string | null }>(proveedores, rubros, areas);
   // Rubros agrupados por área, para tildar en cada proveedor.
   const gruposRubros = [
     { titulo: "Comunes", rubros: (rubros ?? []).filter((r) => !r.area_id) },

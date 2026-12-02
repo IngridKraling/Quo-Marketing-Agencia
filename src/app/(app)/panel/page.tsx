@@ -5,6 +5,7 @@ import { costoReal, lineaDesdeFila, paramsDeArea, resumenPresupuesto, type Estad
 import type { PanelFactura, PanelPpto } from "@/lib/panel";
 import { parametros, tramos } from "@/lib/servicios/datos";
 import { hoy } from "@/lib/formato";
+import { ordenarPorNombre } from "@/lib/opciones";
 
 export default function Page() {
   return (
@@ -32,6 +33,8 @@ async function Datos() {
     parametros(),
     tramos(),
   ]);
+  // De la A a la Z (sin importar tildes ni mayúsculas, OTROS al final).
+  ordenarPorNombre<{ nombre?: string | null; email?: string | null }>(areas);
   if (error) return <p className="text-red-700">{error.message}</p>;
 
   // Los totales de cada presupuesto se calculan acá; filtrar por mes, área y cliente se hace en el navegador.
