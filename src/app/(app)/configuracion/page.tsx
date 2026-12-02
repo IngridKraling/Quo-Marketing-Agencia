@@ -16,6 +16,7 @@ import { decimal, pesos } from "@/lib/formato";
 import { ETIQUETA_MODO, MODOS_RUBRO } from "@/lib/presupuesto-calc";
 import { FormAccion } from "@/components/form-accion";
 import { createClient } from "@/lib/supabase/server";
+import { ordenarPorNombre } from "@/lib/opciones";
 
 export default function Page() {
   return (
@@ -43,6 +44,8 @@ async function Contenido() {
     supabase.from("markup_tramos").select("*"),
     supabase.from("usuarios").select("*").order("email"),
   ]);
+  // De la A a la Z (sin importar tildes ni mayúsculas, OTROS al final).
+  ordenarPorNombre<{ nombre?: string | null; email?: string | null }>(rubros, areas, responsables, usuarios);
   // Tramos ordenados por tope (el "sin tope" al final), agrupados por área.
   const tramosDe = (areaId: string) =>
     (tramos ?? [])

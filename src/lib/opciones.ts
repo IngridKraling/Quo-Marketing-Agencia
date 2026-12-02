@@ -10,6 +10,16 @@ const esOtros = (s: string) => s.trim().toUpperCase() === OTROS;
 export const alfabetico = (a: string, b: string) =>
   Number(esOtros(a)) - Number(esOtros(b)) || a.localeCompare(b, "es", { sensitivity: "base" });
 
+/**
+ * Ordena listas en el lugar, de la A a la Z por nombre (sin importar tildes ni mayúsculas, OTROS al final).
+ * Si no hay nombre, usa el email (usuarios). Devuelve la primera lista para poder encadenar.
+ */
+export function ordenarPorNombre<T extends { nombre?: string | null; email?: string | null }>(...listas: (T[] | null | undefined)[]) {
+  const clave = (x: T) => x.nombre?.trim() || x.email || "";
+  for (const l of listas) l?.sort((a, b) => alfabetico(clave(a), clave(b)));
+  return listas[0];
+}
+
 /** Marcas de un cliente para el desplegable: las cargadas (A → Z) y "OTROS" siempre como última opción. */
 export function opcionesMarca(marcas: Marca[], clienteId: string | null): string[] {
   return [...marcas.filter((m) => m.cliente_id === clienteId && !esOtros(m.nombre)).map((m) => m.nombre).sort(alfabetico), OTROS];

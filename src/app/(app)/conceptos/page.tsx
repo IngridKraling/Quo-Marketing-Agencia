@@ -7,6 +7,7 @@ import { FormAccion } from "@/components/form-accion";
 import { createClient } from "@/lib/supabase/server";
 import { UNIDADES } from "@/lib/servicios/datos";
 import { numONull } from "@/lib/presupuesto-calc";
+import { ordenarPorNombre } from "@/lib/opciones";
 
 export default function Page({ searchParams }: PageProps<"/conceptos">) {
   return (
@@ -103,6 +104,8 @@ async function Listado({ searchParams }: { searchParams: Promise<Record<string, 
     supabase.from("areas").select("id, nombre").order("orden"),
     supabase.from("markup_tramos").select("area_id"),
   ]);
+  // De la A a la Z (sin importar tildes ni mayúsculas, OTROS al final).
+  ordenarPorNombre<{ nombre?: string | null; email?: string | null }>(conceptos, rubros, proveedores, areas);
   const r = (rubros ?? []) as Rubro[];
   const p = proveedores ?? [];
   const nombreArea = new Map((areas ?? []).map((a) => [a.id, a.nombre as string]));

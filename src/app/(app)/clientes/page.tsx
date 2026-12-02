@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { guardarCliente, guardarDatosFiscales, guardarMarca, sincronizarClientes } from "@/app/actions";
 import { FormAccion } from "@/components/form-accion";
 import { createClient } from "@/lib/supabase/server";
+import { ordenarPorNombre } from "@/lib/opciones";
 
 export default function Page() {
   const sigma = !!process.env.SIGMA_TOKEN;
@@ -28,6 +29,8 @@ async function Listado({ sigma }: { sigma: boolean }) {
     supabase.from("clientes").select("*").order("nombre"),
     supabase.from("marcas").select("*").order("nombre"),
   ]);
+  // De la A a la Z (sin importar tildes ni mayúsculas, OTROS al final).
+  ordenarPorNombre<{ nombre?: string | null; email?: string | null }>(data, marcas);
 
   return (
     <div className="space-y-4">

@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { numONull, type Estado, type ModoRubro, type Origen, type Parametros, type RubroInfo, type TramoArea } from "@/lib/presupuesto-calc";
 import type { Referencia } from "@/lib/medidas";
 import type { ProveedorRubros } from "@/lib/opciones";
-import { alfabetico, type Marca } from "@/lib/opciones";
+import { alfabetico, ordenarPorNombre, type Marca } from "@/lib/opciones";
 
 export type Concepto = {
   id: string;
@@ -105,6 +105,8 @@ export async function catalogo(): Promise<Catalogo> {
     supabase.from("marcas").select("cliente_id, nombre").eq("activo", true).order("nombre"),
     supabase.from("responsables").select("nombre").eq("activo", true).order("nombre"),
   ]);
+  // De la A a la Z (sin importar tildes ni mayúsculas, OTROS al final).
+  ordenarPorNombre(rubros.data, conceptos.data, proveedores.data, areas.data);
   return {
     parametros: params,
     tramos: listaTramos,
