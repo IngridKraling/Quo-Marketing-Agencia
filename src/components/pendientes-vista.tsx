@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition, type ReactNode } from "react";
+import { Fragment, useState, useTransition, type ReactNode } from "react";
 import { cambiarEstado, marcarCobrada, marcarFcEnviada, registrarPedidoOC } from "@/app/actions";
 import { fecha, pesos } from "@/lib/formato";
+import { alfabetico } from "@/lib/opciones";
 import { calcularPendientes, type Alerta, type PendFactura, type PendPpto } from "@/lib/pendientes";
 
 const CHIP: Record<string, string> = {
@@ -57,6 +58,16 @@ function Sub({ quien, titulo, desc }: { quien: "vos" | "cliente"; titulo: string
 
 const Fila = ({ children }: { children: ReactNode }) => <tr className="border-t border-zinc-100 align-middle">{children}</tr>;
 const Td = ({ children, className = "" }: { children?: ReactNode; className?: string }) => <td className={`px-2 py-2 text-sm ${className}`}>{children}</td>;
+
+/** Agrupa por "Cliente · Marca" (A → Z, OTROS al final). */
+function porMarca<T extends { p: PendPpto | null }>(items: T[]): [string, T[]][] {
+  const grupos = new Map<string, T[]>();
+  for (const x of items) {
+    const k = [x.p?.cliente, x.p?.marca].filter(Boolean).join(" · ") || "Sin cliente";
+    grupos.set(k, [...(grupos.get(k) ?? []), x]);
+  }
+  return [...grupos.entries()].sort((a, b) => alfabetico(a[0], b[0]));
+}
 
 /** Pestaña Pendientes: lo que hay que hacer, con un botón para resolver cada cosa. */
 export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; facturas: PendFactura[]; hoy: string }) {
@@ -213,17 +224,27 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
       {/* ---------- FC sin enviar ---------- */}
       <div id="sin-enviar">
         <Seccion titulo="FC sin enviar" cuenta={r.totales.sinEnviar} color="ambar" desc="Facturas con FC N° que todavía no se le mandaron al cliente.">
+          {/* Agrupadas por marca (A → Z); dentro de cada una, de la más vieja a la más nueva. */}
           <div className="overflow-x-auto"><table className="w-full"><tbody>
-            {r.sinEnviar.map(({ f, p, dias }) => (
-              <Fila key={f.id}>
-                <Td>
-                  <span className="font-medium">{f.fc}</span> · {p ? <Link href={`/presupuestos/${p.id}`} className="hover:underline">{p.titulo}</Link> : "—"}
-                  <span className="block text-xs text-zinc-500">{[p?.cliente, p?.marca].filter(Boolean).join(" · ") || "—"}{parte(f)}</span>
-                </Td>
-                <Td className="text-zinc-600">{dias != null ? `facturada ${hace(dias)}` : ""}</Td>
-                <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
-                <Td className="text-right">{boton("Marcar enviada", () => ejecutar(() => marcarFcEnviada(f.id)), true)}</Td>
-              </Fila>
+            {porMarca(r.sinEnviar).map(([marca, items]) => (
+              <Fragment key={marca}>
+                <tr>
+                  <td colSpan={4} className="px-2 pb-1 pt-4 text-xs font-bold uppercase tracking-wide text-zinc-600">
+                    {marca} <span className="font-normal normal-case text-zinc-500">· {items.length} {items.length === 1 ? "factura" : "facturas"} · {pesos(items.reduce((t, x) => t + x.f.importe, 0))}</span>
+                  </td>
+                </tr>
+                {items.map(({ f, p, dias }) => (
+                  <Fila key={f.id}>
+                    <Td>
+                      <span className="font-medium">{f.fc}</span> · {p ? <Link href={`/presupuestos/${p.id}`} className="hover:underline">{p.titulo}</Link> : "—"}
+                      <span className="block text-xs text-zinc-500">{p?.codigo}{parte(f)}</span>
+                    </Td>
+                    <Td className="text-zinc-600">{dias != null ? `facturada ${hace(dias)}` : ""}</Td>
+                    <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
+                    <Td className="text-right">{boton("Marcar enviada", () => ejecutar(() => marcarFcEnviada(f.id)), true)}</Td>
+                  </Fila>
+                ))}
+              </Fragment>
             ))}
           </tbody></table></div>
         </Seccion>
