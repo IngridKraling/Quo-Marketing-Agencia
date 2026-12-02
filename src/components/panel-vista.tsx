@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { DIAS_SIN_RESPUESTA, decimal, pesos } from "@/lib/formato";
 import { alfabetico } from "@/lib/opciones";
+import { calcularPanel2, type Panel2 } from "@/lib/panel2";
 import { BASES, PRIMER_MES, calcularPanel, nombreMes, sumarMeses, type Base, type Panel, type PanelFactura, type PanelPpto } from "@/lib/panel";
 
 type Area = { id: string; nombre: string };
@@ -75,6 +76,7 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
     () => calcularPanel(delCliente.filter((p) => !area || p.areaId === area), facturas, base, mes, hoy),
     [delCliente, facturas, base, mes, hoy, area],
   );
+  const panel2 = useMemo(() => calcularPanel2(delCliente.filter((p) => !area || p.areaId === area), facturas, mes), [delCliente, facturas, mes, area]);
   const porArea = useMemo(
     () => (area ? [] : areasUsadas.map((a) => ({ a, panel: calcularPanel(delCliente.filter((p) => p.areaId === a.id), facturas, base, mes, hoy) }))),
     [area, areasUsadas, delCliente, facturas, base, mes, hoy],
@@ -210,6 +212,132 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
           )}
         </section>
       </div>
+
+      <Nivel2 d={panel2} mes={mes} />
+    </div>
+  );
+}
+
+/** Panel nivel 2: tiempos, ranking de clientes, embudo, margen por rubro y proveedores. */
+function Nivel2({ d, mes }: { d: Panel2; mes: string }) {
+  const [abierto, setAbierto] = useState<string | null>(null);
+  const tres = `${nombreMes(sumarMeses(mes, -2))} a ${nombreMes(mes)}`;
+  const dias = (n: number | null) => (n == null ? "—" : `${n} ${n === 1 ? "día" : "días"}`);
+  const maxVenta = Math.max(...d.ranking.map((c) => c.venta), 1);
+  const e = d.embudo;
+  const pasos = [
+    { nombre: "Elaborados", n: e.elaborados, extra: "" },
+    { nombre: "Enviados", n: e.enviados, extra: e.elaborados ? ` · ${Math.round((e.enviados / e.elaborados) * 100)} %` : "" },
+    { nombre: "Aprobados", n: e.aprobados, extra: e.enviados ? ` · ${Math.round((e.aprobados / e.enviados) * 100)} % de los enviados` : "" },
+    { nombre: "Facturados", n: e.facturados, extra: "" },
+    { nombre: "Cobrados", n: e.cobrados, extra: "" },
+  ];
+  const titulo = (t: string) => <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">{t}</h2>;
+  return (
+    <div className="space-y-4">
+      <h2 className="pt-2 text-sm font-semibold text-zinc-700">Tiempos y rendimiento · {tres}</h2>
+      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Tarjeta titulo="Ticket promedio" valor={d.tiempos.ticketPromedio == null ? "—" : pesos(d.tiempos.ticketPromedio)} detalle="venta promedio por presupuesto aprobado" />
+        <Tarjeta titulo="Días para aprobar" valor={dias(d.tiempos.diasAprobar)} detalle="promedio desde que se envía hasta que se aprueba" />
+        <Tarjeta titulo="Días para facturar" valor={dias(d.tiempos.diasFacturar)} detalle="desde que se aprueba hasta que tiene FC" />
+        <Tarjeta titulo="Días para cobrar" valor={dias(d.tiempos.diasCobrar)} detalle="desde la FC hasta el cobro (con Sigma, exacto)" />
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="card overflow-x-auto">
+          {titulo(`Ranking de clientes · ${tres}`)}
+          {d.ranking.length ? (
+            <table className="w-full">
+              <thead>
+                <tr><th className="th">Cliente</th><th className="th">Vendido</th><th className="th text-right">Margen</th><th className="th text-right">Cobra en</th></tr>
+              </thead>
+              <tbody>
+                {d.ranking.map((c) => (
+                  <Fragment key={c.nombre}>
+                    <tr className="cursor-pointer hover:bg-zinc-50" onClick={() => setAbierto(abierto === c.nombre ? null : c.nombre)} title="Ver por marca">
+                      <td className="td"><span className="mr-1 text-zinc-400">{abierto === c.nombre ? "▾" : "▸"}</span>{c.nombre}</td>
+                      <td className="td">
+                        <span className="flex items-center gap-2">
+                          <span className="inline-block h-2.5 rounded-r bg-[#257de0]" style={{ width: `${Math.max(4, (c.venta / maxVenta) * 120)}px` }} aria-hidden />
+                          <span className="whitespace-nowrap text-xs tabular-nums">{pesos(c.venta)}</span>
+                        </span>
+                      </td>
+                      <td className="td text-right tabular-nums">{c.margenPct == null ? "—" : `${decimal(c.margenPct)} %`}</td>
+                      <td className="td text-right">
+                        {c.cobraEn == null ? <span className="text-zinc-400">—</span> : (
+                          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${c.cobraEn >= 45 ? "bg-red-100 text-red-800" : c.cobraEn >= 30 ? "bg-amber-100 text-amber-900" : "bg-green-100 text-green-800"}`}>{dias(c.cobraEn)}</span>
+                        )}
+                      </td>
+                    </tr>
+                    {abierto === c.nombre &&
+                      c.marcas.map((m) => (
+                        <tr key={m.nombre} className="bg-zinc-50 text-sm">
+                          <td className="td pl-8 text-zinc-600">{m.nombre}</td>
+                          <td className="td text-xs tabular-nums text-zinc-600">{pesos(m.venta)} · {m.cantidad} {m.cantidad === 1 ? "presupuesto" : "presupuestos"}</td>
+                          <td className="td text-right tabular-nums text-zinc-600">{m.margenPct == null ? "—" : `${decimal(m.margenPct)} %`}</td>
+                          <td className="td" />
+                        </tr>
+                      ))}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          ) : <p className="text-sm text-zinc-500">No hay presupuestos aprobados en estos meses.</p>}
+          <p className="mt-2 text-xs text-zinc-500">Tocá un cliente para verlo por marca.</p>
+        </section>
+
+        <section className="card">
+          {titulo(`Embudo · elaborados de ${tres}`)}
+          <div className="space-y-1.5">
+            {pasos.map((p) => (
+              <div key={p.nombre} className="grid grid-cols-[90px_1fr] items-center gap-3 text-sm sm:grid-cols-[110px_1fr]">
+                <span>{p.nombre}</span>
+                <span className="flex items-center gap-2">
+                  <span className="inline-block h-5 rounded-r bg-[#257de0]" style={{ width: `${e.elaborados ? Math.max(2, (p.n / e.elaborados) * 100) : 0}%`, maxWidth: "60%" }} aria-hidden />
+                  <span className="whitespace-nowrap text-xs tabular-nums"><b>{p.n}</b>{p.extra}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-zinc-500">Rechazados: {e.rechazados} · Cancelados: {e.cancelados} · Todavía sin respuesta: {e.sinRespuesta}</p>
+        </section>
+
+        <section className="card overflow-x-auto">
+          {titulo(`Margen por rubro · aprobados de ${nombreMes(mes)}`)}
+          {d.porRubro.length ? (
+            <table className="w-full">
+              <thead><tr><th className="th">Rubro</th><th className="th text-right">Vendido</th><th className="th text-right">Margen</th></tr></thead>
+              <tbody>
+                {d.porRubro.map((r) => (
+                  <tr key={r.nombre}>
+                    <td className="td">{r.nombre}</td>
+                    <td className="td text-right tabular-nums">{pesos(r.venta)}</td>
+                    <td className="td text-right tabular-nums">{r.margenPct == null ? "—" : `${decimal(r.margenPct)} %`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : <p className="text-sm text-zinc-500">No hay presupuestos aprobados en {nombreMes(mes)}.</p>}
+        </section>
+
+        <section className="card overflow-x-auto">
+          {titulo(`Proveedores con más gasto · aprobados de ${nombreMes(mes)}`)}
+          {d.porProveedor.length ? (
+            <table className="w-full">
+              <thead><tr><th className="th">Proveedor</th><th className="th text-right">Costo</th><th className="th text-right">Presupuestos</th></tr></thead>
+              <tbody>
+                {d.porProveedor.map((p) => (
+                  <tr key={p.nombre}>
+                    <td className="td">{p.nombre}</td>
+                    <td className="td text-right tabular-nums">{pesos(p.costo)}</td>
+                    <td className="td text-right tabular-nums">{p.presupuestos}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : <p className="text-sm text-zinc-500">No hay presupuestos aprobados en {nombreMes(mes)}.</p>}
+        </section>
+      </div>
     </div>
   );
 }
@@ -338,7 +466,9 @@ type Serie = { id: string; nombre: string; color: string; valores: number[] };
  * mouse se ve el detalle de cada área y el total.
  */
 function Grafico({ meses, series }: { meses: string[]; series: Serie[] }) {
-  const [activo, setActivo] = useState<number | null>(null);
+  const [activoElegido, setActivo] = useState<number | null>(null);
+  // Si cambia el rango (otro mes, menos barras), el resaltado anterior puede quedar afuera.
+  const activo = activoElegido != null && activoElegido < meses.length ? activoElegido : null;
   const W = 1000, H = 240, izq = 48, abajo = 24, arriba = 18, GAP = 2;
   const totales = meses.map((_, i) => series.reduce((s, x) => s + x.valores[i], 0));
   const max = Math.max(...totales, 1) * 1.1;

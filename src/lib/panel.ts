@@ -23,6 +23,9 @@ export type PanelPpto = {
   fechaEvento: string | null;
   fechaCertificacion: string | null;
   fechaEnvio: string | null;
+  /** Panel nivel 2: venta y contribución por rubro, y costo por proveedor. */
+  rubros?: { nombre: string; venta: number; contribucion: number }[];
+  proveedores?: { nombre: string; costo: number }[];
 };
 
 export type PanelFactura = {
@@ -32,6 +35,9 @@ export type PanelFactura = {
   periodo: string;
   facturada: boolean;
   pagada: boolean;
+  /** AAAA-MM-DD: cuándo se cargó el FC N° y cuándo se cobró. */
+  fechaFc?: string | null;
+  fechaCobro?: string | null;
 };
 
 /** Cómo se cuentan las ventas del mes. */
