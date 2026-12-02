@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 const ICONOS: Record<string, ReactNode> = {
   panel: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
@@ -32,7 +32,7 @@ const LINKS = [
   { href: "/configuracion", label: "Configuración", icono: "configuracion" },
 ];
 
-const CLAVE = "quo-menu-plegado";
+const CLAVE = "quo-menu-fijo";
 
 /**
  * Menú lateral con el logo. En pantallas grandes se puede plegar (queda solo con íconos, para dar lugar a las
@@ -48,26 +48,38 @@ export function MenuLateralSinRuta({ salir }: { salir: () => Promise<void> }) {
 }
 
 function MenuLateralVista({ salir, pathname }: { salir: () => Promise<void>; pathname: string }) {
-  const [plegado, setPlegado] = useState(false);
+  // Pantallas grandes: el menú queda plegado (solo íconos) y se abre al acercar el cursor; se cierra al sacarlo.
+  // "Dejar abierto" lo fija desplegado (se recuerda en este navegador).
+  const [fijo, setFijo] = useState(false);
+  const [encima, setEncima] = useState(false);
+  const espera = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [abierto, setAbierto] = useState(false); // celular
+  const desplegado = fijo || encima;
+  const plegado = !desplegado;
 
   useEffect(() => {
     try {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- preferencia guardada en este navegador
-      setPlegado(localStorage.getItem(CLAVE) === "1");
+      setFijo(localStorage.getItem(CLAVE) === "1");
     } catch {}
   }, []);
+  // Un instante de espera para que no se abra ni se cierre por pasar el mouse de largo.
+  const programar = (valor: boolean, ms: number) => {
+    if (espera.current) clearTimeout(espera.current);
+    espera.current = setTimeout(() => setEncima(valor), ms);
+  };
   // Al navegar en el celular, se cierra el menú.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setAbierto(false), [pathname]);
 
-  function plegar() {
-    setPlegado((p) => {
+  function fijar() {
+    setFijo((f) => {
       try {
-        localStorage.setItem(CLAVE, p ? "0" : "1");
+        localStorage.setItem(CLAVE, f ? "0" : "1");
       } catch {}
-      return !p;
+      return !f;
     });
+    setEncima(false);
   }
 
   const enlaces = (compacto: boolean) => (
@@ -122,30 +134,35 @@ function MenuLateralVista({ salir, pathname }: { salir: () => Promise<void>; pat
         </div>
       )}
 
-      {/* Pantallas grandes: menú fijo a la izquierda, plegable */}
-      <aside
-        className={`sticky top-0 hidden h-screen shrink-0 flex-col gap-6 border-r border-zinc-200 bg-white py-4 transition-[width] md:flex print:hidden ${
-          plegado ? "w-16 px-2" : "w-56 px-3"
-        }`}
-      >
-        <Link href="/presupuestos" className={`block ${plegado ? "mx-auto" : "px-2"}`} aria-label="Quo Marketing · Presupuestos">
-          {plegado ? (
-            <Image src="/logo-quo-corto.png" alt="quo" width={36} height={36} />
-          ) : (
-            <Image src="/logo-quo.png" alt="quo·marketing" width={180} height={28} priority />
-          )}
-        </Link>
-        {enlaces(plegado)}
-        <button
-          type="button"
-          onClick={plegar}
-          className="flex items-center justify-center rounded-md py-1 text-xs text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
-          aria-label={plegado ? "Desplegar menú" : "Plegar menú"}
-          title={plegado ? "Desplegar menú" : "Plegar menú (más lugar para las tablas)"}
+      {/* Pantallas grandes: plegado ocupa solo los íconos; al acercar el cursor se despliega por encima del contenido. */}
+      <div className={`hidden shrink-0 transition-[width] md:block print:hidden ${fijo ? "w-56" : "w-16"}`}>
+        <aside
+          onMouseEnter={() => programar(true, 120)}
+          onMouseLeave={() => programar(false, 200)}
+          className={`fixed left-0 top-0 z-40 flex h-screen flex-col gap-6 border-r border-zinc-200 bg-white py-4 transition-[width] ${
+            plegado ? "w-16 px-2" : "w-56 px-3"
+          } ${encima && !fijo ? "shadow-xl" : ""}`}
         >
-          {plegado ? "»" : "« Plegar"}
-        </button>
-      </aside>
+          <Link href="/presupuestos" className={`block ${plegado ? "mx-auto" : "px-2"}`} aria-label="Quo Marketing · Presupuestos">
+            {plegado ? (
+              <Image src="/logo-quo-corto.png" alt="quo" width={36} height={36} />
+            ) : (
+              <Image src="/logo-quo.png" alt="quo·marketing" width={180} height={28} priority />
+            )}
+          </Link>
+          {enlaces(plegado)}
+          {desplegado && (
+            <button
+              type="button"
+              onClick={fijar}
+              className="flex items-center justify-center rounded-md py-1 text-xs text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+              title={fijo ? "Volver a que se abra solo al acercar el cursor" : "Dejar el menú siempre abierto"}
+            >
+              {fijo ? "« Plegar" : "Dejar abierto"}
+            </button>
+          )}
+        </aside>
+      </div>
     </>
   );
 }

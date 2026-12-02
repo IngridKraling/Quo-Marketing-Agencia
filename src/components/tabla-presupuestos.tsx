@@ -284,7 +284,7 @@ export function TablaPresupuestos({
       </div>
 
       <div className="card overflow-x-auto p-0">
-        <table className="w-full min-w-[1250px]">
+        <table className="w-full min-w-[1400px]">
           <thead>
             <tr>
               {COLUMNAS.map(({ col, titulo, numero }) => (
@@ -308,7 +308,7 @@ export function TablaPresupuestos({
                     {(n.cliente_id && nombres.clientes[n.cliente_id]) || "—"}
                     {n.marca && <span className="text-zinc-500"> · {n.marca}</span>}
                   </td>
-                  <td className="td font-medium">
+                  <td className="td min-w-64 font-medium">
                     {n.titulo || <i className="font-normal text-zinc-500">sin nombre</i>}
                     <span className="ml-2 whitespace-nowrap rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-900">a medias · sin guardar</span>
                   </td>
@@ -341,7 +341,7 @@ export function TablaPresupuestos({
               >
                 <td className={`td whitespace-nowrap font-mono text-xs ${sinGuardar.borradores[p.id] ? "border-l-4 border-l-amber-400" : ""}`}><Link className="hover:underline" href={`/presupuestos/${p.id}`}>{p.codigo}</Link></td>
                 <td className="td">{p.cliente ?? "—"}{p.marca && <span className="text-zinc-500"> · {p.marca}</span>}</td>
-                <td className="td font-medium">
+                <td className="td min-w-64 font-medium">
                   {p.titulo}
                   {sinGuardar.borradores[p.id] && (
                     <span className="ml-2 whitespace-nowrap rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-900" title="Hay cambios sin guardar en este navegador: abrilo y tocá Guardar borrador">
