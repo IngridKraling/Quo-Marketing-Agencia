@@ -59,6 +59,12 @@ function Sub({ quien, titulo, desc }: { quien: "vos" | "cliente"; titulo: string
 const Fila = ({ children }: { children: ReactNode }) => <tr className="border-t border-zinc-100 align-middle">{children}</tr>;
 const Td = ({ children, className = "" }: { children?: ReactNode; className?: string }) => <td className={`px-2 py-2 text-sm ${className}`}>{children}</td>;
 
+/** Comentario de Facturación debajo de la factura (si tiene). */
+const Comentario = ({ f }: { f: PendFactura }) =>
+  f.comentarios?.trim() ? (
+    <span className="ml-2 inline-block rounded bg-zinc-100 px-1.5 py-0.5 align-middle text-xs italic text-zinc-700" title="Comentario cargado en Facturación">💬 {f.comentarios}</span>
+  ) : null;
+
 /** Agrupa por "Cliente · Marca" (A → Z, OTROS al final). */
 function porMarca<T extends { p: PendPpto | null }>(items: T[]): [string, T[]][] {
   const grupos = new Map<string, T[]>();
@@ -123,7 +129,7 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
                 {r.pedirOC.map(({ f, p, diasAprobado }) => (
                   <Fila key={f.id}>
                     <Td><Nombre p={p} f={f} /></Td>
-                    <Td className="text-zinc-600">{diasAprobado != null ? `aprobado ${hace(diasAprobado)}` : "aprobado"}</Td>
+                    <Td className="text-center text-zinc-600">{diasAprobado != null ? `aprobado ${hace(diasAprobado)}` : "aprobado"}<Comentario f={f} /></Td>
                     <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
                     <Td className="text-right">{boton("Pedí la OC", () => ejecutar(() => registrarPedidoOC([f.id])), true)}</Td>
                   </Fila>
@@ -138,7 +144,7 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
                 {r.esperandoOC.map(({ f, p, pedidos, desdePrimero, desdeUltimo, alerta }) => (
                   <Fila key={f.id}>
                     <Td><Nombre p={p} f={f} /></Td>
-                    <Td>
+                    <Td className="text-center">
                       <span className="text-sm">
                         Pedida <b>{pedidos.length} {pedidos.length === 1 ? "vez" : "veces"}</b> · última <b>{hace(desdeUltimo)}</b>{" "}
                         {alerta !== "normal" && <Chip color={colorAlerta(alerta)}>{alerta === "rojo" ? "demora del cliente" : "volver a pedir"}</Chip>}
@@ -147,6 +153,7 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
                         {pedidos.map(dd).join(" · ")}
                         {pedidos.length > 1 && ` — la primera ${hace(desdePrimero)}`}
                       </span>
+                      <Comentario f={f} />
                     </Td>
                     <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
                     <Td className="text-right">{boton("La volví a pedir", () => ejecutar(() => registrarPedidoOC([f.id])))}</Td>
@@ -162,7 +169,7 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
                 {r.facturar.map(({ f, p }) => (
                   <Fila key={f.id}>
                     <Td><Nombre p={p} f={f} /></Td>
-                    <Td>OC <b>{f.oc}</b></Td>
+                    <Td className="text-center">OC <b>{f.oc}</b><Comentario f={f} /></Td>
                     <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
                     <Td className="text-right">
                       <Link className="btn whitespace-nowrap px-2.5 py-1 text-xs" href={`/facturacion?mostrar=pendiente&cliente=${encodeURIComponent(p.cliente ?? "")}`}>
@@ -239,7 +246,7 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
                       <span className="font-medium">{f.fc}</span> · {p ? <Link href={`/presupuestos/${p.id}`} className="hover:underline">{p.titulo}</Link> : "—"}
                       <span className="block text-xs text-zinc-500">{p?.codigo}{parte(f)}</span>
                     </Td>
-                    <Td className="text-zinc-600">{dias != null ? `facturada ${hace(dias)}` : ""}</Td>
+                    <Td className="text-center text-zinc-600">{dias != null ? `facturada ${hace(dias)}` : ""}<Comentario f={f} /></Td>
                     <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
                     <Td className="text-right">{boton("Marcar enviada", () => ejecutar(() => marcarFcEnviada(f.id)), true)}</Td>
                   </Fila>
@@ -260,7 +267,7 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
                   <span className="font-medium">{f.fc}</span> · {p ? <Link href={`/presupuestos/${p.id}`} className="hover:underline">{p.titulo}</Link> : "—"}
                   <span className="block text-xs text-zinc-500">{p?.cliente ?? "—"}{parte(f)}</span>
                 </Td>
-                <Td><Chip color={color}>{dias} {dias === 1 ? "día" : "días"}</Chip></Td>
+                <Td className="text-center"><Chip color={color}>{dias} {dias === 1 ? "día" : "días"}</Chip><Comentario f={f} /></Td>
                 <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
                 <Td className="text-right">
                   {cobrando?.id === f.id ? (

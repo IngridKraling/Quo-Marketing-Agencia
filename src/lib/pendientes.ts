@@ -34,6 +34,8 @@ export type PendFactura = {
   fc: string | null;
   ocPedidos: string[]; // AAAA-MM-DD
   pagada: boolean;
+  /** Comentarios cargados en Facturación. */
+  comentarios?: string | null;
   /** Si la FC ya se le mandó al cliente. */
   fcEnviada?: boolean;
   periodo: string | null; // AAAA-MM
