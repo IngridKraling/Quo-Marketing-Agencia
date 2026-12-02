@@ -57,7 +57,7 @@ const COLUMNAS: { col: Columna; titulo: string; numero?: boolean }[] = [
   { col: "responsable", titulo: "Responsable" },
   { col: "area", titulo: "Área" },
   { col: "fechaElaboracion", titulo: "Elaboración" },
-  { col: "fechaEvento", titulo: "Evento" },
+  { col: "fechaEvento", titulo: "Evento / certificación" },
   { col: "estado", titulo: "Estado" },
   { col: "ejecucion", titulo: "Ejecución" },
   { col: "costo", titulo: "Costo", numero: true },
