@@ -35,7 +35,7 @@ async function Listado() {
     supabase
       .from("presupuestos")
       .select(
-        "id, codigo, titulo, marca, responsable, estado, version, area_id, fecha_elaboracion, fecha_evento, fecha_envio, fecha_certificacion, clientes(nombre), areas(nombre), presupuesto_lineas(*), presupuesto_facturas(fc_numero)",
+        "id, codigo, titulo, marca, responsable, estado, version, area_id, markup_tramo_fijo, fecha_elaboracion, fecha_evento, fecha_envio, fecha_certificacion, clientes(nombre), areas(nombre), presupuesto_lineas(*), presupuesto_facturas(fc_numero)",
       )
       .is("eliminado_at", null)
       .order("created_at", { ascending: false }),
@@ -50,7 +50,7 @@ async function Listado() {
   // Los totales se calculan acá; filtrar y ordenar se hace en el navegador, sin volver a consultar.
   const filas: FilaPresupuesto[] = data.map((p) => {
     const lineas = (p.presupuesto_lineas as Parameters<typeof lineaDesdeFila>[0][]).map(lineaDesdeFila);
-    const r = resumenPresupuesto(lineas, [], paramsDeArea(params, listaTramos, p.area_id));
+    const r = resumenPresupuesto(lineas, [], paramsDeArea(params, listaTramos, p.area_id, p.markup_tramo_fijo));
     const reales = lineas.map(costoReal).filter((x): x is number => x != null);
     return {
       id: p.id,

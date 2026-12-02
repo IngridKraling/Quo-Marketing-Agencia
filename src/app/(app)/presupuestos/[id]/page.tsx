@@ -84,6 +84,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
         hoy={hoy()}
         fechaCertificacion={p.fecha_certificacion}
         actualizado={p.updated_at}
+        markupTramoFijo={p.markup_tramo_fijo == null ? null : Number(p.markup_tramo_fijo)}
         elaboradoPor={autor ? autor.nombre || autor.email : null}
         inicial={{
           id: p.id,

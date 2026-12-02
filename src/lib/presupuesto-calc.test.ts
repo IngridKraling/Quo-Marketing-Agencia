@@ -6,6 +6,7 @@ import {
   lineaVacia,
   markupDeTramo,
   opcionesComerciales,
+  paramsDeArea,
   controlProyecto,
   costoReal,
   erroresParaAprobar,
@@ -212,5 +213,20 @@ describe("lineaVacia", () => {
     expect(lineaVacia(l({ precioUnitario: null, cotizacionTotal: 50000 }))).toBe(false);
     expect(lineaVacia(l({}))).toBe(false);
     expect(lineaVacia(l({ cantidad: 0, presupuestada: false }))).toBe(false); // gastos no presupuestados no se tocan
+  });
+});
+
+describe("markup por tramo fijo de la versión 1", () => {
+  it("se mantiene aunque el costo total cambie de rango", () => {
+    const tramos = [{ areaId: "tm", hasta: 1000, markup: 1.7 }, { areaId: "tm", hasta: null, markup: 1.5 }];
+    const base: Parametros = { markupDefault: 1.4, impuestosPct: 5, margenMinimoPct: 25 };
+    const linea = (costo: number): Linea => ({ rubroId: "r", precioUnitario: costo, cantidad: 1, horas: null, dias: null, markup: null, markupConcepto: null });
+    // Sin fijo: 500 → tramo 1,7; 5000 → tramo 1,5.
+    expect(conTramo([linea(500)], paramsDeArea(base, tramos, "tm")).markupTramo).toBe(1.7);
+    expect(conTramo([linea(5000)], paramsDeArea(base, tramos, "tm")).markupTramo).toBe(1.5);
+    // Con el de la v1 fijo (1,7): aunque ahora cueste 5000, sigue 1,7.
+    expect(conTramo([linea(5000)], paramsDeArea(base, tramos, "tm", "1.700")).markupTramo).toBe(1.7);
+    // En un área sin tramos no aplica.
+    expect(conTramo([linea(5000)], paramsDeArea(base, tramos, "btl", 1.7)).markupTramo).toBeNull();
   });
 });

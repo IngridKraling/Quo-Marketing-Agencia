@@ -15,7 +15,7 @@ const dia = (iso: string | null) => (iso ? diaAR.format(new Date(iso)) : null);
 export async function datosPendientes(conVenta = true) {
   const supabase = await createClient();
   const campos =
-    "id, codigo, titulo, marca, estado, area_id, aprobado_at, fecha_envio, fecha_evento, fecha_certificacion, clientes(nombre), presupuesto_facturas(*)" +
+    "id, codigo, titulo, marca, estado, area_id, markup_tramo_fijo, aprobado_at, fecha_envio, fecha_evento, fecha_certificacion, clientes(nombre), presupuesto_facturas(*)" +
     (conVenta ? ", presupuesto_lineas(*)" : "");
   const [{ data, error }, params, listaTramos] = await Promise.all([
     supabase.from("presupuestos").select(campos).is("eliminado_at", null),
@@ -33,7 +33,7 @@ export async function datosPendientes(conVenta = true) {
     marca: p.marca as string | null,
     estado: p.estado as Estado,
     venta: conVenta && params && listaTramos
-      ? resumenPresupuesto((p.presupuesto_lineas ?? []).map(lineaDesdeFila), [], paramsDeArea(params, listaTramos, p.area_id)).venta
+      ? resumenPresupuesto((p.presupuesto_lineas ?? []).map(lineaDesdeFila), [], paramsDeArea(params, listaTramos, p.area_id, p.markup_tramo_fijo as number | null)).venta
       : 0,
     aprobadoAt: dia(p.aprobado_at as string | null),
     fechaEnvio: p.fecha_envio as string | null,

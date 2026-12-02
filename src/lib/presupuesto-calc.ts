@@ -81,6 +81,8 @@ export type Parametros = {
   tramos?: Tramo[];
   /** Markup del tramo que corresponde al costo total. Lo completa `conTramo`. */
   markupTramo?: number | null;
+  /** Trade: markup del tramo fijado en la versión 1 (las versiones siguientes lo mantienen aunque cambie el rango). */
+  markupTramoFijo?: number | null;
 };
 
 /** "Hasta" incluye el monto; hasta = null es el último tramo, sin tope. */
@@ -88,9 +90,15 @@ export type Tramo = { hasta: number | null; markup: number };
 export type TramoArea = Tramo & { areaId: string };
 
 /** Parámetros con los tramos del área del presupuesto (si el área no tiene, queda sin tramos). */
-export const paramsDeArea = <P extends Parametros>(p: P, tramos: TramoArea[], areaId: string | null | undefined): P => ({
+export const paramsDeArea = <P extends Parametros>(
+  p: P,
+  tramos: TramoArea[],
+  areaId: string | null | undefined,
+  markupTramoFijo?: number | string | null,
+): P => ({
   ...p,
   tramos: tramos.filter((t) => t.areaId === areaId).map(({ hasta, markup }) => ({ hasta, markup })),
+  markupTramoFijo: markupTramoFijo == null || markupTramoFijo === "" ? null : Number(markupTramoFijo),
 });
 
 export type Real = {
@@ -139,6 +147,8 @@ export function markupDeTramo(costoTotal: number, tramos: Tramo[]): number | nul
 /** Parámetros con el markup del tramo resuelto según el costo total de las líneas presupuestadas. */
 export function conTramo<P extends Parametros>(lineas: Linea[], p: P): P {
   if (!p.tramos?.length) return { ...p, markupTramo: null };
+  // Versión 2 o más de Trade: se mantiene el markup del tramo de la versión 1.
+  if (p.markupTramoFijo != null) return { ...p, markupTramo: p.markupTramoFijo };
   const costoTotal = redondear(lineas.reduce((s, l) => s + costoLinea(l), 0));
   return { ...p, markupTramo: markupDeTramo(costoTotal, p.tramos) };
 }

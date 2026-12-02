@@ -23,14 +23,14 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
   const [{ data: p }, cat, { data: facturas }] = await Promise.all([
-    supabase.from("presupuestos").select("id, codigo, titulo, estado, version, area_id, presupuesto_lineas(*)").eq("id", id).maybeSingle(),
+    supabase.from("presupuestos").select("id, codigo, titulo, estado, version, area_id, markup_tramo_fijo, presupuesto_lineas(*)").eq("id", id).maybeSingle(),
     catalogo(),
     supabase.from("facturacion").select("*").eq("presupuesto_id", id).order("fecha"),
   ]);
   if (!p) notFound();
 
   const filas = (p.presupuesto_lineas as Fila[]).sort((a, b) => Number(!a.presupuestada) - Number(!b.presupuestada) || a.orden - b.orden);
-  const paramsArea = paramsDeArea(cat.parametros, cat.tramos, p.area_id);
+  const paramsArea = paramsDeArea(cat.parametros, cat.tramos, p.area_id, p.markup_tramo_fijo);
   const resumen = resumenPresupuesto(filas.map(lineaDesdeFila), cat.rubros, paramsArea);
   const facturado = (facturas ?? []).reduce((s, f) => s + Number(f.monto_neto), 0);
   const s = (v: unknown) => (v == null ? null : String(v));
