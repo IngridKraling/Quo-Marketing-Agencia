@@ -3,7 +3,6 @@
 import { Fragment, useEffect, useState } from "react";
 import type { LineaInput } from "@/app/actions";
 import type { Catalogo } from "@/lib/servicios/datos";
-import { resumenPresupuesto } from "@/lib/presupuesto-calc";
 import {
   DIAS_SEMANA,
   aplicarPatron,
@@ -20,7 +19,6 @@ import {
 } from "@/lib/orden-publicidad";
 import { crearExcelOrden } from "@/lib/orden-excel";
 import { descargarBytes } from "@/lib/excel";
-import { aLinea } from "@/lib/lineas";
 import { decimal, pesos, porcentaje } from "@/lib/formato";
 import { CampoNumero } from "@/components/campo-numero";
 import { CampoPesos } from "@/components/campo-pesos";
@@ -84,13 +82,7 @@ export function OrdenPublicidad({
   const dias = diasDeLaOrden(o);
   const meses = mesesDeOrden(o.desde, o.hasta);
   const plazas = [...new Set(o.medios.map(nombrePlaza))];
-  const t = totalesOrden(o, markupDefault);
-  const res = resumenPresupuesto([{ ...aLinea(linea), ...{ cotizacionTotal: esperado.cotizacion_total, markup: esperado.markup } }], [], { ...params, markupTramo: null });
   const listaProv = `prov-orden-${linea.id}`;
-
-  const archivo = (sufijo: string) => `Orden de publicidad${o.campana.trim() ? ` - ${o.campana.trim()}` : ""} - ${sufijo}`.replace(/[\\/:*?"<>|]/g, "-");
-  const descargarCliente = () => descargarBytes(archivo("cliente"), crearExcelOrden(o, "cliente", { marca, markupDefault }));
-  const descargarProveedor = () => descargarBytes(archivo("proveedor"), crearExcelOrden(o, "proveedor", { marca, markupDefault }));
 
   const renombrarPlaza = (vieja: string, nueva: string) => cambiar({ medios: o.medios.map((m) => (nombrePlaza(m) === vieja ? { ...m, plaza: nueva } : m)) });
   const agregarMedio = (plaza: string) => {
@@ -223,48 +215,63 @@ export function OrdenPublicidad({
         </p>
       </fieldset>
 
-      {/* Abajo: pases por día y, al costado, el resumen de la orden. */}
-      <div className="flex flex-wrap items-start gap-4">
-        <div className="min-w-0 flex-[1_1_640px]">
-          <Calendario orden={o} meses={meses} congelado={congelado} plazas={plazas} setMedios={(medios) => cambiar({ medios })} />
-        </div>
-        {/* Resumen: mismo formato que el del presupuesto. */}
-        <div className="w-full space-y-1 rounded-md border border-zinc-200 p-3 sm:w-[300px] sm:flex-none">
-          <h3 className="text-sm font-medium">Resumen de la orden</h3>
-          <div className="mb-2 rounded-md bg-emerald-600 px-3 py-2 text-white shadow-sm">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-100">Precio de venta al cliente</p>
-            <p className="text-2xl font-bold leading-tight tabular-nums">{pesos(t.venta)}</p>
-            <p className="text-[11px] text-emerald-100">
-              Neto, sin IVA · Con IVA ({decimal(params.ivaPct)} %): <b className="tabular-nums text-white">{pesos(conIva(t.venta, params.ivaPct))}</b>
-            </p>
-          </div>
-          <div className="mb-1 flex items-baseline justify-between gap-2 rounded-md border border-zinc-300 bg-zinc-100 px-3 py-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-600">Costo total</span>
-            <span className="text-lg font-bold tabular-nums text-zinc-900">{pesos(t.costoReal)}</span>
-          </div>
-          <Fila label={`Impuestos s/venta (${decimal(params.impuestosPct)} %)`} valor={pesos(res.impuestos)} />
-          <Fila label="Contribución" valor={pesos(res.contribucion)} fuerte />
-          <Fila label="Margen de contribución" valor={porcentaje(res.margenPct)} clase={t.venta > 0 && res.margenPct < params.margenMinimoPct ? "text-red-700" : ""} />
-          <Fila label="Markup promedio" valor={markupPct(res.markupPromedio)} />
-          <div className="mt-1 flex items-center justify-between gap-2 border-t border-zinc-100 pt-2 text-[13px]">
-            <span>
-              Comisión de agencia
-              <span className="block text-[11px] text-zinc-500">la da el proveedor, puede variar</span>
-            </span>
-            <fieldset disabled={congelado} className="flex items-center gap-1">
-              <CampoNumero valor={o.comisionPct || null} etiqueta="Comisión de agencia %" className="input w-16 text-right" placeholder="0" onCambio={(v) => cambiar({ comisionPct: Math.min(100, v ?? 0) })} />
-              <span className="text-zinc-500">%</span>
-            </fieldset>
-          </div>
-          {o.comisionPct > 0 && <Fila label="Comisión sobre el costo" valor={`− ${pesos(t.comision)}`} />}
-          <Fila label="Pases · segundos" valor={`${decimal(t.pases)} · ${decimal(t.segundos)}"`} />
-          <div className="flex flex-col gap-1.5 pt-2">
-            <button type="button" className="btn" onClick={descargarCliente} disabled={!o.medios.length}>⬇ Descarga cliente</button>
-            <button type="button" className="btn-sec" onClick={descargarProveedor} disabled={!o.medios.length}>⬇ Descarga proveedor</button>
-            <p className="text-xs text-zinc-500">Los dos con la orden completa. El del proveedor va a costo, con la comisión de agencia.</p>
-          </div>
-        </div>
+      <Calendario orden={o} meses={meses} congelado={congelado} plazas={plazas} setMedios={(medios) => cambiar({ medios })} />
+    </div>
+  );
+}
+
+/**
+ * Lo propio de la orden en el Resumen del presupuesto: comisión de agencia, pases y segundos, y las descargas.
+ * (La venta, el costo, la contribución y el margen ya están en el Resumen.)
+ */
+export function ResumenOrden({
+  linea,
+  orden: o,
+  params,
+  marca,
+  congelado,
+  setLinea,
+  titulo,
+}: {
+  linea: LineaInput;
+  orden: Orden;
+  params: Catalogo["parametros"];
+  marca: string | null;
+  congelado: boolean;
+  setLinea: (id: string, c: Partial<LineaInput>) => void;
+  /** Si hay más de una orden en el presupuesto, el nombre de cada una. */
+  titulo?: string;
+}) {
+  const markupDefault = params.markupTramo ?? params.markupDefault;
+  const t = totalesOrden(o, markupDefault);
+  const cambiar = (comisionPct: number) => {
+    const nueva = { ...o, comisionPct };
+    setLinea(linea.id, { ...lineaDeOrden(nueva, markupDefault), orden_publicidad: nueva });
+  };
+  const archivo = (sufijo: string) => `Orden de publicidad${o.campana.trim() ? ` - ${o.campana.trim()}` : ""} - ${sufijo}`.replace(/[\\/:*?"<>|]/g, "-");
+  const descargarCliente = () => descargarBytes(archivo("cliente"), crearExcelOrden(o, "cliente", { marca, markupDefault }));
+  const descargarProveedor = () => descargarBytes(archivo("proveedor"), crearExcelOrden(o, "proveedor", { marca, markupDefault }));
+
+  return (
+    <div className="space-y-1 border-t border-zinc-100 pt-2">
+      {titulo && <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">{titulo}</p>}
+      <div className="flex items-center justify-between gap-2 text-[13px]">
+        <span>
+          Comisión de agencia
+          <span className="block text-[11px] text-zinc-500">la da el proveedor, puede variar</span>
+        </span>
+        <fieldset disabled={congelado} className="flex items-center gap-1">
+          <CampoNumero valor={o.comisionPct || null} etiqueta="Comisión de agencia %" className="input w-16 text-right" placeholder="0" onCambio={(v) => cambiar(Math.min(100, v ?? 0))} />
+          <span className="text-zinc-500">%</span>
+        </fieldset>
       </div>
+      {o.comisionPct > 0 && <Fila label="Comisión sobre el costo" valor={`− ${pesos(t.comision)}`} />}
+      <Fila label="Pases · segundos" valor={`${decimal(t.pases)} · ${decimal(t.segundos)}"`} />
+      <div className="flex flex-col gap-1.5 pt-1">
+        <button type="button" className="btn-sec" onClick={descargarCliente} disabled={!o.medios.length}>⬇ Descarga cliente</button>
+        <button type="button" className="btn-sec" onClick={descargarProveedor} disabled={!o.medios.length}>⬇ Descarga proveedor</button>
+      </div>
+      <p className="text-xs text-zinc-500">Los dos con la orden completa. El del proveedor va a costo, con la comisión de agencia.</p>
     </div>
   );
 }
@@ -398,12 +405,6 @@ function Calendario({
     </div>
   );
 }
-
-/** Igual que en el resumen del presupuesto: IVA redondeado a centavos sobre el subtotal. */
-const conIva = (neto: number, ivaPct: number) => {
-  const subtotal = Math.round(neto * 100) / 100;
-  return subtotal + Math.round(subtotal * ivaPct) / 100;
-};
 
 function Fila({ label, valor, fuerte, clase = "" }: { label: string; valor: string; fuerte?: boolean; clase?: string }) {
   return (

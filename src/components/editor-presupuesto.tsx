@@ -46,7 +46,7 @@ import { useBorradorLocal } from "@/components/borrador-local";
 import { CambiarNombre } from "@/components/cambiar-nombre";
 import { ProveedorAprobado } from "@/components/proveedor-aprobado";
 import { CampoComentario } from "@/components/campo-comentario";
-import { OrdenPublicidad } from "@/components/orden-publicidad";
+import { OrdenPublicidad, ResumenOrden } from "@/components/orden-publicidad";
 import { ORDEN_VACIA, lineaDeOrden } from "@/lib/orden-publicidad";
 
 const UNIDADES = ["Hora", "Unidad", "Día", "Jornada", "Servicio"];
@@ -227,6 +227,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
   // El resumen por rubro respeta ese mismo orden.
   const rubrosOrdenados = [...rubrosConLineas, ...cat.rubros.filter((r) => !rubrosConLineas.includes(r))];
   const resumen = resumenPresupuesto(p.lineas.map(aLinea), rubrosOrdenados, params);
+  const ordenes = p.lineas.filter((l) => l.orden_publicidad);
   // Arrastrar y soltar rubros (con sus líneas) y líneas dentro de su rubro.
   const arrastre = useArrastre((tipo, id, destino) =>
     setP((prev) => ({ ...prev, lineas: tipo === "rubro" ? arrastrarRubro(prev.lineas, id, destino) : arrastrarLinea(prev.lineas, id, destino) })),
@@ -421,7 +422,10 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                 r.modo === "salidas"
                   ? () => {
                       const o = ORDEN_VACIA(hoy);
-                      agregar({ ...lineaVacia(r.id), ...lineaDeOrden(o, params.markupTramo ?? params.markupDefault), orden_publicidad: o });
+                      const orden = { ...lineaVacia(r.id), ...lineaDeOrden(o, params.markupTramo ?? params.markupDefault), orden_publicidad: o };
+                      // La línea vacía que queda al agregar el rubro se reemplaza por la orden.
+                      const vacia = (l: LineaInput) => l.rubro_id === r.id && !l.orden_publicidad && !l.concepto.trim() && l.precio_unitario == null && l.cotizacion_total == null;
+                      setP((prev) => ({ ...prev, lineas: [...prev.lineas.filter((l) => !vacia(l)), orden] }));
                     }
                   : undefined
               }
@@ -486,7 +490,20 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                 valor={markupPct(resumen.markupTramo)}
               />
             )}
-            <Fila label="Markup promedio" valor={markupPct(resumen.markupPromedio)} />
+            <Fila label="Markup promedio" valor={resumen.costo > 0 ? markupPct(resumen.markupPromedio) : "—"} />
+            {/* Orden de publicidad (PE → Plan de medios): comisión de agencia y descargas, en este mismo Resumen. */}
+            {ordenes.map((l, i) => (
+              <ResumenOrden
+                key={l.id}
+                linea={l}
+                orden={l.orden_publicidad!}
+                params={params}
+                marca={p.marca}
+                congelado={congelado}
+                setLinea={setLinea}
+                titulo={ordenes.length > 1 ? `Orden ${i + 1}${l.orden_publicidad!.campana.trim() ? ` · ${l.orden_publicidad!.campana.trim()}` : ""}` : "Orden de publicidad"}
+              />
+            ))}
 
             <div className="flex flex-col gap-1.5 pt-2">
               {!congelado && (
