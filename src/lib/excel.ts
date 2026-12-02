@@ -13,7 +13,7 @@ export type ColumnaExcel<T> = {
   ancho?: number;
 };
 
-const escapar = (s: string) =>
+export const escapar = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
 
 /** 0 → A, 25 → Z, 26 → AA. */
@@ -77,6 +77,17 @@ export function crearXlsx<T>(hoja: string, columnas: ColumnaExcel<T>[], filas: T
 <autoFilter ref="A1:${ultima}${Math.max(filas.length + 1, 1)}"/>
 </worksheet>`;
   const nombreHoja = escapar(hoja.replace(/[\\/?*[\]:]/g, " ").slice(0, 31));
+  return empaquetarXlsx(
+    hoja,
+    sheet,
+    STYLES,
+    `<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'${nombreHoja.replace(/'/g, "''")}'!$A$1:$${ultima}$${Math.max(filas.length + 1, 1)}</definedName></definedNames>`,
+  );
+}
+
+/** Arma el .xlsx (zip) con una hoja: su XML, los estilos y (opcional) los nombres definidos del libro. */
+export function empaquetarXlsx(hoja: string, sheet: string, styles: string, definedNames = ""): Uint8Array {
+  const nombreHoja = escapar(hoja.replace(/[\\/?*[\]:]/g, " ").slice(0, 31));
   const archivos: Record<string, Uint8Array> = {
     "[Content_Types].xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -93,14 +104,14 @@ export function crearXlsx<T>(hoja: string, columnas: ColumnaExcel<T>[], filas: T
     "xl/workbook.xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 <sheets><sheet name="${nombreHoja}" sheetId="1" r:id="rId1"/></sheets>
-<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'${nombreHoja.replace(/'/g, "''")}'!$A$1:$${ultima}$${Math.max(filas.length + 1, 1)}</definedName></definedNames>
+${definedNames}
 </workbook>`),
     "xl/_rels/workbook.xml.rels": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
 <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`),
-    "xl/styles.xml": strToU8(STYLES),
+    "xl/styles.xml": strToU8(styles),
     "xl/worksheets/sheet1.xml": strToU8(sheet),
   };
   return zipSync(archivos, { level: 6 });
@@ -108,7 +119,11 @@ export function crearXlsx<T>(hoja: string, columnas: ColumnaExcel<T>[], filas: T
 
 /** Descarga el .xlsx en el navegador. */
 export function descargarXlsx<T>(archivo: string, hoja: string, columnas: ColumnaExcel<T>[], filas: T[]) {
-  const bytes = crearXlsx(hoja, columnas, filas);
+  descargarBytes(archivo, crearXlsx(hoja, columnas, filas));
+}
+
+/** Descarga los bytes de un .xlsx en el navegador. */
+export function descargarBytes(archivo: string, bytes: Uint8Array) {
   const blob = new Blob([bytes as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

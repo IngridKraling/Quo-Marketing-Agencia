@@ -5,6 +5,7 @@ import { EditorPresupuesto } from "@/components/editor-presupuesto";
 import { ReiniciarAlEntrar } from "@/components/reiniciar-al-entrar";
 import { createClient } from "@/lib/supabase/server";
 import { estaCongelado, numONull, type Estado } from "@/lib/presupuesto-calc";
+import type { Orden } from "@/lib/orden-publicidad";
 import { CambiarNombre } from "@/components/cambiar-nombre";
 import { catalogo, referenciasMedidas } from "@/lib/servicios/datos";
 import { fecha, hoy } from "@/lib/formato";
@@ -116,6 +117,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
             altura: numONull(l.altura as string),
             cotizacion_total: numONull(l.cotizacion_total as string),
             markup_ref_presupuesto_id: (l.markup_ref_presupuesto_id as string | null) ?? null,
+            orden_publicidad: (l.orden_publicidad as Orden | null) ?? null,
           })),
         }}
       />
