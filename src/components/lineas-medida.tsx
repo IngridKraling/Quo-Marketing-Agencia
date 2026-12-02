@@ -75,7 +75,7 @@ function Comparaciones({ l, c, markup, params }: { l: LineaInput; c: Comparacion
     const o = c.otroMasBarato;
     const n = Math.round(o.difPct);
     frases.push({
-      tono: n > 0 ? "alerta" : "info",
+      tono: "info",
       texto: (
         <>
           De otros proveedores, el más barato fue <b>{o.proveedor}</b>: <b>{pesos(o.valor)} {unidad}</b> ({fecha(o.fecha)},{" "}
@@ -130,13 +130,16 @@ function Comparaciones({ l, c, markup, params }: { l: LineaInput; c: Comparacion
   }
 
   if (!frases.length) return null;
-  const color = { info: "bg-zinc-100 text-zinc-700", ok: "bg-emerald-50 text-emerald-900", alerta: "bg-amber-50 text-amber-900" };
+  // Todas las frases con el mismo fondo gris; lo que hay que mirar se marca con el color del porcentaje y con ⚠.
   return (
     <tr>
       <td colSpan={20} className="px-2 pb-3 pt-0 pl-8">
         <ul className="sticky left-0 flex w-fit max-w-[min(100%,900px)] flex-col gap-1 text-xs">
           {frases.map((f, i) => (
-            <li key={i} className={`rounded px-2 py-1 ${color[f.tono]}`}>{f.texto}</li>
+            <li key={i} className="rounded bg-zinc-100 px-2 py-1 text-zinc-700">
+              {f.tono === "alerta" && <span aria-hidden className="mr-1 text-amber-600">⚠</span>}
+              {f.texto}
+            </li>
           ))}
         </ul>
       </td>
