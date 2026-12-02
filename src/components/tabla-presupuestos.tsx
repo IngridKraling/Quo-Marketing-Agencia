@@ -397,7 +397,7 @@ export function TablaPresupuestos({
                         ) : null}
                         {p.facturacion && p.facturacion !== "facturado" && (
                           <Link
-                            href="/facturacion"
+                            href={`/facturacion?mostrar=pendiente&cliente=${encodeURIComponent(p.cliente ?? "")}`}
                             onClick={(e) => e.stopPropagation()}
                             className="mt-1 block w-fit rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:underline"
                           >
