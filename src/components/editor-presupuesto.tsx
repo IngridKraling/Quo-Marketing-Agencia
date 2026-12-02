@@ -46,6 +46,8 @@ import { useBorradorLocal } from "@/components/borrador-local";
 import { CambiarNombre } from "@/components/cambiar-nombre";
 import { ProveedorAprobado } from "@/components/proveedor-aprobado";
 import { CampoComentario } from "@/components/campo-comentario";
+import { OrdenPublicidad } from "@/components/orden-publicidad";
+import { ORDEN_VACIA, lineaDeOrden } from "@/lib/orden-publicidad";
 
 const UNIDADES = ["Hora", "Unidad", "Día", "Jornada", "Servicio"];
 
@@ -414,6 +416,15 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               {...{ cat, params, congelado, setLinea, quitar, cambiarConcepto }}
               corregirProveedor={congelado && p.id ? corregirProveedor : undefined}
               onAgregar={() => agregar(lineaVacia(r.id))}
+              marca={p.marca}
+              onAgregarOrden={
+                r.modo === "salidas"
+                  ? () => {
+                      const o = ORDEN_VACIA(hoy);
+                      agregar({ ...lineaVacia(r.id), ...lineaDeOrden(o, params.markupTramo ?? params.markupDefault), orden_publicidad: o });
+                    }
+                  : undefined
+              }
             />
           ))}
           {sinRubro.length > 0 && (
@@ -665,7 +676,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
 function SeccionRubro({
   titulo,
   rubroId,
-  lineas,
+  lineas: todas,
   cat,
   params,
   congelado,
@@ -679,7 +690,13 @@ function SeccionRubro({
   areaId,
   arrastre,
   corregirProveedor,
+  marca = null,
+  onAgregarOrden,
 }: {
+  /** Marca del presupuesto (va en el Excel de la orden de publicidad). */
+  marca?: string | null;
+  /** Plan de medios (Proyectos especiales): agrega una orden de publicidad. */
+  onAgregarOrden?: () => void;
   areaId: string | null;
   /** Aprobado: el proveedor se puede cambiar igual (el resto de la línea queda bloqueado). */
   corregirProveedor?: (l: LineaInput, proveedor: string | null) => void;
@@ -705,9 +722,13 @@ function SeccionRubro({
   const provs = proveedoresParaRubro(cat.proveedores, rubroId);
   const listaProveedoresId = `proveedores-${rubroId ?? "todos"}`;
   const conceptos = rubroId ? delArea.filter((c) => c.rubro_id === rubroId) : delArea;
+  // Las órdenes de publicidad se muestran aparte (con su calendario); en la tabla quedan las demás líneas.
+  const ordenes = todas.filter((l) => l.orden_publicidad);
+  const lineas = todas.filter((l) => !l.orden_publicidad);
+  const calcTodas = todas.map((l) => calcularLinea(aLinea(l), params));
   const calc = lineas.map((l) => calcularLinea(aLinea(l), params));
-  const costo = calc.reduce((s, r) => s + r.costo, 0);
-  const venta = calc.reduce((s, r) => s + r.venta, 0);
+  const costo = calcTodas.reduce((s, r) => s + r.costo, 0);
+  const venta = calcTodas.reduce((s, r) => s + r.venta, 0);
   const rubroDnd = arrastre && rubroId ? arrastre.elemento("rubro", rubroId, "rubros") : null;
   // Columnas de la tabla según cómo se cotiza el rubro.
   const col = {
@@ -738,6 +759,20 @@ function SeccionRubro({
       <datalist id={listaProveedoresId}>
         {[...provs.delRubro, ...provs.sinAsignar].map((x) => <option key={x} value={x} />)}
       </datalist>
+      {ordenes.map((l) => (
+        <OrdenPublicidad
+          key={l.id}
+          linea={l}
+          orden={l.orden_publicidad!}
+          params={params}
+          marca={marca}
+          congelado={congelado}
+          proveedores={[...provs.delRubro, ...provs.sinAsignar]}
+          setLinea={setLinea}
+          quitar={quitar}
+        />
+      ))}
+      {(lineas.length > 0 || !ordenes.length) && (
       <div className="-mx-4 overflow-x-auto px-4">
         <fieldset disabled={congelado}>
           {porMedida ? (
@@ -818,7 +853,13 @@ function SeccionRubro({
           )}
         </fieldset>
       </div>
-      {!congelado && <button type="button" className="btn-sec" onClick={onAgregar}>+ Agregar línea</button>}
+      )}
+      {!congelado && (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-sec" onClick={onAgregar}>+ Agregar línea</button>
+          {onAgregarOrden && <button type="button" className="btn-sec" onClick={onAgregarOrden}>+ Orden de publicidad</button>}
+        </div>
+      )}
     </section>
   );
 }

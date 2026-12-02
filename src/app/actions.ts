@@ -44,6 +44,26 @@ const error = (mensaje: string) => ({ ok: false, mensaje });
 
 /* ======================= Presupuestos ======================= */
 
+const medioOrdenSchema = z.object({
+  id: z.string().min(1),
+  plaza: z.string().trim(),
+  proveedor: z.string().trim().nullable(),
+  radio: z.string().trim(),
+  horario: z.string().trim(),
+  duracion: z.number().min(0, "La duración no puede ser negativa").nullable(),
+  costoSeg: z.number().min(0, "El costo por segundo no puede ser negativo").nullable(),
+  markup: z.number().positive("El markup tiene que ser mayor que 0").nullable(),
+  ventaSegManual: z.number().min(0, "La venta por segundo no puede ser negativa").nullable(),
+  pases: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.number().int().min(0, "Los pases no pueden ser negativos")),
+});
+const ordenSchema = z.object({
+  campana: z.string().trim(),
+  desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Completá la fecha de inicio de la orden"),
+  hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Completá la fecha de fin de la orden"),
+  comisionPct: z.number().min(0, "La comisión no puede ser negativa").max(100, "La comisión no puede pasar el 100 %"),
+  medios: z.array(medioOrdenSchema),
+});
+
 const lineaSchema = z.object({
   id: z.string().uuid(),
   rubro_id: uuidOpc,
@@ -64,6 +84,8 @@ const lineaSchema = z.object({
   altura: numOpc.refine((v) => v == null || v > 0, "La altura tiene que ser mayor que 0").optional(),
   cotizacion_total: numOpc.refine((v) => v == null || v >= 0, "La cotización no puede ser negativa").optional(),
   markup_ref_presupuesto_id: uuidOpc.optional(),
+  /** Proyectos especiales → Plan de medios: la orden de publicidad de la que salen el costo y la venta. */
+  orden_publicidad: ordenSchema.nullable().optional(),
 });
 export type LineaInput = z.infer<typeof lineaSchema>;
 
@@ -500,6 +522,7 @@ export async function duplicarPresupuesto(id: string): Promise<{ ok: boolean; me
   const copiar = [
     "rubro_id", "concepto_id", "concepto", "observaciones", "origen", "proveedor", "unidad", "precio_unitario", "cantidad",
     "horas", "dias", "markup", "markup_concepto", "base", "altura", "cotizacion_total", "markup_ref_presupuesto_id", "orden",
+    "orden_publicidad",
   ];
   const lineas = (p.presupuesto_lineas as FilaLinea[])
     .filter((l) => l.presupuestada)

@@ -69,6 +69,7 @@ export async function referenciasMedidas(): Promise<Referencia[]> {
     .from("presupuesto_lineas")
     .select("concepto_id, concepto, proveedor, base, altura, cantidad, cotizacion_total, markup_aplicado, presupuesto_id, presupuestos!inner(codigo, estado, fecha_elaboracion)")
     .not("cotizacion_total", "is", null)
+    .is("orden_publicidad", null)
     .eq("presupuestada", true)
     .neq("presupuestos.estado", "cancelado")
     .is("presupuestos.eliminado_at", null);
