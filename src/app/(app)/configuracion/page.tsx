@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PALETA_AREAS, colorDeArea } from "@/lib/colores-area";
 import { Suspense } from "react";
 import {
   eliminarTramo,
@@ -130,11 +131,12 @@ async function Contenido() {
       <section className="card space-y-3">
         <div>
           <h2 className="font-medium">Áreas</h2>
-          <p className="text-sm text-zinc-500">El prefijo arma el ID del proyecto: BTL-CCU-001.</p>
+          <p className="text-sm text-zinc-500">El prefijo arma el ID del proyecto: BTL-CCU-001. El color es el de sus etiquetas y gráficos: tocá el cuadradito para cambiarlo.</p>
         </div>
         {areas?.map((a) => (
           <FormAccion key={a.id} action={guardarArea} boton="Guardar" variante="sec" className="flex flex-wrap items-center gap-2">
             <input type="hidden" name="id" value={a.id} />
+            <input type="color" name="color" defaultValue={colorDeArea(areas, a.id)} className="h-9 w-10 cursor-pointer rounded-md border border-zinc-300 bg-white p-1" aria-label={`Color de ${a.nombre}`} title="Color del área (etiquetas y gráficos)" />
             <input name="nombre" defaultValue={a.nombre} className="input w-44" aria-label="Nombre" />
             <input name="prefijo" defaultValue={a.prefijo} className="input w-20" aria-label="Prefijo" />
             <input name="orden" type="number" defaultValue={a.orden} className="input w-16" aria-label="Orden" />
@@ -145,6 +147,7 @@ async function Contenido() {
           </FormAccion>
         ))}
         <FormAccion action={guardarArea} boton="Agregar" className="flex flex-wrap items-center gap-2 border-t border-zinc-200 pt-3">
+          <input type="color" name="color" defaultValue={PALETA_AREAS[(areas?.length ?? 0) % PALETA_AREAS.length]} className="h-9 w-10 cursor-pointer rounded-md border border-zinc-300 bg-white p-1" aria-label="Color del área nueva" title="Color del área (etiquetas y gráficos)" />
           <input name="nombre" placeholder="Área" required className="input w-44" />
           <input name="prefijo" placeholder="Prefijo" required className="input w-20" />
           <input name="orden" type="number" defaultValue={50} className="input w-16" aria-label="Orden" />
