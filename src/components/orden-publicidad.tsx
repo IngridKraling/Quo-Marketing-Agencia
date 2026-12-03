@@ -394,7 +394,7 @@ function Calendario({
               ))}
               <th className="min-w-12 border border-zinc-200 px-2 py-1 text-right font-medium text-zinc-500">Pases</th>
               <th className="border border-zinc-200 bg-zinc-50 px-2 py-1 text-right font-medium text-zinc-500">Costo {mes.nombre.toLowerCase()}</th>
-              <th className="border border-zinc-200 bg-emerald-50 px-2 py-1 text-right font-medium text-emerald-800">Venta {mes.nombre.toLowerCase()}</th>
+              <th className="border border-zinc-200 bg-zinc-50 px-2 py-1 text-right font-medium text-emerald-700">Venta {mes.nombre.toLowerCase()}</th>
             </tr>
           </thead>
           <tbody>
@@ -424,7 +424,7 @@ function Calendario({
                     ))}
                     <td className="border border-zinc-200 px-2 py-0.5 text-right font-semibold tabular-nums">{total(mes.dias, m)}</td>
                     <td className="whitespace-nowrap border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-right tabular-nums">{pesos(plata(m).costoReal)}</td>
-                    <td className="whitespace-nowrap border border-zinc-200 bg-emerald-50 px-2 py-0.5 text-right tabular-nums text-emerald-900">{pesos(plata(m).venta)}</td>
+                    <td className="whitespace-nowrap border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-right font-medium tabular-nums text-emerald-700">{pesos(plata(m).venta)}</td>
                   </tr>
                 ))}
               </Fragment>
@@ -437,7 +437,7 @@ function Calendario({
               })}
               <td className="border border-zinc-200 px-2 py-0.5 text-right font-bold tabular-nums">{total(mes.dias)}</td>
               <td className="whitespace-nowrap border border-zinc-200 bg-zinc-100 px-2 py-0.5 text-right font-bold tabular-nums">{pesos(plataMes.costo)}</td>
-              <td className="whitespace-nowrap border border-zinc-200 bg-emerald-600 px-2 py-0.5 text-right font-bold tabular-nums text-white">{pesos(plataMes.venta)}</td>
+              <td className="whitespace-nowrap border border-zinc-200 bg-zinc-100 px-2 py-0.5 text-right font-bold tabular-nums text-emerald-700">{pesos(plataMes.venta)}</td>
             </tr>
           </tbody>
         </table>
