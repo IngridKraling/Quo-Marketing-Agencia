@@ -11,7 +11,10 @@ import { redondear } from "@/lib/presupuesto-calc";
 
 export type MedioOrden = {
   id: string;
+  /** Provincia (en la UI dice "Provincia"; el campo conserva el nombre). */
   plaza: string;
+  /** Radio o TV. Vacío = radio. */
+  tipo?: "radio" | "tv";
   proveedor: string | null;
   /** Radio, canal o programa. */
   radio: string;
@@ -37,7 +40,23 @@ export type Orden = {
   medios: MedioOrden[];
 };
 
-export const ORDEN_VACIA = (hoy: string): Orden => ({ campana: "", desde: hoy, hasta: hoy, comisionPct: 0, medios: [] });
+/** Medio nuevo en una provincia; copia proveedor, tipo, horario y duración del anterior de la misma provincia. */
+export const medioVacio = (plaza: string, base?: MedioOrden): MedioOrden => ({
+  id: crypto.randomUUID(),
+  plaza,
+  tipo: base?.tipo ?? "radio",
+  proveedor: base?.proveedor ?? null,
+  radio: "",
+  horario: base?.horario ?? "",
+  duracion: base?.duracion ?? null,
+  costoSeg: null,
+  markup: null,
+  ventaSegManual: null,
+  pases: {},
+});
+
+/** Orden nueva: arranca con una fila lista para cargar. */
+export const ORDEN_VACIA = (desde: string, campana = ""): Orden => ({ campana, desde, hasta: desde, comisionPct: 0, medios: [medioVacio("")] });
 
 export const DIAS_SEMANA = ["D", "L", "M", "M", "J", "V", "S"];
 export const NOMBRE_MES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];

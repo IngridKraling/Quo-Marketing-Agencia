@@ -47,7 +47,7 @@ import { CambiarNombre } from "@/components/cambiar-nombre";
 import { ProveedorAprobado } from "@/components/proveedor-aprobado";
 import { CampoComentario } from "@/components/campo-comentario";
 import { OrdenPublicidad, ResumenOrden } from "@/components/orden-publicidad";
-import { ORDEN_VACIA, lineaDeOrden } from "@/lib/orden-publicidad";
+import { ORDEN_VACIA, lineaDeOrden, type Orden } from "@/lib/orden-publicidad";
 
 const UNIDADES = ["Hora", "Unidad", "Día", "Jornada", "Servicio"];
 
@@ -231,6 +231,13 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
   // Presupuesto que es solo una orden de publicidad (las demás líneas, si hay, están vacías): el Resumen toma el
   // formato del de la orden, sin markup por tramo ni resumen por rubro.
   const soloOrdenes = ordenes.length > 0 && p.lineas.every((l) => l.orden_publicidad || (!l.concepto.trim() && l.precio_unitario == null && l.cotizacion_total == null));
+  // La primera orden toma la campaña (= nombre del proyecto) y las fechas de arriba.
+  const principal = ordenes[0];
+  const cambiarPrincipal = (c: Partial<Orden>) => {
+    if (!principal) return;
+    const nueva = { ...principal.orden_publicidad!, ...c };
+    setLinea(principal.id, { ...lineaDeOrden(nueva, params.markupTramo ?? params.markupDefault), orden_publicidad: nueva });
+  };
   // Arrastrar y soltar rubros (con sus líneas) y líneas dentro de su rubro.
   const arrastre = useArrastre((tipo, id, destino) =>
     setP((prev) => ({ ...prev, lineas: tipo === "rubro" ? arrastrarRubro(prev.lineas, id, destino) : arrastrarLinea(prev.lineas, id, destino) })),
@@ -362,19 +369,58 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
             </label>
             {congelado && p.id ? (
               <div className="text-sm sm:col-span-2">
-                Proyecto / evento
+                {principal ? "Proyecto / campaña" : "Proyecto / evento"}
                 <CambiarNombre id={p.id} codigo={codigo} titulo={p.titulo} como="campo" />
               </div>
             ) : (
-              <label className="text-sm sm:col-span-2">Proyecto / evento
-                <input className="input mt-1" value={p.titulo} onChange={(e) => set("titulo", e.target.value)} placeholder="Ej. Festival del Limón" />
+              <label className="text-sm sm:col-span-2">{principal ? "Proyecto / campaña" : "Proyecto / evento"}
+                <input
+                  className="input mt-1"
+                  value={p.titulo}
+                  onChange={(e) => {
+                    set("titulo", e.target.value);
+                    cambiarPrincipal({ campana: e.target.value });
+                  }}
+                  placeholder={principal ? "Ej. Septiembre / Oct 2026" : "Ej. Festival del Limón"}
+                />
+                {principal && <span className="mt-1 block text-xs text-zinc-500">Es también el nombre de la campaña en los Excel de la orden.</span>}
               </label>
             )}
             <label className="text-sm">Fecha de elaboración
               <input type="date" min={PRIMER_DIA} required disabled={congelado} className="input mt-1" value={p.fecha_elaboracion} onChange={(e) => set("fecha_elaboracion", e.target.value)} />
             </label>
             {/* Trade (y las áreas sin "Lleva fecha de evento") no son eventos. */}
-            {cat.areas.find((a) => a.id === p.area_id)?.conEvento !== false && (
+            {principal ? (
+              <div className="text-sm">Campaña
+                <div className="mt-1 flex items-center gap-2">
+                  <input
+                    type="date"
+                    min={PRIMER_DIA}
+                    disabled={congelado}
+                    aria-label="Campaña desde"
+                    className="input min-w-0"
+                    value={principal.orden_publicidad!.desde}
+                    onChange={(e) => {
+                      const desde = e.target.value;
+                      if (!desde) return;
+                      const hasta = principal.orden_publicidad!.hasta;
+                      cambiarPrincipal({ desde, hasta: desde > hasta ? desde : hasta });
+                      set("fecha_evento", desde);
+                    }}
+                  />
+                  <span className="text-zinc-500">a</span>
+                  <input
+                    type="date"
+                    disabled={congelado}
+                    aria-label="Campaña hasta"
+                    className="input min-w-0"
+                    min={principal.orden_publicidad!.desde}
+                    value={principal.orden_publicidad!.hasta}
+                    onChange={(e) => e.target.value && cambiarPrincipal({ hasta: e.target.value })}
+                  />
+                </div>
+              </div>
+            ) : cat.areas.find((a) => a.id === p.area_id)?.conEvento !== false && (
               <label className="text-sm">Fecha del evento
                 <input type="date" min={PRIMER_DIA} disabled={congelado} className="input mt-1" value={p.fecha_evento ?? ""} onChange={(e) => set("fecha_evento", e.target.value || null)} />
               </label>
@@ -421,10 +467,13 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               corregirProveedor={congelado && p.id ? corregirProveedor : undefined}
               onAgregar={() => agregar(lineaVacia(r.id))}
               marca={p.marca}
+              ordenPrincipal={principal?.id}
               onAgregarOrden={
                 r.modo === "salidas"
                   ? () => {
-                      const o = ORDEN_VACIA(hoy);
+                      // La primera orden arranca con el nombre del proyecto y la fecha del evento.
+                      const o = ORDEN_VACIA(principal ? hoy : (p.fecha_evento ?? hoy), principal ? "" : p.titulo);
+                      if (!principal) set("fecha_evento", o.desde);
                       const orden = { ...lineaVacia(r.id), ...lineaDeOrden(o, params.markupTramo ?? params.markupDefault), orden_publicidad: o };
                       // La línea vacía que queda al agregar el rubro se reemplaza por la orden.
                       const vacia = (l: LineaInput) => l.rubro_id === r.id && !l.orden_publicidad && !l.concepto.trim() && l.precio_unitario == null && l.cotizacion_total == null;
@@ -499,7 +548,8 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               <ResumenOrden
                 key={l.id}
                 linea={l}
-                orden={l.orden_publicidad!}
+                // La primera orden se llama como el proyecto (también si se renombró ya aprobado).
+                orden={i === 0 && p.titulo.trim() ? { ...l.orden_publicidad!, campana: p.titulo.trim() } : l.orden_publicidad!}
                 params={params}
                 marca={p.marca}
                 congelado={congelado}
@@ -714,7 +764,10 @@ function SeccionRubro({
   corregirProveedor,
   marca = null,
   onAgregarOrden,
+  ordenPrincipal,
 }: {
+  /** Id de la primera orden del presupuesto: no repite campaña, fechas ni marca (están arriba). */
+  ordenPrincipal?: string;
   /** Marca del presupuesto (va en el Excel de la orden de publicidad). */
   marca?: string | null;
   /** Plan de medios (Proyectos especiales): agrega una orden de publicidad. */
@@ -747,6 +800,7 @@ function SeccionRubro({
   // Las órdenes de publicidad se muestran aparte (con su calendario); en la tabla quedan las demás líneas.
   const ordenes = todas.filter((l) => l.orden_publicidad);
   const lineas = todas.filter((l) => !l.orden_publicidad);
+  const principal = ordenes.find((l) => l.id === ordenPrincipal);
   const calcTodas = todas.map((l) => calcularLinea(aLinea(l), params));
   const calc = lineas.map((l) => calcularLinea(aLinea(l), params));
   const costo = calcTodas.reduce((s, r) => s + r.costo, 0);
@@ -772,9 +826,15 @@ function SeccionRubro({
         <h2 className="flex items-center gap-2 font-medium">
           {arrastre && rubroId && arrastre.manija("rubro", rubroId, `Arrastrá para mover el rubro ${titulo}`)}
           {titulo}
+          {ordenes.length > 0 && <span className="text-sm font-normal text-zinc-500">· Orden de publicidad</span>}
         </h2>
         <span className="text-sm text-zinc-500">
           Costo <b className="tabular-nums text-zinc-900">{pesos(costo)}</b> · Venta <b className="tabular-nums text-zinc-900">{pesos(venta)}</b>
+          {!congelado && principal && (
+            <button type="button" className="ml-3 text-red-700 underline hover:text-red-900" onClick={() => window.confirm("¿Quitar esta orden de publicidad del presupuesto?") && quitar(principal.id)}>
+              Quitar orden
+            </button>
+          )}
         </span>
       </div>
       <datalist id={listaId}>{conceptos.map((c) => <option key={c.id} value={c.nombre} />)}</datalist>
@@ -792,6 +852,7 @@ function SeccionRubro({
           proveedores={[...provs.delRubro, ...provs.sinAsignar]}
           setLinea={setLinea}
           quitar={quitar}
+          principal={l.id === ordenPrincipal}
         />
       ))}
       {(lineas.length > 0 || !ordenes.length) && (

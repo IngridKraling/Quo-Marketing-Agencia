@@ -47,6 +47,7 @@ const error = (mensaje: string) => ({ ok: false, mensaje });
 const medioOrdenSchema = z.object({
   id: z.string().min(1),
   plaza: z.string().trim(),
+  tipo: z.enum(["radio", "tv"]).optional(),
   proveedor: z.string().trim().nullable(),
   radio: z.string().trim(),
   horario: z.string().trim(),
