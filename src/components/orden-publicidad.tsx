@@ -228,7 +228,7 @@ export function OrdenPublicidad({
       </fieldset>
 
       {conNombre ? (
-        <Calendario orden={o} meses={meses} congelado={congelado} plazas={plazas} setMedios={(medios) => cambiar({ medios })} />
+        <Calendario orden={o} markupDefault={markupDefault} meses={meses} congelado={congelado} plazas={plazas} setMedios={(medios) => cambiar({ medios })} />
       ) : (
         <div className="space-y-2">
           <h3 className="text-sm font-medium">Pases por día</h3>
@@ -301,12 +301,14 @@ export function ResumenOrden({
 /** Pases por día, un mes a la vez (pestañas). Sábados y domingos en gris. */
 function Calendario({
   orden: o,
+  markupDefault,
   meses,
   plazas,
   congelado,
   setMedios,
 }: {
   orden: Orden;
+  markupDefault: number;
   meses: ReturnType<typeof mesesDeOrden>;
   plazas: string[];
   congelado: boolean;
@@ -329,6 +331,10 @@ function Calendario({
       else delete pases[dia];
       return { ...m, pases };
     }));
+  // Plata del mes que se ve: costo (con la comisión descontada) y venta de cada emisora.
+  const plata = (m: MedioOrden) => calcularMedio(m, o.comisionPct, markupDefault, mes.dias);
+  const plataMes = o.medios.map(plata).reduce((s, r) => ({ costo: s.costo + r.costoReal, venta: s.venta + r.venta }), { costo: 0, venta: 0 });
+  const fijo = "sticky left-0 z-10 bg-white";
   const total = (dias: string[], m?: MedioOrden) => (m ? [m] : o.medios).reduce((s, x) => s + dias.reduce((a, d) => a + (x.pases[d] ?? 0), 0), 0);
 
   return (
@@ -380,24 +386,26 @@ function Calendario({
         <table className="border-collapse text-xs">
           <thead>
             <tr>
-              <th className="min-w-36 border border-zinc-200 px-2 py-1 text-left font-medium text-zinc-500">Emisora</th>
+              <th className={`min-w-36 border border-zinc-200 px-2 py-1 text-left font-medium text-zinc-500 ${fijo}`}>Emisora</th>
               {mes.dias.map((d) => (
                 <th key={d} className={`w-7 min-w-7 border border-zinc-200 py-0.5 text-center font-medium leading-tight ${esFinde(d) ? "bg-zinc-200 text-zinc-600" : "text-zinc-500"}`}>
                   {DIAS_SEMANA[diaSemana(d)]}<br />{Number(d.slice(8, 10))}
                 </th>
               ))}
-              <th className="min-w-12 border border-zinc-200 px-2 py-1 text-right font-medium text-zinc-500">Total</th>
+              <th className="min-w-12 border border-zinc-200 px-2 py-1 text-right font-medium text-zinc-500">Pases</th>
+              <th className="border border-zinc-200 bg-zinc-50 px-2 py-1 text-right font-medium text-zinc-500">Costo {mes.nombre.toLowerCase()}</th>
+              <th className="border border-zinc-200 bg-zinc-50 px-2 py-1 text-right font-medium text-zinc-500">Venta {mes.nombre.toLowerCase()}</th>
             </tr>
           </thead>
           <tbody>
             {plazas.map((plaza) => (
               <Fragment key={plaza || "sin-provincia"}>
                 {plazas.length > 1 && (
-                  <tr><td colSpan={mes.dias.length + 2} className="border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-semibold">{plaza || "Sin provincia"}</td></tr>
+                  <tr><td colSpan={mes.dias.length + 4} className="border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-semibold">{plaza || "Sin provincia"}</td></tr>
                 )}
                 {o.medios.filter((m) => nombrePlaza(m) === plaza).map((m) => (
                   <tr key={m.id} className={elegido === m.id ? "bg-sky-50" : ""}>
-                    <td className="cursor-pointer border border-zinc-200 px-2 py-0.5" title="Elegir para los atajos" onClick={() => setElegido(m.id)}>{m.radio || <span className="text-zinc-400">Sin nombre</span>}</td>
+                    <td className={`cursor-pointer border border-zinc-200 px-2 py-0.5 ${fijo} ${elegido === m.id ? "!bg-sky-50" : ""}`} title="Elegir para los atajos" onClick={() => setElegido(m.id)}>{m.radio || <span className="text-zinc-400">Sin nombre</span>}</td>
                     {mes.dias.map((d) => (
                       <td key={d} className={`border border-zinc-200 p-0 ${esFinde(d) ? "bg-zinc-200" : ""}`}>
                         <input
@@ -415,17 +423,21 @@ function Calendario({
                       </td>
                     ))}
                     <td className="border border-zinc-200 px-2 py-0.5 text-right font-semibold tabular-nums">{total(mes.dias, m)}</td>
+                    <td className="whitespace-nowrap border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-right tabular-nums">{pesos(plata(m).costoReal)}</td>
+                    <td className="whitespace-nowrap border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-right tabular-nums">{pesos(plata(m).venta)}</td>
                   </tr>
                 ))}
               </Fragment>
             ))}
             <tr>
-              <td className="border border-zinc-200 px-2 py-0.5 font-semibold">Total</td>
+              <td className={`border border-zinc-200 px-2 py-0.5 font-semibold ${fijo}`}>Total</td>
               {mes.dias.map((d) => {
                 const v = o.medios.reduce((s, m) => s + (m.pases[d] ?? 0), 0);
                 return <td key={d} className={`border border-zinc-200 text-center font-semibold tabular-nums ${esFinde(d) ? "bg-zinc-200" : ""}`}>{v || ""}</td>;
               })}
               <td className="border border-zinc-200 px-2 py-0.5 text-right font-bold tabular-nums">{total(mes.dias)}</td>
+              <td className="whitespace-nowrap border border-zinc-200 bg-zinc-100 px-2 py-0.5 text-right font-bold tabular-nums">{pesos(plataMes.costo)}</td>
+              <td className="whitespace-nowrap border border-zinc-200 bg-zinc-100 px-2 py-0.5 text-right font-bold tabular-nums">{pesos(plataMes.venta)}</td>
             </tr>
           </tbody>
         </table>
