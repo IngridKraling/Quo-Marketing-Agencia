@@ -12,7 +12,12 @@ export function CampoComentario({
   onSalir,
   etiqueta = "Comentarios",
   className = "input min-w-40",
+  lista,
+  placeholder,
 }: {
+  /** id de un datalist con opciones para elegir. */
+  lista?: string;
+  placeholder?: string;
   valor: string;
   onCambio: (v: string) => void;
   onSalir?: () => void;
@@ -38,6 +43,8 @@ export function CampoComentario({
         ref={ref}
         className={className}
         aria-label={etiqueta}
+        list={lista}
+        placeholder={placeholder}
         value={valor}
         onMouseEnter={mostrar}
         onMouseLeave={() => setPos(null)}

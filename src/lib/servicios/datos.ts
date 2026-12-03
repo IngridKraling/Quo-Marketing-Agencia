@@ -1,4 +1,5 @@
 import "server-only";
+import type { ClaseMedio, MedioProveedor } from "@/lib/medios-proveedor";
 import { createClient } from "@/lib/supabase/server";
 import { numONull, type Estado, type ModoRubro, type Origen, type Parametros, type RubroInfo, type TramoArea } from "@/lib/presupuesto-calc";
 import type { Referencia } from "@/lib/medidas";
@@ -36,6 +37,8 @@ export type Catalogo = {
   clientes: Opcion[];
   marcas: Marca[];
   responsables: string[];
+  /** Emisoras y soportes de los proveedores activos (se cargan en Proveedores). */
+  medios: MedioProveedor[];
 };
 
 
@@ -95,7 +98,7 @@ export async function referenciasMedidas(): Promise<Referencia[]> {
 /** Todo lo que necesitan el editor y la carga de costos reales. */
 export async function catalogo(): Promise<Catalogo> {
   const supabase = await createClient();
-  const [params, listaTramos, rubros, conceptos, proveedores, areas, clientes, marcas, responsables] = await Promise.all([
+  const [params, listaTramos, rubros, conceptos, proveedores, areas, clientes, marcas, responsables, medios] = await Promise.all([
     parametros(),
     tramos(),
     supabase.from("rubros").select("id, nombre, alerta_sin_cotizar, revisar_si_se_usa, area_id, por_medida, modo").eq("activo", true).order("orden"),
@@ -105,6 +108,7 @@ export async function catalogo(): Promise<Catalogo> {
     supabase.from("clientes").select("id, nombre").eq("activo", true).order("nombre"),
     supabase.from("marcas").select("cliente_id, nombre").eq("activo", true).order("nombre"),
     supabase.from("responsables").select("nombre").eq("activo", true).order("nombre"),
+    supabase.from("proveedor_medios").select("id, clase, nombre, tipo, provincia, medida, proveedores(nombre, activo)"),
   ]);
   // De la A a la Z (sin importar tildes ni mayúsculas, OTROS al final).
   ordenarPorNombre(rubros.data, conceptos.data, proveedores.data, areas.data);
@@ -143,5 +147,19 @@ export async function catalogo(): Promise<Catalogo> {
     clientes: (clientes.data ?? []).sort((a, b) => alfabetico(a.nombre, b.nombre)),
     marcas: (marcas.data ?? []).sort((a, b) => alfabetico(a.nombre, b.nombre)),
     responsables: (responsables.data ?? []).map((r) => r.nombre).sort(alfabetico),
+    // Si la tabla todavía no existe (falta correr el SQL), el editor sigue andando sin la lista.
+    medios: (medios.error ? [] : (medios.data ?? []))
+      .map((m) => ({ ...m, prov: m.proveedores as unknown as { nombre: string; activo: boolean } | null }))
+      .filter((m) => m.prov?.activo)
+      .map((m) => ({
+        id: m.id as string,
+        proveedor: m.prov!.nombre,
+        clase: m.clase as ClaseMedio,
+        nombre: m.nombre as string,
+        tipo: m.tipo as string | null,
+        provincia: m.provincia as string | null,
+        medida: m.medida as string | null,
+      }))
+      .sort((a, b) => alfabetico(a.provincia ?? "", b.provincia ?? "") || alfabetico(a.nombre, b.nombre)),
   };
 }

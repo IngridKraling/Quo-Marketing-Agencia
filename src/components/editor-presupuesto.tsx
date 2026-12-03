@@ -1,5 +1,6 @@
 "use client";
 
+import { buscarSoporte, descripcionSoporte } from "@/lib/medios-proveedor";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -796,6 +797,13 @@ function SeccionRubro({
   // Proveedores de este rubro primero; después los que no tienen rubro asignado.
   const provs = proveedoresParaRubro(cat.proveedores, rubroId);
   const listaProveedoresId = `proveedores-${rubroId ?? "todos"}`;
+  // Vía pública: en Observaciones se elige el soporte (cargado en Proveedores) y se completa el proveedor.
+  const soportes = modo === "periodo" ? (cat.medios ?? []).filter((m) => m.clase === "soporte") : [];
+  const listaSoportesId = `soportes-${rubroId ?? "todos"}`;
+  const cambiarObservaciones = (l: LineaInput, v: string) => {
+    const s = buscarSoporte(soportes, v);
+    setLinea(l.id, s ? { observaciones: v, proveedor: s.proveedor, ...(l.concepto.trim() ? {} : { concepto: s.tipo ?? "" }) } : { observaciones: v });
+  };
   const conceptos = rubroId ? delArea.filter((c) => c.rubro_id === rubroId) : delArea;
   // Las órdenes de publicidad se muestran aparte (con su calendario); en la tabla quedan las demás líneas.
   const ordenes = todas.filter((l) => l.orden_publicidad);
@@ -838,6 +846,9 @@ function SeccionRubro({
         </span>
       </div>
       <datalist id={listaId}>{conceptos.map((c) => <option key={c.id} value={c.nombre} />)}</datalist>
+      {soportes.length > 0 && (
+        <datalist id={listaSoportesId}>{soportes.map((x) => <option key={x.id} value={descripcionSoporte(x)} label={x.proveedor} />)}</datalist>
+      )}
       <datalist id={listaProveedoresId}>
         {[...provs.delRubro, ...provs.sinAsignar].map((x) => <option key={x} value={x} />)}
       </datalist>
@@ -853,6 +864,7 @@ function SeccionRubro({
           setLinea={setLinea}
           quitar={quitar}
           principal={l.id === ordenPrincipal}
+          emisoras={cat.medios ?? []}
         />
       ))}
       {(lineas.length > 0 || !ordenes.length) && (
@@ -903,7 +915,7 @@ function SeccionRubro({
                     <td className="td">
                       <input className="input min-w-44" list={listaId} value={l.concepto} aria-label="Concepto" placeholder="Elegí o escribí" onChange={(e) => cambiarConcepto(l, e.target.value)} />
                     </td>
-                    <td className="td"><CampoComentario etiqueta="Observaciones" className="input min-w-32" valor={l.observaciones ?? ""} onCambio={(v) => setLinea(l.id, { observaciones: v })} /></td>
+                    <td className="td"><CampoComentario etiqueta="Observaciones" className={`input ${soportes.length ? "min-w-64" : "min-w-32"}`} valor={l.observaciones ?? ""} lista={soportes.length ? listaSoportesId : undefined} placeholder={soportes.length ? "Elegí el soporte o escribí" : undefined} onCambio={(v) => cambiarObservaciones(l, v)} /></td>
                     <td className="td">
                       {corregirProveedor ? (
                         <ProveedorAprobado valor={l.proveedor} delRubro={provs.delRubro} sinAsignar={provs.sinAsignar} className="input min-w-32" onElegir={(v) => corregirProveedor(l, v)} />

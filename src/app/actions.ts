@@ -923,6 +923,40 @@ export async function guardarProveedor(_: Resultado, form: FormData): Promise<Re
   return { ok: true, mensaje: "Proveedor guardado" };
 }
 
+/** Emisora o soporte de un proveedor (sin precios). */
+export async function guardarMedioProveedor(_: Resultado, form: FormData): Promise<Resultado> {
+  const parsed = z
+    .object({
+      id: z.string().uuid().optional(),
+      proveedor_id: z.string().uuid(),
+      clase: z.enum(["emisora", "soporte"]),
+      nombre: z.string().trim().min(1),
+      tipo: z.string().trim().optional(),
+      provincia: z.string().trim().optional(),
+      medida: z.string().trim().optional(),
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) {
+    return error(form.get("clase") === "soporte" ? "Completá la ubicación del soporte" : "Completá el nombre de la emisora");
+  }
+  const { id, ...d } = parsed.data;
+  const fila = { ...d, tipo: d.tipo || null, provincia: d.provincia || null, medida: d.clase === "soporte" ? d.medida || null : null };
+  const res = await guardarFila("proveedor_medios", id, fila, "/proveedores", d.clase === "soporte" ? "Soporte guardado" : "Emisora guardada");
+  if (res?.ok) revalidatePath("/presupuestos", "layout");
+  return res;
+}
+
+export async function quitarMedioProveedor(_: Resultado, form: FormData): Promise<Resultado> {
+  const id = z.string().uuid().safeParse(form.get("id"));
+  if (!id.success) return error("No se encontró");
+  const supabase = await db();
+  const { error: e } = await supabase.from("proveedor_medios").delete().eq("id", id.data);
+  if (e) return error(e.message);
+  revalidatePath("/proveedores");
+  revalidatePath("/presupuestos", "layout");
+  return { ok: true, mensaje: "Quitado" };
+}
+
 export async function guardarResponsable(_: Resultado, form: FormData): Promise<Resultado> {
   const parsed = z.object({ id: z.string().uuid().optional(), nombre: z.string().trim().min(1) }).safeParse(Object.fromEntries(form));
   if (!parsed.success) return error("Completá el nombre");
