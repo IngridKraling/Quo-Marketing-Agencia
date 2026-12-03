@@ -23,6 +23,7 @@ import { descargarBytes } from "@/lib/excel";
 import { decimal, pesos, porcentaje } from "@/lib/formato";
 import { CampoNumero } from "@/components/campo-numero";
 import { CampoPesos } from "@/components/campo-pesos";
+import { buscarEmisora, tipoEmisora, type MedioProveedor } from "@/lib/medios-proveedor";
 
 /** Markup como porcentaje sobre el costo: × 1,4 → "40 %". */
 const markupPct = (m: number) => porcentaje(Math.round((m - 1) * 10000) / 100);
@@ -43,7 +44,10 @@ export function OrdenPublicidad({
   setLinea,
   quitar,
   principal = false,
+  emisoras = [],
 }: {
+  /** Emisoras cargadas en Proveedores: al elegir una se completan el proveedor, Radio/TV y la provincia. */
+  emisoras?: MedioProveedor[];
   linea: LineaInput;
   orden: Orden;
   params: Catalogo["parametros"];
@@ -74,6 +78,13 @@ export function OrdenPublicidad({
   const meses = mesesDeOrden(o.desde, o.hasta);
   const plazas = [...new Set(o.medios.map(nombrePlaza))];
   const listaProv = `prov-orden-${linea.id}`;
+  const listaEmisoras = `emisoras-orden-${linea.id}`;
+  const deEmisoras = emisoras.filter((e) => e.clase === "emisora");
+  const cambiarEmisora = (m: MedioOrden, texto: string) => {
+    const e = buscarEmisora(deEmisoras, texto);
+    if (!e) return setMedio(m.id, { radio: texto });
+    setMedio(m.id, { radio: e.nombre, proveedor: e.proveedor, tipo: tipoEmisora(e), ...(!m.plaza.trim() && e.provincia ? { plaza: e.provincia } : {}) });
+  };
   const sinPases = !o.medios.some((m) => Object.values(m.pases).some((v) => v > 0));
   const conNombre = o.medios.some((m) => m.radio.trim());
 
@@ -123,6 +134,9 @@ export function OrdenPublicidad({
         )}
 
         <datalist id={listaProv}>{proveedores.map((x) => <option key={x} value={x} />)}</datalist>
+        <datalist id={listaEmisoras}>
+          {deEmisoras.map((e) => <option key={e.id} value={e.nombre} label={[tipoEmisora(e) === "tv" ? "TV" : "Radio", e.proveedor, e.provincia].filter(Boolean).join(" · ")} />)}
+        </datalist>
         <div className="-mx-3 overflow-x-auto px-3">
           <table className="w-full min-w-[980px]">
             <thead>
@@ -173,7 +187,7 @@ export function OrdenPublicidad({
                           </select>
                         </td>
                         <td className="td"><input className="input w-32" list={listaProv} aria-label="Proveedor" title={m.proveedor ?? undefined} placeholder="Elegí o escribí" value={m.proveedor ?? ""} onChange={(e) => setMedio(m.id, { proveedor: e.target.value || null })} /></td>
-                        <td className="td"><input className="input w-24" aria-label="Emisora / programa" placeholder={m.tipo === "tv" ? "Ej. Canal 7" : "Ej. LA 100"} value={m.radio} onChange={(e) => setMedio(m.id, { radio: e.target.value })} /></td>
+                        <td className="td"><input className="input w-24" list={listaEmisoras} aria-label="Emisora / programa" placeholder={m.tipo === "tv" ? "Ej. Canal 7" : "Ej. LA 100"} value={m.radio} onChange={(e) => cambiarEmisora(m, e.target.value)} /></td>
                         <td className="td"><input className="input w-20" aria-label="Horario" value={m.horario} placeholder="Rotativos" onChange={(e) => setMedio(m.id, { horario: e.target.value })} /></td>
                         <td className="td"><CampoNumero valor={m.duracion} etiqueta="Duración en segundos" className="input w-14 text-right" onCambio={(v) => setMedio(m.id, { duracion: v })} /></td>
                         <td className="td"><CampoPesos valor={m.costoSeg} etiqueta="Costo por segundo" className="input w-24 text-right" onCambio={(v) => setMedio(m.id, { costoSeg: v })} /></td>
