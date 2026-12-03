@@ -1005,10 +1005,12 @@ export async function guardarArea(_: Resultado, form: FormData): Promise<Resulta
       nombre: z.string().trim().min(1),
       prefijo: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,6}$/, "Prefijo: hasta 6 letras o números"),
       orden: z.coerce.number().int(),
+      color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Elegí un color").optional(),
     })
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) return error(parsed.error.issues[0]?.message ?? "Revisá los datos");
   const { id, ...fila } = parsed.data;
+  revalidatePath("/", "layout");
   return guardarFila(
     "areas",
     id,

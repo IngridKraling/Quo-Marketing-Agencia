@@ -1,5 +1,6 @@
 "use client";
 
+import { EtiquetaArea } from "@/components/etiqueta-area";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -30,6 +31,7 @@ export type FilaPresupuesto = {
   marca: string | null;
   responsable: string | null;
   area: string | null;
+  areaColor?: string | null;
   estado: Estado;
   version: number;
   fechaElaboracion: string | null;
@@ -123,7 +125,7 @@ export function TablaPresupuestos({
 }: {
   filas: FilaPresupuesto[];
   /** Nombres de clientes y áreas por id, para mostrar el presupuesto nuevo a medias (que solo tiene los ids). */
-  nombres?: { clientes: Record<string, string>; areas: Record<string, string> };
+  nombres?: { clientes: Record<string, string>; areas: Record<string, string>; coloresArea?: Record<string, string | null> };
 }) {
   const router = useRouter();
   // Los filtros pueden venir en la URL (desde el Panel): ?estado=enviado&area=BTL&cliente=CCU
@@ -320,7 +322,7 @@ export function TablaPresupuestos({
                     <span className="ml-2 whitespace-nowrap rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-900">a medias · sin guardar</span>
                   </td>
                   <td className="td">{n.responsable ?? "—"}</td>
-                  <td className="td">{(n.area_id && nombres.areas[n.area_id]) || "—"}</td>
+                  <td className="td"><EtiquetaArea nombre={n.area_id ? nombres.areas[n.area_id] : null} color={n.area_id ? nombres.coloresArea?.[n.area_id] : null} /></td>
                   <td className="td whitespace-nowrap">{fecha(n.fecha_elaboracion)}</td>
                   <td className="td whitespace-nowrap">{fecha(n.fecha_evento)}</td>
                   <td className="td whitespace-nowrap text-xs text-amber-900" colSpan={2}>
@@ -357,7 +359,7 @@ export function TablaPresupuestos({
                   )}
                 </td>
                 <td className="td">{p.responsable ?? "—"}</td>
-                <td className="td">{p.area ?? "—"}</td>
+                <td className="td"><EtiquetaArea nombre={p.area} color={p.areaColor} /></td>
                 <td className="td whitespace-nowrap">{fecha(p.fechaElaboracion)}</td>
                 <td className="td whitespace-nowrap">
                   {p.fechaEvento || !p.fechaCertificacion ? fecha(p.fechaEvento) : <span title="Fecha de certificación">Cert. {fecha(p.fechaCertificacion)}</span>}

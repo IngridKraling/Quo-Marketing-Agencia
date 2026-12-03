@@ -35,14 +35,14 @@ async function Listado() {
     supabase
       .from("presupuestos")
       .select(
-        "id, codigo, titulo, marca, responsable, estado, version, area_id, markup_tramo_fijo, fecha_elaboracion, fecha_evento, fecha_envio, fecha_certificacion, clientes(nombre), areas(nombre), presupuesto_lineas(*), presupuesto_facturas(fc_numero)",
+        "id, codigo, titulo, marca, responsable, estado, version, area_id, markup_tramo_fijo, fecha_elaboracion, fecha_evento, fecha_envio, fecha_certificacion, clientes(nombre), areas(nombre, color), presupuesto_lineas(*), presupuesto_facturas(fc_numero)",
       )
       .is("eliminado_at", null)
       .order("created_at", { ascending: false }),
     parametros(),
     tramos(),
     supabase.from("clientes").select("id, nombre"),
-    supabase.from("areas").select("id, nombre"),
+    supabase.from("areas").select("id, nombre, color"),
   ]);
   if (error) return <p className="text-red-700">{error.message}</p>;
   // Aunque no haya ninguno guardado, la tabla se muestra: puede haber uno nuevo a medias (sin guardar).
@@ -60,6 +60,7 @@ async function Listado() {
       marca: p.marca,
       responsable: p.responsable,
       area: (p.areas as unknown as { nombre: string } | null)?.nombre ?? null,
+      areaColor: (p.areas as unknown as { color: string | null } | null)?.color ?? null,
       estado: p.estado as Estado,
       version: p.version,
       fechaElaboracion: p.fecha_elaboracion,
@@ -80,6 +81,7 @@ async function Listado() {
   const nombres = {
     clientes: Object.fromEntries((clientes ?? []).map((c) => [c.id, c.nombre])),
     areas: Object.fromEntries((areas ?? []).map((a) => [a.id, a.nombre])),
+    coloresArea: Object.fromEntries((areas ?? []).map((a) => [a.id, a.color as string | null])),
   };
   return <TablaPresupuestos filas={filas} nombres={nombres} />;
 }

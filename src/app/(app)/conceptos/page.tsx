@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { EtiquetaArea } from "@/components/etiqueta-area";
+import { colorDeArea } from "@/lib/colores-area";
 import { Suspense } from "react";
 import { guardarConcepto } from "@/app/actions";
 import { CampoPesosForm } from "@/components/campo-pesos-form";
@@ -101,7 +103,7 @@ async function Listado({ searchParams }: { searchParams: Promise<Record<string, 
     supabase.from("conceptos").select("*").order("nombre"),
     supabase.from("rubros").select("id, nombre, area_id").order("orden"),
     supabase.from("proveedores").select("id, nombre").order("nombre"),
-    supabase.from("areas").select("id, nombre").order("orden"),
+    supabase.from("areas").select("id, nombre, color").order("orden"),
     supabase.from("markup_tramos").select("area_id"),
   ]);
   // De la A a la Z (sin importar tildes ni mayúsculas, OTROS al final).
@@ -116,7 +118,7 @@ async function Listado({ searchParams }: { searchParams: Promise<Record<string, 
     !filtro || (filtro === "comunes" ? !rubro.area_id : !rubro.area_id || rubro.area_id === filtro);
   const chip = (rubro: Rubro) =>
     rubro.area_id ? (
-      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-800">{nombreArea.get(rubro.area_id)}</span>
+      <EtiquetaArea nombre={nombreArea.get(rubro.area_id)} color={colorDeArea(areas ?? [], rubro.area_id)} />
     ) : (
       <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-700">Común</span>
     );

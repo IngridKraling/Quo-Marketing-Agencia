@@ -1,5 +1,6 @@
 "use client";
 
+import { colorDeArea } from "@/lib/colores-area";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useMemo, useState } from "react";
@@ -8,14 +9,10 @@ import { alfabetico } from "@/lib/opciones";
 import { calcularPanel2, type Panel2 } from "@/lib/panel2";
 import { BASES, PRIMER_MES, calcularPanel, nombreMes, sumarMeses, type Base, type Panel, type PanelFactura, type PanelPpto } from "@/lib/panel";
 
-type Area = { id: string; nombre: string };
+type Area = { id: string; nombre: string; color?: string | null };
 
-/** Un color fijo por área (según su orden en Configuración), igual en todas las pestañas. */
-const COLORES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2"];
-const colorDe = (areas: Area[], id: string) => {
-  const i = areas.findIndex((a) => a.id === id);
-  return i >= 0 && i < COLORES.length ? COLORES[i] : "#a1a1aa";
-};
+/** El color de cada área (se elige en Configuración), igual en todas las pestañas y en las etiquetas. */
+const colorDe = colorDeArea;
 
 /** Link con los filtros del panel (área y cliente) más los que se pasen. */
 function enlace(ruta: string, filtros: Record<string, string | undefined>) {

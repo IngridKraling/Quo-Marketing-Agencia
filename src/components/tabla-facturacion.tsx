@@ -1,5 +1,6 @@
 "use client";
 
+import { EtiquetaArea } from "@/components/etiqueta-area";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -28,6 +29,7 @@ export type FilaFactura = {
   marca: string | null;
   titulo: string;
   area: string | null;
+  areaColor?: string | null;
   /** Venta neta del presupuesto: las partes tienen que sumar esto. */
   ventaPresupuesto: number;
   importe: number;
@@ -438,7 +440,7 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                       ))}
                     </select>
                   </td>
-                  <td className="td whitespace-nowrap bg-zinc-50">{f.area ?? "—"}</td>
+                  <td className="td whitespace-nowrap bg-zinc-50"><EtiquetaArea nombre={f.area} color={f.areaColor} /></td>
                   <td className="td bg-zinc-50">
                     {f.cliente ?? "—"}
                   </td>
