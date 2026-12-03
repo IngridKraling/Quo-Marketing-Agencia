@@ -22,11 +22,12 @@ const dd = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
 const hace = (n: number) => (n <= 0 ? "hoy" : `hace ${n} ${n === 1 ? "día" : "días"}`);
 const parte = (f: PendFactura) => (f.partes > 1 ? ` · parte ${f.orden + 1} de ${f.partes}` : "");
 
-function Nombre({ p, f }: { p: PendPpto; f?: PendFactura }) {
+function Nombre({ p, f, junto }: { p: PendPpto; f?: PendFactura; junto?: ReactNode }) {
   return (
     <>
       <Link href={`/presupuestos/${p.id}`} className="font-medium hover:underline">{p.titulo}</Link>{" "}
       <span className="font-mono text-xs text-zinc-500">{p.codigo}</span>
+      {junto && <span className="ml-2 inline-flex align-middle">{junto}</span>}
       <span className="block text-xs text-zinc-500">
         {[p.cliente, p.marca].filter(Boolean).join(" · ") || "—"}
         {f ? parte(f) : ""}
@@ -35,13 +36,13 @@ function Nombre({ p, f }: { p: PendPpto; f?: PendFactura }) {
   );
 }
 
-function Seccion({ titulo, cuenta, color, desc, children }: { titulo: string; cuenta: number; color: keyof typeof CHIP; desc: string; children: ReactNode }) {
+function Seccion({ titulo, cuenta, color, desc, children }: { titulo: string; cuenta: number; color: keyof typeof CHIP; desc?: string; children: ReactNode }) {
   return (
     <section className="card">
       <h2 className="flex items-center gap-2 text-base font-semibold">
         {titulo} <span className={`rounded-full px-2 text-xs font-bold ${CHIP[cuenta ? color : "gris"]}`}>{cuenta}</span>
       </h2>
-      <p className="mb-2 mt-0.5 text-xs text-zinc-500">{desc}</p>
+      {desc ? <p className="mb-2 mt-0.5 text-xs text-zinc-500">{desc}</p> : <div className="mb-2" />}
       {cuenta ? children : <p className="text-sm text-zinc-500">Nada pendiente. 🎉</p>}
     </section>
   );
@@ -186,14 +187,15 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
 
       {/* ---------- Sin respuesta ---------- */}
       <div id="sin-respuesta">
-        <Seccion titulo="Sin respuesta" cuenta={r.totales.sinRespuesta} color="rojo" desc="Enviados hace 7 días o más, y los que tienen el evento en los próximos 7 días sin aprobar.">
+        <Seccion titulo="Sin respuesta" cuenta={r.totales.sinRespuesta} color="rojo" desc="Enviados hace 7 días o más">
           <div className="overflow-x-auto"><table className="w-full"><tbody>
             {r.sinRespuesta.map(({ p, dias, eventoEnDias }) => (
               <Fila key={p.id}>
-                <Td><Nombre p={p} /></Td>
+                <Td>
+                  <Nombre p={p} junto={dias != null && <Chip color={dias >= 7 ? "rojo" : "gris"}>{dias} {dias === 1 ? "día" : "días"} sin respuesta</Chip>} />
+                </Td>
                 <Td>
                   <span className="flex flex-wrap gap-1">
-                    {dias != null && <Chip color={dias >= 7 ? "rojo" : "gris"}>enviado {hace(dias)}</Chip>}
                     {p.estado === "borrador" && <Chip color="gris">en borrador</Chip>}
                     {eventoEnDias != null && <Chip color="ambar">{eventoEnDias === 0 ? "el evento es hoy" : `evento en ${eventoEnDias} ${eventoEnDias === 1 ? "día" : "días"}`}</Chip>}
                   </span>
@@ -208,7 +210,7 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
 
       {/* ---------- No ejecutados ---------- */}
       <div id="no-ejecutados">
-        <Seccion titulo="No ejecutados" cuenta={r.totales.noEjecutados} color="azul" desc="Aprobados cuyo evento (o certificación, en Trade) ya pasó y la ejecución no está en Finalizado.">
+        <Seccion titulo="No ejecutados" cuenta={r.totales.noEjecutados} color="azul">
           <div className="overflow-x-auto"><table className="w-full"><tbody>
             {r.noEjecutados.map(({ p, fecha: f, diasDesdeFecha, diasAprobado }) => (
               <Fila key={p.id}>
@@ -259,7 +261,7 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
 
       {/* ---------- Cobranzas ---------- */}
       <div id="cobranzas">
-        <Seccion titulo="Cobranzas" cuenta={r.totales.cobranzas} color="rojo" desc="Facturas sin cobrar, de la más vieja a la más nueva. Verde hasta 30 días, ámbar de 30 a 45, rojo desde 45. (Con Sigma conectado, las fechas exactas van a salir de ahí.)">
+        <Seccion titulo="Cobranzas" cuenta={r.totales.cobranzas} color="rojo">
           <div className="overflow-x-auto"><table className="w-full"><tbody>
             {r.cobranzas.map(({ f, p, dias, color }) => (
               <Fila key={f.id}>
