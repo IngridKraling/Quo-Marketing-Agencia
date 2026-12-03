@@ -143,7 +143,7 @@ export function crearExcelOrden(o: Orden, tipo: TipoExcelOrden, opciones: { marc
     g.combinar(f, 0, 2, s);
   });
 
-  const plazas = [...new Set(medios.map((m) => m.plaza.trim() || "Sin plaza"))].sort(alfabetico);
+  const plazas = [...new Set(medios.map((m) => m.plaza.trim() || "Sin provincia"))].sort(alfabetico);
   const precio = (m: MedioOrden, dias: string[]) => {
     const r = calcularMedio(m, o.comisionPct, opciones.markupDefault, dias);
     return { r, precio: tipo === "cliente" ? r.ventaSeg : r.costoSeg, importe: tipo === "cliente" ? r.venta : r.costoBruto };
@@ -175,7 +175,7 @@ export function crearExcelOrden(o: Orden, tipo: TipoExcelOrden, opciones: { marc
       const fp = vacia().map(() => ({ s: E.texto }) as Celda);
       fp[0] = { v: plaza, s: E.textoB };
       g.fila(fp);
-      for (const m of medios.filter((x) => (x.plaza.trim() || "Sin plaza") === plaza)) {
+      for (const m of medios.filter((x) => (x.plaza.trim() || "Sin provincia") === plaza)) {
         const { r, precio: p, importe } = precio(m, mes.dias);
         const f = vacia().map(() => ({ s: E.texto }) as Celda);
         f[0] = { v: m.radio || "—", s: E.texto };

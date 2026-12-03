@@ -12,11 +12,17 @@ const dia = (iso: string | null) => (iso ? diaAR.format(new Date(iso)) : null);
  * Datos de la pestaña Pendientes. Con conVenta = false no se traen las líneas (más liviano: solo para contar,
  * por ejemplo el numerito del menú).
  */
+/** Último día de las órdenes de publicidad del presupuesto (si tiene). */
+function finDeCampana(lineas: { orden_publicidad?: { hasta?: string } | null }[] | undefined): string | null {
+  const fechas = (lineas ?? []).map((l) => l.orden_publicidad?.hasta).filter((x): x is string => !!x).sort();
+  return fechas.at(-1) ?? null;
+}
+
 export async function datosPendientes(conVenta = true) {
   const supabase = await createClient();
   const campos =
     "id, codigo, titulo, marca, estado, area_id, markup_tramo_fijo, aprobado_at, fecha_envio, fecha_evento, fecha_certificacion, clientes(nombre), presupuesto_facturas(*)" +
-    (conVenta ? ", presupuesto_lineas(*)" : "");
+    (conVenta ? ", presupuesto_lineas(*)" : ", presupuesto_lineas(orden_publicidad)");
   const [{ data, error }, params, listaTramos] = await Promise.all([
     supabase.from("presupuestos").select(campos).is("eliminado_at", null),
     conVenta ? parametros() : Promise.resolve(null),
@@ -38,6 +44,7 @@ export async function datosPendientes(conVenta = true) {
     aprobadoAt: dia(p.aprobado_at as string | null),
     fechaEnvio: p.fecha_envio as string | null,
     fechaEvento: p.fecha_evento as string | null,
+    fechaFin: finDeCampana(p.presupuesto_lineas as { orden_publicidad?: { hasta?: string } | null }[] | undefined),
     fechaCertificacion: p.fecha_certificacion as string | null,
   }));
   const facturas: PendFactura[] = filas.flatMap((p) =>

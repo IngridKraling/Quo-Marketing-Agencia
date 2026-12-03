@@ -12,6 +12,7 @@ import {
   diasDeLaOrden,
   esFinde,
   lineaDeOrden,
+  medioVacio,
   mesesDeOrden,
   totalesOrden,
   type MedioOrden,
@@ -23,26 +24,14 @@ import { decimal, pesos, porcentaje } from "@/lib/formato";
 import { CampoNumero } from "@/components/campo-numero";
 import { CampoPesos } from "@/components/campo-pesos";
 
-const nuevoMedio = (plaza: string, base?: MedioOrden): MedioOrden => ({
-  id: crypto.randomUUID(),
-  plaza,
-  proveedor: base?.proveedor ?? null,
-  radio: "",
-  horario: base?.horario ?? "",
-  duracion: base?.duracion ?? null,
-  costoSeg: null,
-  markup: null,
-  ventaSegManual: null,
-  pases: {},
-});
-
 /** Markup como porcentaje sobre el costo: × 1,4 → "40 %". */
 const markupPct = (m: number) => porcentaje(Math.round((m - 1) * 10000) / 100);
 const nombrePlaza = (m: MedioOrden) => m.plaza.trim();
 
 /**
- * Orden de publicidad (Proyectos especiales → Plan de medios): medios por plaza, pases por día y resumen.
+ * Orden de publicidad (Proyectos especiales → Plan de medios): medios por provincia, pases por día.
  * Es una línea del presupuesto: cada cambio actualiza su costo (con la comisión de agencia) y su venta.
+ * La primera orden del presupuesto toma la campaña y las fechas de arriba (principal): no repite esos campos.
  */
 export function OrdenPublicidad({
   linea,
@@ -53,6 +42,7 @@ export function OrdenPublicidad({
   proveedores,
   setLinea,
   quitar,
+  principal = false,
 }: {
   linea: LineaInput;
   orden: Orden;
@@ -62,6 +52,7 @@ export function OrdenPublicidad({
   proveedores: string[];
   setLinea: (id: string, c: Partial<LineaInput>) => void;
   quitar: (id: string) => void;
+  principal?: boolean;
 }) {
   const markupDefault = params.markupTramo ?? params.markupDefault;
   const cambiar = (cambios: Partial<Orden>) => {
@@ -83,50 +74,63 @@ export function OrdenPublicidad({
   const meses = mesesDeOrden(o.desde, o.hasta);
   const plazas = [...new Set(o.medios.map(nombrePlaza))];
   const listaProv = `prov-orden-${linea.id}`;
+  const sinPases = !o.medios.some((m) => Object.values(m.pases).some((v) => v > 0));
+  const conNombre = o.medios.some((m) => m.radio.trim());
 
   const renombrarPlaza = (vieja: string, nueva: string) => cambiar({ medios: o.medios.map((m) => (nombrePlaza(m) === vieja ? { ...m, plaza: nueva } : m)) });
   const agregarMedio = (plaza: string) => {
     const delGrupo = o.medios.filter((m) => nombrePlaza(m) === plaza);
-    const nuevo = nuevoMedio(plaza, delGrupo[delGrupo.length - 1]);
-    // Va al final de su plaza.
+    const nuevo = medioVacio(plaza, delGrupo[delGrupo.length - 1]);
+    // Va al final de su provincia.
     const i = o.medios.map(nombrePlaza).lastIndexOf(plaza);
     const medios = [...o.medios];
     medios.splice(i < 0 ? medios.length : i + 1, 0, nuevo);
     cambiar({ medios });
   };
+  const otraProvincia = () => cambiar({ medios: [...o.medios, medioVacio(plazas.includes("") ? "Nueva provincia" : "")] });
 
   return (
-    <div className="space-y-4 rounded-md border border-zinc-200 p-3">
+    <div className={principal ? "space-y-4" : "space-y-4 rounded-md border border-zinc-200 p-3"}>
       <fieldset disabled={congelado} className="min-w-0 space-y-3">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col text-sm">Campaña
-            <input className="input mt-1 w-64" value={o.campana} placeholder="Ej. Septiembre / Oct 2026" onChange={(e) => cambiar({ campana: e.target.value })} />
-          </label>
-          <label className="flex flex-col text-sm">Desde
-            <input type="date" className="input mt-1" value={o.desde} onChange={(e) => e.target.value && cambiar({ desde: e.target.value })} />
-          </label>
-          <label className="flex flex-col text-sm">Hasta
-            <input type="date" className="input mt-1" min={o.desde} value={o.hasta} onChange={(e) => e.target.value && cambiar({ hasta: e.target.value })} />
-          </label>
-          <label className="flex flex-col text-sm">Marca
-            <input className="input mt-1 w-40" value={marca ?? ""} placeholder="Se elige arriba" disabled readOnly />
-          </label>
-          {!congelado && (
-            <button type="button" className="ml-auto text-sm text-red-700 underline hover:text-red-900" onClick={() => window.confirm("¿Quitar esta orden de publicidad del presupuesto?") && quitar(linea.id)}>
-              Quitar orden
-            </button>
-          )}
-        </div>
+        {!principal && (
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col text-sm">Campaña
+              <input className="input mt-1 w-64" value={o.campana} placeholder="Ej. Septiembre / Oct 2026" onChange={(e) => cambiar({ campana: e.target.value })} />
+            </label>
+            <label className="flex flex-col text-sm">Desde
+              <input type="date" className="input mt-1" value={o.desde} onChange={(e) => e.target.value && cambiar({ desde: e.target.value, hasta: e.target.value > o.hasta ? e.target.value : o.hasta })} />
+            </label>
+            <label className="flex flex-col text-sm">Hasta
+              <input type="date" className="input mt-1" min={o.desde} value={o.hasta} onChange={(e) => e.target.value && cambiar({ hasta: e.target.value })} />
+            </label>
+            <label className="flex flex-col text-sm">Marca
+              <input className="input mt-1 w-40" value={marca ?? ""} placeholder="Se elige arriba" disabled readOnly />
+            </label>
+            {!congelado && (
+              <button type="button" className="ml-auto text-sm text-red-700 underline hover:text-red-900" onClick={() => window.confirm("¿Quitar esta orden de publicidad del presupuesto?") && quitar(linea.id)}>
+                Quitar orden
+              </button>
+            )}
+          </div>
+        )}
 
-        <h3 className="text-sm font-medium">Medios</h3>
+        {!congelado && sinPases && (
+          <ol className="grid gap-x-6 gap-y-1 rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900 lg:grid-cols-3">
+            <li><b>1.</b> Escribí la provincia y cargá cada emisora con su costo por segundo.</li>
+            <li><b>2.</b> Abajo, cargá los pases de cada día.</li>
+            <li><b>3.</b> En el Resumen, la comisión de agencia y los Excel.</li>
+          </ol>
+        )}
+
         <datalist id={listaProv}>{proveedores.map((x) => <option key={x} value={x} />)}</datalist>
         <div className="-mx-3 overflow-x-auto px-3">
-          <table className="w-full min-w-[960px]">
+          <table className="w-full min-w-[980px]">
             <thead>
               <tr>
                 <th className="w-6" />
+                <th className="th">Tipo</th>
                 <th className="th">Proveedor</th>
-                <th className="th">Radio / programa</th>
+                <th className="th">Emisora / programa</th>
                 <th className="th">Horario</th>
                 <th className="th">Durac.<br />(seg.)</th>
                 <th className="th">Costo x seg.</th>
@@ -139,13 +143,14 @@ export function OrdenPublicidad({
             </thead>
             <tbody>
               {plazas.map((plaza) => (
-                <Fragment key={plaza || "sin-plaza"}>
+                <Fragment key={plaza || "sin-provincia"}>
                   <tr className="bg-zinc-50">
-                    <td colSpan={11} className="td">
+                    <td colSpan={12} className="td">
+                      <span className="mr-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Provincia</span>
                       <input
-                        className="input w-56 font-semibold"
-                        aria-label="Plaza"
-                        placeholder="Nombre de la plaza"
+                        className="input w-64 font-semibold"
+                        aria-label="Provincia"
+                        placeholder="Ej. Santiago del Estero"
                         defaultValue={plaza}
                         key={plaza}
                         onBlur={(e) => e.target.value.trim() !== plaza && renombrarPlaza(plaza, e.target.value.trim())}
@@ -161,9 +166,15 @@ export function OrdenPublicidad({
                             <button type="button" className="text-zinc-400 hover:text-red-700" aria-label="Quitar medio" title="Quitar" onClick={() => cambiar({ medios: o.medios.filter((x) => x.id !== m.id) })}>✕</button>
                           )}
                         </td>
-                        <td className="td"><input className="input w-40" list={listaProv} aria-label="Proveedor" value={m.proveedor ?? ""} onChange={(e) => setMedio(m.id, { proveedor: e.target.value || null })} /></td>
-                        <td className="td"><input className="input w-24" aria-label="Radio / programa" value={m.radio} onChange={(e) => setMedio(m.id, { radio: e.target.value })} /></td>
-                        <td className="td"><input className="input w-24" aria-label="Horario" value={m.horario} placeholder="Rotativos" onChange={(e) => setMedio(m.id, { horario: e.target.value })} /></td>
+                        <td className="td">
+                          <select className="input w-[4.75rem]" aria-label="Radio o TV" value={m.tipo ?? "radio"} onChange={(e) => setMedio(m.id, { tipo: e.target.value as "radio" | "tv" })}>
+                            <option value="radio">Radio</option>
+                            <option value="tv">TV</option>
+                          </select>
+                        </td>
+                        <td className="td"><input className="input w-32" list={listaProv} aria-label="Proveedor" title={m.proveedor ?? undefined} placeholder="Elegí o escribí" value={m.proveedor ?? ""} onChange={(e) => setMedio(m.id, { proveedor: e.target.value || null })} /></td>
+                        <td className="td"><input className="input w-24" aria-label="Emisora / programa" placeholder={m.tipo === "tv" ? "Ej. Canal 7" : "Ej. LA 100"} value={m.radio} onChange={(e) => setMedio(m.id, { radio: e.target.value })} /></td>
+                        <td className="td"><input className="input w-20" aria-label="Horario" value={m.horario} placeholder="Rotativos" onChange={(e) => setMedio(m.id, { horario: e.target.value })} /></td>
                         <td className="td"><CampoNumero valor={m.duracion} etiqueta="Duración en segundos" className="input w-14 text-right" onCambio={(v) => setMedio(m.id, { duracion: v })} /></td>
                         <td className="td"><CampoPesos valor={m.costoSeg} etiqueta="Costo por segundo" className="input w-24 text-right" onCambio={(v) => setMedio(m.id, { costoSeg: v })} /></td>
                         <td className="td">
@@ -178,7 +189,7 @@ export function OrdenPublicidad({
                             <CampoPesos
                               valor={r.ventaSeg}
                               etiqueta="Venta por segundo"
-                              className={`input w-28 text-right ${r.manual ? "border-amber-300 bg-amber-50 text-amber-900" : ""}`}
+                              className={`input w-24 text-right ${r.manual ? "border-amber-300 bg-amber-50 text-amber-900" : ""}`}
                               onCambio={(v) => setMedio(m.id, { ventaSegManual: v })}
                             />
                             {r.manual && !congelado && (
@@ -187,7 +198,7 @@ export function OrdenPublicidad({
                           </div>
                         </td>
                         <td className="td text-right tabular-nums">{decimal(r.pases)}</td>
-                        <td className="td whitespace-nowrap text-right tabular-nums" title={o.comisionPct ? `${pesos(r.costoBruto)} de la radio menos ${decimal(o.comisionPct)} % de comisión` : undefined}>{pesos(r.costoReal)}</td>
+                        <td className="td whitespace-nowrap text-right tabular-nums" title={o.comisionPct ? `${pesos(r.costoBruto)} del medio menos ${decimal(o.comisionPct)} % de comisión` : undefined}>{pesos(r.costoReal)}</td>
                         <td className="td whitespace-nowrap text-right tabular-nums">{pesos(r.venta)}</td>
                       </tr>
                     );
@@ -195,8 +206,11 @@ export function OrdenPublicidad({
                   {!congelado && (
                     <tr>
                       <td />
-                      <td colSpan={10} className="td">
-                        <button type="button" className="btn-sec" onClick={() => agregarMedio(plaza)}>+ Radio{plaza ? ` en ${plaza}` : ""}</button>
+                      <td colSpan={11} className="td">
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" className="btn-sec" onClick={() => agregarMedio(plaza)}>+ Otra emisora en {plaza || "esta provincia"}</button>
+                          {plaza === plazas[plazas.length - 1] && <button type="button" className="btn-sec" onClick={otraProvincia}>+ Otra provincia</button>}
+                        </div>
                       </td>
                     </tr>
                   )}
@@ -205,17 +219,25 @@ export function OrdenPublicidad({
             </tbody>
           </table>
         </div>
-        {!congelado && (
-          <button type="button" className="btn-sec" onClick={() => cambiar({ medios: [...o.medios, nuevoMedio(plazas.includes("") ? "Nueva plaza" : "")] })}>
-            + {plazas.length ? "Otra plaza" : "Plaza"}
-          </button>
+        {!congelado && !o.medios.length && (
+          <button type="button" className="btn-sec" onClick={otraProvincia}>+ Provincia</button>
         )}
         <p className="text-xs text-zinc-500">
-          El markup arranca en {markupPct(markupDefault)} y se puede cambiar en cada radio. Costo = costo de la radio menos la comisión de agencia. Si escribís la venta por segundo a mano queda en ámbar; con ↺ vuelve al calculado.
+          El markup arranca en {markupPct(markupDefault)} y se puede cambiar en cada fila. Costo = costo del medio menos la comisión de agencia. Si escribís la venta por segundo a mano queda en ámbar; con ↺ vuelve al calculado.
         </p>
       </fieldset>
 
-      <Calendario orden={o} meses={meses} congelado={congelado} plazas={plazas} setMedios={(medios) => cambiar({ medios })} />
+      {conNombre ? (
+        <Calendario orden={o} meses={meses} congelado={congelado} plazas={plazas} setMedios={(medios) => cambiar({ medios })} />
+      ) : (
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium">Pases por día</h3>
+          <p className="rounded-md border border-dashed border-zinc-300 px-3 py-3 text-sm text-zinc-500">
+            Cuando cargues la primera emisora, acá aparece el calendario
+            {meses.length > 1 ? ` de ${meses[0].nombre} a ${meses[meses.length - 1].nombre}` : meses.length ? ` de ${meses[0].nombre}` : ""} para poner los pases de cada día.
+          </p>
+        </div>
+      )}
     </div>
   );
 }
@@ -327,8 +349,8 @@ function Calendario({
       </div>
       {!congelado && o.medios.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-600">
-          <select className="input w-auto" aria-label="Radio para los atajos" value={elegido} onChange={(e) => setElegido(e.target.value)}>
-            <option value="todas">Todas las radios</option>
+          <select className="input w-auto" aria-label="Emisora para los atajos" value={elegido} onChange={(e) => setElegido(e.target.value)}>
+            <option value="todas">Todas las emisoras</option>
             {o.medios.map((m) => <option key={m.id} value={m.id}>{[m.radio || "Sin nombre", m.plaza].filter(Boolean).join(" · ")}</option>)}
           </select>
           <span>L a V</span>
@@ -351,7 +373,7 @@ function Calendario({
         <table className="border-collapse text-xs">
           <thead>
             <tr>
-              <th className="min-w-36 border border-zinc-200 px-2 py-1 text-left font-medium text-zinc-500">Radio</th>
+              <th className="min-w-36 border border-zinc-200 px-2 py-1 text-left font-medium text-zinc-500">Emisora</th>
               {mes.dias.map((d) => (
                 <th key={d} className={`w-7 min-w-7 border border-zinc-200 py-0.5 text-center font-medium leading-tight ${esFinde(d) ? "bg-zinc-200 text-zinc-600" : "text-zinc-500"}`}>
                   {DIAS_SEMANA[diaSemana(d)]}<br />{Number(d.slice(8, 10))}
@@ -362,9 +384,9 @@ function Calendario({
           </thead>
           <tbody>
             {plazas.map((plaza) => (
-              <Fragment key={plaza || "sin-plaza"}>
+              <Fragment key={plaza || "sin-provincia"}>
                 {plazas.length > 1 && (
-                  <tr><td colSpan={mes.dias.length + 2} className="border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-semibold">{plaza || "Sin plaza"}</td></tr>
+                  <tr><td colSpan={mes.dias.length + 2} className="border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-semibold">{plaza || "Sin provincia"}</td></tr>
                 )}
                 {o.medios.filter((m) => nombrePlaza(m) === plaza).map((m) => (
                   <tr key={m.id} className={elegido === m.id ? "bg-sky-50" : ""}>
@@ -374,7 +396,7 @@ function Calendario({
                         <input
                           type="text"
                           inputMode="numeric"
-                          aria-label={`Pases de ${m.radio || "la radio"} el ${Number(d.slice(8, 10))}`}
+                          aria-label={`Pases de ${m.radio || "la emisora"} el ${Number(d.slice(8, 10))}`}
                           className="h-6 w-7 bg-transparent text-center font-semibold tabular-nums outline-none focus:bg-sky-100 disabled:text-zinc-700"
                           disabled={congelado}
                           value={m.pases[d] ?? ""}
@@ -401,7 +423,6 @@ function Calendario({
           </tbody>
         </table>
       </div>
-      {!o.medios.length && <p className="text-sm text-zinc-500">Agregá una plaza y sus radios para cargar los pases.</p>}
     </div>
   );
 }

@@ -21,6 +21,8 @@ export type PendPpto = {
   aprobadoAt: string | null; // AAAA-MM-DD
   fechaEnvio: string | null;
   fechaEvento: string | null;
+  /** Fin de la campaña (orden de publicidad): recién después de esa fecha cuenta como no ejecutado. */
+  fechaFin?: string | null;
   fechaCertificacion: string | null;
 };
 
@@ -93,7 +95,7 @@ export function calcularPendientes(pptos: PendPpto[], facturas: PendFactura[], h
   const noEjecutados = pptos
     .filter((p) => p.estado === "aprobado" || p.estado === "en_ejecucion")
     .map((p) => {
-      const fecha = p.fechaEvento ?? p.fechaCertificacion;
+      const fecha = p.fechaFin ?? p.fechaEvento ?? p.fechaCertificacion;
       const diasDesdeFecha = fecha ? diasEntre(fecha, hoy) : null;
       const diasAprobado = p.aprobadoAt ? diasEntre(p.aprobadoAt, hoy) : null;
       return { p, fecha, diasDesdeFecha, diasAprobado };

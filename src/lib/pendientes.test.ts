@@ -68,6 +68,17 @@ describe("sin respuesta, no ejecutados y cobranzas", () => {
     );
     expect(r.noEjecutados.map((x) => x.p.id)).toEqual(["sinFecha", "pasado"]);
   });
+  it("no ejecutados: una campaña (orden de publicidad) cuenta recién después de su último día", () => {
+    const r = calcularPendientes(
+      [
+        ppto({ id: "enCurso", fechaEvento: "2026-11-01", fechaFin: "2026-12-31" }),
+        ppto({ id: "terminada", fechaEvento: "2026-10-01", fechaFin: "2026-11-30" }),
+      ],
+      [],
+      HOY,
+    );
+    expect(r.noEjecutados.map((x) => x.p.id)).toEqual(["terminada"]);
+  });
   it("cobranzas: días desde la FC (o el mes) y color", () => {
     const r = calcularPendientes(
       [ppto({ id: "a" })],
