@@ -348,7 +348,11 @@ function Calendario({
         ))}
       </div>
       {!congelado && o.medios.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-600">
+        <p className="text-sm text-zinc-600">Escribí los pases en cada día del calendario. Para ir más rápido, usá la carga rápida y después corregí a mano los días que cambian.</p>
+      )}
+      {!congelado && o.medios.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-600">
+          <span className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Carga rápida</span>
           <select className="input w-auto" aria-label="Emisora para los atajos" value={elegido} onChange={(e) => setElegido(e.target.value)}>
             <option value="todas">Todas las emisoras</option>
             {o.medios.map((m) => <option key={m.id} value={m.id}>{[m.radio || "Sin nombre", m.plaza].filter(Boolean).join(" · ")}</option>)}
@@ -360,12 +364,15 @@ function Calendario({
           <span>D</span>
           <CampoNumero valor={patron.dom} etiqueta="Pases los domingos" className="input w-14 text-center" onCambio={(v) => setPatron({ ...patron, dom: v })} />
           <button type="button" className="btn-sec" onClick={() => setMedios(o.medios.map((m) => (aplica(m) ? aplicarPatron(m, mes.dias, patron.lv, patron.sab, patron.dom) : m)))}>
-            Aplicar a {mes.nombre.toLowerCase()}
+            Llenar {mes.nombre.toLowerCase()}
           </button>
           {siguiente && (
-            <button type="button" className="btn-sec" onClick={() => { setMedios(o.medios.map((m) => (aplica(m) ? copiarMes(m, mes.dias, siguiente.dias) : m))); setClaveMes(siguiente.clave); }}>
-              Copiar a {siguiente.nombre.toLowerCase()}
+            <>
+            <span className="mx-1 h-6 w-px bg-zinc-300" aria-hidden />
+            <button type="button" className="btn-sec" title="Copia cada día de la semana: si el último lunes tuvo 5 pases, todos los lunes del mes siguiente quedan con 5." onClick={() => { setMedios(o.medios.map((m) => (aplica(m) ? copiarMes(m, mes.dias, siguiente.dias) : m))); setClaveMes(siguiente.clave); }}>
+              Copiar {mes.nombre.toLowerCase()} a {siguiente.nombre.toLowerCase()}
             </button>
+            </>
           )}
         </div>
       )}
@@ -397,7 +404,7 @@ function Calendario({
                           type="text"
                           inputMode="numeric"
                           aria-label={`Pases de ${m.radio || "la emisora"} el ${Number(d.slice(8, 10))}`}
-                          className="h-6 w-7 bg-transparent text-center font-semibold tabular-nums outline-none focus:bg-sky-100 disabled:text-zinc-700"
+                          className="h-6 w-7 rounded-sm bg-transparent text-center font-semibold tabular-nums outline-none enabled:hover:bg-white enabled:hover:ring-1 enabled:hover:ring-sky-300 focus:bg-white focus:ring-2 focus:ring-sky-500 disabled:text-zinc-700"
                           disabled={congelado}
                           value={m.pases[d] ?? ""}
                           onChange={(e) => {
