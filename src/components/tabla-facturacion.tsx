@@ -468,17 +468,6 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                     <span className="font-medium">{f.titulo}</span>{" "}
                     <Link className="whitespace-nowrap font-mono text-xs text-zinc-500 underline" href={`/presupuestos/${f.presupuestoId}`}>{f.codigo}</Link>
                     {partes > 1 && <span className="ml-1 text-xs text-zinc-500">· parte {f.orden + 1} de {partes}</span>}
-                    {!!f.sumados?.length && (
-                      <span className="mt-1 block text-xs">
-                        <span className="block text-zinc-600">{partes > 1 ? "Esta parte" : "Original"} {pesos(f.importe)}</span>
-                        {f.sumados.map((x) => (
-                          <span key={x.presupuestoId} className="mt-0.5 block text-sky-800">
-                            <span className="font-semibold">+ {x.titulo} {pesos(x.importe)}</span>
-                            <span className="block text-[11px]">agregado <Link className="font-mono underline" href={`/presupuestos/${x.presupuestoId}`}>{x.codigo}</Link></span>
-                          </span>
-                        ))}
-                      </span>
-                    )}
                     {descuadre !== 0 && (
                       <span className="mt-1 block text-xs text-amber-700">
                         Las partes suman {pesos(suma)} y el presupuesto vende {pesos(f.ventaPresupuesto)} ({descuadre > 0 ? "sobran" : "faltan"} {pesos(Math.abs(descuadre))}).
@@ -489,9 +478,13 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                     {partes > 1 ? (
                       <CampoPesos valor={f.importe} etiqueta="Importe neto" className="input min-w-32" onCambio={(v) => set(f.id, { importe: v ?? 0 })} onSalir={() => guardarImporte(f)} />
                     ) : (
-                      <span className={`block whitespace-nowrap text-right tabular-nums ${f.sumados?.length ? "font-semibold" : ""}`}>{pesos(importeConSumados(f))}</span>
+                      // Con agregados: solo el total; el detalle, al pasar el mouse.
+                      <span className="block whitespace-nowrap text-right tabular-nums" title={detalleSumados(f) ?? undefined}>{pesos(importeConSumados(f))}</span>
                     )}
                     {partes > 1 && <span className="mt-1 block text-[11px] text-zinc-500">Escribí el importe de esta parte</span>}
+                    {partes > 1 && !!f.sumados?.length && (
+                      <span className="mt-1 block text-[11px] text-zinc-500" title={detalleSumados(f) ?? undefined}>Con agregados: {pesos(importeConSumados(f))}</span>
+                    )}
                   </td>
                   <td className="td">
                     <input className="input min-w-24" aria-label="OC N°" value={f.oc} placeholder="—" onChange={(e) => set(f.id, { oc: e.target.value })} onBlur={() => guardar(f.id)} />
@@ -570,4 +563,10 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
       </div>
     </div>
   );
+}
+
+/** "Original $X + Escenario extra $Y", para el cartelito al pasar el mouse por el importe. */
+function detalleSumados(f: FilaFactura) {
+  if (!f.sumados?.length) return null;
+  return [`Original ${pesos(f.importe)}`, ...f.sumados.map((x) => `+ ${x.titulo} (${x.codigo ?? "agregado"}) ${pesos(x.importe)}`)].join("\n");
 }

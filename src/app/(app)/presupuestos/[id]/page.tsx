@@ -53,21 +53,44 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   // Agregados (pedidos extra del cliente sobre este presupuesto) y, si este es un agregado, su original.
   // Antes de correr el SQL de agregados no hay columna agregado_de: no se muestra nada.
   const agregadoDe = (p as { agregado_de?: string | null }).agregado_de ?? null;
-  const [{ data: deEste }, { data: original }] = await Promise.all([
-    supabase.from("presupuestos").select("id, codigo, titulo, estado, area_id, markup_tramo_fijo, presupuesto_lineas(*)").eq("agregado_de", id).is("eliminado_at", null).order("codigo"),
-    agregadoDe ? supabase.from("presupuestos").select("id, codigo, titulo").eq("id", agregadoDe).maybeSingle() : Promise.resolve({ data: null }),
+  const SEL = "id, codigo, titulo, estado, area_id, markup_tramo_fijo, presupuesto_lineas(*)";
+  const [{ data: deEste }, { data: original }, { data: hermanos }] = await Promise.all([
+    supabase.from("presupuestos").select(SEL).eq("agregado_de", id).is("eliminado_at", null).order("codigo"),
+    agregadoDe ? supabase.from("presupuestos").select(SEL).eq("id", agregadoDe).maybeSingle() : Promise.resolve({ data: null }),
+    agregadoDe
+      ? supabase.from("presupuestos").select(SEL).eq("agregado_de", agregadoDe).neq("id", id).is("eliminado_at", null)
+      : Promise.resolve({ data: [] }),
   ]);
-  const agregados = (deEste ?? []).map((a) => ({
-    id: a.id as string,
-    codigo: a.codigo as string | null,
-    titulo: a.titulo as string,
-    estado: a.estado as string,
-    venta: resumenPresupuesto(
+  type Otro = { id: string; codigo: string | null; titulo: string; estado: string; area_id: string | null; markup_tramo_fijo: unknown; presupuesto_lineas: unknown[] | null };
+  const totales = (a: Otro) =>
+    resumenPresupuesto(
       ((a.presupuesto_lineas ?? []) as Parameters<typeof lineaDesdeFila>[0][]).map(lineaDesdeFila),
       [],
-      paramsDeArea(cat.parametros, cat.tramos, a.area_id as string | null, a.markup_tramo_fijo == null ? null : Number(a.markup_tramo_fijo)),
-    ).venta,
+      paramsDeArea(cat.parametros, cat.tramos, a.area_id, a.markup_tramo_fijo == null ? null : Number(a.markup_tramo_fijo)),
+    );
+  const agregados = ((deEste ?? []) as Otro[]).map((a) => ({
+    id: a.id,
+    codigo: a.codigo,
+    titulo: a.titulo,
+    estado: a.estado,
+    venta: totales(a).venta,
   }));
+  // "Todo el proyecto": el original y sus agregados (menos rechazados y cancelados), sin contar este presupuesto,
+  // que se suma en vivo en el editor.
+  const otros = ((agregadoDe ? [original, ...(hermanos ?? [])] : (deEste ?? [])) as (Otro | null)[]).filter(
+    (a): a is Otro => !!a && a.estado !== "rechazado" && a.estado !== "cancelado",
+  );
+  const proyecto =
+    otros.length
+      ? otros.reduce(
+          (t, a) => {
+            const r = totales(a);
+            return { costo: t.costo + r.costo, venta: t.venta + r.venta, contribucion: t.contribucion + r.contribucion, agregados: t.agregados };
+          },
+          // Cantidad de agregados: si este es un agregado, el original está en otros y este no (se compensan).
+          { costo: 0, venta: 0, contribucion: 0, agregados: otros.length },
+        )
+      : null;
   const conColumna = "agregado_de" in p;
   const puedeAgregar = conColumna && !agregadoDe && (p.estado === "enviado" || estaCongelado(p.estado as Estado));
 
@@ -111,6 +134,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
         actualizado={p.updated_at}
         markupTramoFijo={p.markup_tramo_fijo == null ? null : Number(p.markup_tramo_fijo)}
         elaboradoPor={autor ? autor.nombre || autor.email : null}
+        proyecto={proyecto}
         agregados={<AgregadosPresupuesto presupuestoId={p.id} puedeAgregar={puedeAgregar} agregados={agregados} />}
         inicial={{
           id: p.id,
