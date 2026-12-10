@@ -23,6 +23,7 @@ import { SigmaError, sigmaRequest } from "@/lib/sigma/client";
 import { sincronizarClientesSigma } from "@/lib/servicios/sync";
 import { aLinea } from "@/lib/lineas";
 import { hoy } from "@/lib/formato";
+import { codigoAgregado } from "@/lib/agregados";
 
 export type Resultado = { ok: boolean; mensaje: string } | null;
 
@@ -226,6 +227,7 @@ export async function aprobarPresupuesto(id: string): Promise<Resultado> {
   } else if (filas_fc.length === 1 && !filas_fc[0].fc_numero) {
     await supabase.from("presupuesto_facturas").update({ importe_neto: resumen.venta }).eq("id", filas_fc[0].id);
   }
+  await vincularAgregados(supabase, id);
   revalidatePath("/facturacion");
   revalidatePath("/presupuestos");
   revalidatePath(`/presupuestos/${id}`);
@@ -253,6 +255,8 @@ export async function desaprobarPresupuesto(id: string): Promise<Resultado> {
   }
   const { error: e } = await supabase.from("presupuestos").update({ estado: "enviado", aprobado_at: null }).eq("id", id);
   if (e) return error(e.message);
+  // Si es un agregado, deja de sumarse a la factura del original (al volver a aprobarlo se vuelve a sumar).
+  await supabase.from("presupuesto_facturas").update({ sumada_a: null }).eq("presupuesto_id", id);
   for (const r of ["/presupuestos", "/facturacion", "/panel", `/presupuestos/${id}`]) revalidatePath(r);
   return { ok: true, mensaje: "Presupuesto desaprobado: volvió a Enviado y se puede editar" };
 }
@@ -543,6 +547,93 @@ export async function duplicarPresupuesto(id: string): Promise<{ ok: boolean; me
   return { ok: true, mensaje: `Copia creada: ${nuevo.codigo ?? ""}`, id: nuevo.id as string };
 }
 
+/* ======================= Agregados ======================= */
+
+/**
+ * El cliente pidió algo más sobre un presupuesto enviado o aprobado: crea un presupuesto aparte (mismo cliente,
+ * marca, área y responsable), con el ID del original + "-A1", "-A2"…, para cargarlo, mandarlo y aprobarlo solo.
+ */
+export async function crearAgregado(id: string): Promise<{ ok: boolean; mensaje: string; id?: string }> {
+  const supabase = await db();
+  const { data: p, error: e1 } = await supabase
+    .from("presupuestos")
+    .select("id, codigo, titulo, cliente_id, marca, area_id, responsable, estado, agregado_de")
+    .eq("id", id)
+    .single();
+  if (e1?.message.includes("agregado_de")) return error("Falta correr el SQL de agregados en Supabase");
+  if (!p) return error("Presupuesto no encontrado");
+  // Un agregado de un agregado se cuelga del original.
+  const { data: original } = p.agregado_de
+    ? await supabase.from("presupuestos").select("id, codigo, titulo, cliente_id, marca, area_id, responsable, estado").eq("id", p.agregado_de).single()
+    : { data: p };
+  if (!original) return error("No se encontró el presupuesto original");
+  if (!p.agregado_de && original.estado !== "enviado" && !estaCongelado(original.estado)) {
+    return error("Los agregados son para presupuestos enviados o aprobados");
+  }
+  if (!original.codigo) return error("El presupuesto no tiene ID");
+  const { data: existentes } = await supabase.from("presupuestos").select("codigo").like("codigo", `${original.codigo}-A%`);
+  const codigo = codigoAgregado(original.codigo, (existentes ?? []).map((x) => x.codigo as string | null));
+  const { data: nuevo, error: e } = await supabase
+    .from("presupuestos")
+    .insert({
+      codigo,
+      agregado_de: original.id,
+      cliente_id: original.cliente_id,
+      marca: original.marca,
+      titulo: `${original.titulo} · agregado`,
+      area_id: original.area_id,
+      responsable: original.responsable,
+      fecha_elaboracion: hoy(),
+      estado: "borrador",
+    })
+    .select("id")
+    .single();
+  if (e) return error(e.message);
+  revalidatePath("/presupuestos");
+  revalidatePath(`/presupuestos/${original.id}`);
+  return { ok: true, mensaje: `Agregado ${codigo} creado: cargá lo que pidió el cliente`, id: nuevo.id as string };
+}
+
+/**
+ * Suma a la fila de Facturación del original (la última sin FC N°) las filas de sus agregados aprobados que todavía
+ * no tienen FC. Se llama al aprobar un original o un agregado. Si el original ya está facturado, el agregado queda
+ * en su propia fila. Antes de correr el SQL de agregados no hace nada.
+ */
+async function vincularAgregados(supabase: Awaited<ReturnType<typeof db>>, id: string) {
+  const { data: yo, error: e } = await supabase.from("presupuestos").select("id, agregado_de").eq("id", id).single();
+  if (e || !yo) return;
+  const originalId = (yo.agregado_de as string | null) ?? yo.id;
+  const [{ data: original }, { data: agregados }, { data: filasOriginal }] = await Promise.all([
+    supabase.from("presupuestos").select("estado").eq("id", originalId).single(),
+    supabase.from("presupuestos").select("id, estado").eq("agregado_de", originalId).is("eliminado_at", null),
+    supabase.from("presupuesto_facturas").select("id, fc_numero, sumada_a, periodo, oc_numero").eq("presupuesto_id", originalId).order("orden"),
+  ]);
+  if (!original || !estaCongelado(original.estado)) return;
+  const destino = [...(filasOriginal ?? [])].reverse().find((f) => !f.fc_numero?.trim() && !f.sumada_a);
+  if (!destino) return;
+  const aprobados = (agregados ?? []).filter((a) => estaCongelado(a.estado)).map((a) => a.id as string);
+  if (!aprobados.length) return;
+  const { data: filas } = await supabase.from("presupuesto_facturas").select("id, fc_numero, sumada_a").in("presupuesto_id", aprobados);
+  const libres = (filas ?? []).filter((f) => !f.fc_numero?.trim() && !f.sumada_a).map((f) => f.id as string);
+  if (libres.length) {
+    await supabase.from("presupuesto_facturas").update({ sumada_a: destino.id, periodo: destino.periodo, oc_numero: destino.oc_numero }).in("id", libres);
+  }
+}
+
+/** Lo que se carga en la fila del original (período, OC, FC, envío y cobro) pasa también a sus agregados sumados. */
+async function propagarASumadas(supabase: Awaited<ReturnType<typeof db>>, filaId: string) {
+  const [{ data: f }, { data: sumadas, error: e }] = await Promise.all([
+    supabase.from("presupuesto_facturas").select("periodo, oc_numero, fc_numero, fc_enviada, pagada, fecha_fc, fecha_cobro").eq("id", filaId).single(),
+    supabase.from("presupuesto_facturas").select("id, presupuesto_id, presupuestos!inner(estado)").eq("sumada_a", filaId),
+  ]);
+  if (e || !f || !sumadas?.length) return;
+  const vigentes = sumadas.filter((x) => estaCongelado((x.presupuestos as unknown as { estado: Estado }).estado));
+  if (!vigentes.length) return;
+  const u = await supabase.from("presupuesto_facturas").update(f).in("id", vigentes.map((x) => x.id));
+  if (u.error) return;
+  for (const pid of new Set(vigentes.map((x) => x.presupuesto_id as string))) await sincronizarFacturado(supabase, pid);
+}
+
 /* ======================= Facturación ======================= */
 
 /**
@@ -596,6 +687,7 @@ export async function guardarFacturaPresupuesto(id: string, datos: FacturaInput)
     .single();
   if (e) return error(e.message);
   await sincronizarFacturado(supabase, data.presupuesto_id);
+  await propagarASumadas(supabase, id);
   revalidatePath("/facturacion");
   revalidatePath("/presupuestos");
   revalidatePath("/pendientes");
@@ -628,6 +720,7 @@ export async function marcarFcEnviada(id: string): Promise<Resultado> {
   const supabase = await db();
   const { error: e } = await supabase.from("presupuesto_facturas").update({ fc_enviada: true }).eq("id", id);
   if (e) return error(e.message);
+  await propagarASumadas(supabase, id);
   revalidatePath("/facturacion");
   revalidatePath("/pendientes");
   return { ok: true, mensaje: "FC marcada como enviada" };
@@ -639,6 +732,7 @@ export async function marcarCobrada(id: string, fecha: string): Promise<Resultad
   const supabase = await db();
   const { error: e } = await supabase.from("presupuesto_facturas").update({ pagada: true, fecha_cobro: fecha }).eq("id", id);
   if (e) return error(e.message);
+  await propagarASumadas(supabase, id);
   revalidatePath("/facturacion");
   revalidatePath("/pendientes");
   revalidatePath("/panel");

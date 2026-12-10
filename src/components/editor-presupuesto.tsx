@@ -116,9 +116,11 @@ type Props = {
   markupTramoFijo?: number | null;
   /** Última modificación guardada (para saber si los cambios sin guardar del navegador son de esta versión). */
   actualizado?: string | null;
+  /** Recuadro de agregados (pedidos extra del cliente), en la columna de la derecha. */
+  agregados?: React.ReactNode;
 };
 
-export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versiones = [], referencias, hoy, elaboradoPor, fechaCertificacion = null, actualizado = null, markupTramoFijo = null }: Props) {
+export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versiones = [], referencias, hoy, elaboradoPor, fechaCertificacion = null, actualizado = null, markupTramoFijo = null, agregados }: Props) {
   // Un presupuesto nuevo siempre arranca con ids de línea nuevos: si se reutilizaran (por ejemplo, porque la
   // página quedó en memoria), al guardar se moverían las líneas de otro presupuesto con esos mismos ids.
   // Además, en las líneas por medida se aplica desde el arranque la regla de "mismo costo → mismo markup".
@@ -661,6 +663,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                   <Link className="underline" href={`/presupuestos/${p.id}/costos`}>Costos reales y control</Link>
                 </div>
               )}
+              {agregados}
               {p.id && (versiones.length > 0 || version > 1) && (
                 <div className="space-y-1 border-t border-zinc-100 pt-2 text-sm">
                   <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Versiones</p>

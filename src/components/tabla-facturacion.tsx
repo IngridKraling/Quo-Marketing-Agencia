@@ -19,6 +19,7 @@ import { hoy } from "@/lib/formato";
 import { pesos } from "@/lib/formato";
 import { alfabetico } from "@/lib/opciones";
 import { PRIMER_MES } from "@/lib/panel";
+import { importeConSumados, type Sumado } from "@/lib/agregados";
 
 export type FilaFactura = {
   id: string;
@@ -41,6 +42,8 @@ export type FilaFactura = {
   comentarios: string;
   /** Días en que se le pidió la OC al cliente (AAAA-MM-DD). */
   ocPedidos?: string[];
+  /** Agregados aprobados que se suman a esta fila (van en la misma OC y FC). */
+  sumados?: Sumado[];
 };
 
 const detalle = (f: FilaFactura) => [f.cliente, f.marca, f.titulo].filter(Boolean).join(" · ");
@@ -91,6 +94,7 @@ function valorOrden(f: FilaFactura, col: Columna): string | number | null {
     case "detalle": return f.titulo || null;
     case "fcEnviada": return f.fcEnviada ? "Sí" : "No";
     case "pagada": return f.pagada ? "Pagada" : "Pendiente";
+    case "importe": return importeConSumados(f);
     default: {
       const v = f[col];
       return typeof v === "string" ? v.trim() || null : v;
@@ -278,7 +282,7 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
     "",
     ...pendientes.map((f) => {
       const partes = partesPorPpto.get(f.presupuestoId) ?? 1;
-      return `• ${f.titulo}${partes > 1 ? ` (parte ${f.orden + 1})` : ""}: ${pesos(f.importe)} neto`;
+      return `• ${f.titulo}${partes > 1 ? ` (parte ${f.orden + 1})` : ""}${f.sumados?.length ? ` (con ${f.sumados.map((x) => x.titulo).join(", ")})` : ""}: ${pesos(importeConSumados(f))} neto`;
     }),
     "",
     "¿Podrían enviarnos las OC así facturamos, por favor?",
@@ -302,7 +306,7 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
     }
   }
 
-  const total = visibles.reduce((s, f) => s + f.importe, 0);
+  const total = visibles.reduce((s, f) => s + importeConSumados(f), 0);
 
   return (
     <div className="space-y-3">
@@ -396,7 +400,8 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
               { titulo: "Proyecto", valor: (f) => f.titulo, ancho: 34 },
               { titulo: "ID", valor: (f) => f.codigo, ancho: 16 },
               { titulo: "Parte", valor: (f) => ((partesPorPpto.get(f.presupuestoId) ?? 1) > 1 ? `${f.orden + 1} de ${partesPorPpto.get(f.presupuestoId)}` : null), ancho: 8 },
-              { titulo: "Importe neto", valor: (f) => f.importe, tipo: "pesos", ancho: 16 },
+              { titulo: "Importe neto", valor: (f) => importeConSumados(f), tipo: "pesos", ancho: 16 },
+              { titulo: "Agregados", valor: (f) => (f.sumados?.length ? f.sumados.map((x) => `${x.codigo ?? ""} ${x.titulo}: ${pesos(x.importe)}`).join(" · ") : null), ancho: 30 },
               { titulo: "OC N°", valor: (f) => f.oc, ancho: 14 },
               { titulo: "FC N°", valor: (f) => f.fc, ancho: 16 },
               { titulo: "Estado", valor: (f) => (facturada(f) ? "Facturado" : "Pendiente de facturar"), ancho: 20 },
@@ -463,6 +468,17 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                     <span className="font-medium">{f.titulo}</span>{" "}
                     <Link className="whitespace-nowrap font-mono text-xs text-zinc-500 underline" href={`/presupuestos/${f.presupuestoId}`}>{f.codigo}</Link>
                     {partes > 1 && <span className="ml-1 text-xs text-zinc-500">· parte {f.orden + 1} de {partes}</span>}
+                    {!!f.sumados?.length && (
+                      <span className="mt-1 block text-xs">
+                        <span className="block text-zinc-600">{partes > 1 ? "Esta parte" : "Original"} {pesos(f.importe)}</span>
+                        {f.sumados.map((x) => (
+                          <span key={x.presupuestoId} className="mt-0.5 block text-sky-800">
+                            <span className="font-semibold">+ {x.titulo} {pesos(x.importe)}</span>
+                            <span className="block text-[11px]">agregado <Link className="font-mono underline" href={`/presupuestos/${x.presupuestoId}`}>{x.codigo}</Link></span>
+                          </span>
+                        ))}
+                      </span>
+                    )}
                     {descuadre !== 0 && (
                       <span className="mt-1 block text-xs text-amber-700">
                         Las partes suman {pesos(suma)} y el presupuesto vende {pesos(f.ventaPresupuesto)} ({descuadre > 0 ? "sobran" : "faltan"} {pesos(Math.abs(descuadre))}).
@@ -473,7 +489,7 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                     {partes > 1 ? (
                       <CampoPesos valor={f.importe} etiqueta="Importe neto" className="input min-w-32" onCambio={(v) => set(f.id, { importe: v ?? 0 })} onSalir={() => guardarImporte(f)} />
                     ) : (
-                      <span className="block whitespace-nowrap text-right tabular-nums">{pesos(f.importe)}</span>
+                      <span className={`block whitespace-nowrap text-right tabular-nums ${f.sumados?.length ? "font-semibold" : ""}`}>{pesos(importeConSumados(f))}</span>
                     )}
                     {partes > 1 && <span className="mt-1 block text-[11px] text-zinc-500">Escribí el importe de esta parte</span>}
                   </td>
