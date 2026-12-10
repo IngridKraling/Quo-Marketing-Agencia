@@ -43,7 +43,8 @@ const LinkPpto = ({ id, codigo }: { id: string; codigo: string | null }) => (
 );
 
 /** Frases de comparación debajo de una línea: costo vs. otras cotizaciones y qué pasa con el precio al cliente. */
-function Comparaciones({ l, c, markup, params }: { l: LineaInput; c: Comparacion; markup: number; params: Parametros }) {
+/** `columnas`: las de la tabla (con ancho fijo, un colSpan de más agrega columnas vacías). */
+function Comparaciones({ l, c, markup, params, columnas }: { l: LineaInput; c: Comparacion; markup: number; params: Parametros; columnas: number }) {
   const frases: { tono: "info" | "ok" | "alerta"; texto: ReactNode }[] = [];
   const unidad = c.unitario?.por === "pieza" ? "por unidad" : "por m²";
 
@@ -133,7 +134,7 @@ function Comparaciones({ l, c, markup, params }: { l: LineaInput; c: Comparacion
   // Todas las frases con el mismo fondo gris; lo que hay que mirar se marca con el color del porcentaje y con ⚠.
   return (
     <tr>
-      <td colSpan={20} className="px-2 pb-3 pt-0 pl-8">
+      <td colSpan={columnas} className="px-2 pb-3 pt-0 pl-8">
         <ul className="sticky left-0 flex w-fit max-w-[min(100%,900px)] flex-col gap-1 text-xs">
           {frases.map((f, i) => (
             <li key={i} className="rounded bg-zinc-100 px-2 py-1 text-zinc-700">
@@ -203,23 +204,23 @@ export function TablaMedidas({
   }
 
   return (
-    <table className={`w-full ${conMedidas ? "min-w-[1500px]" : "min-w-[1150px]"}`}>
+    // Anchos fijos para los números; concepto y observaciones se reparten el resto: entra sin barra al costado.
+    // Los m² van debajo del costo por m² y la venta unitaria debajo de la total.
+    <table className={`w-full table-fixed ${conMedidas ? "min-w-[1040px]" : "min-w-[900px]"}`}>
       <thead>
         <tr>
-          <th className="w-6" />
+          <th className="w-11" />
           <th className="th">Concepto</th>
           <th className="th">Observaciones</th>
-          <th className="th w-40">Proveedor</th>
-          {conMedidas && <th className="th w-20">Base (cm)</th>}
-          {conMedidas && <th className="th w-20">Altura (cm)</th>}
-          <th className="th w-16">{conMedidas ? "Piezas" : "Cantidad"}</th>
-          {conMedidas && <th className="th w-16 text-right">m²</th>}
+          <th className="th w-32">Proveedor</th>
+          {conMedidas && <th className="th w-16">Base (cm)</th>}
+          {conMedidas && <th className="th w-16">Altura (cm)</th>}
+          <th className="th w-14">{conMedidas ? "Piezas" : "Cant."}</th>
           <th className="th w-32">Costo unitario</th>
           <th className="th w-32">Costo total</th>
           {conMedidas && <th className="th w-28 text-right">Costo por m²</th>}
-          <th className="th w-20">Markup</th>
-          <th className="th w-28 text-right">Venta unitaria</th>
-          <th className="th w-28 text-right">Venta total</th>
+          <th className="th w-16">Markup</th>
+          <th className="th w-28 text-right">Venta</th>
         </tr>
       </thead>
       <tbody>
@@ -237,14 +238,14 @@ export function TablaMedidas({
                   {!congelado && <AccionesLinea arrastre={arrastre} id={l.id} onQuitar={() => quitar(l.id)} />}
                 </td>
                 <td className="td">
-                  <input className="input min-w-44" list={listaId} value={l.concepto} aria-label="Concepto" placeholder="Elegí o escribí" onChange={(e) => cambiarConcepto(l, e.target.value)} />
+                  <input className="input" title={l.concepto || undefined} list={listaId} value={l.concepto} aria-label="Concepto" placeholder="Elegí o escribí" onChange={(e) => cambiarConcepto(l, e.target.value)} />
                 </td>
-                <td className="td"><CampoComentario etiqueta="Observaciones" className="input min-w-32" valor={l.observaciones ?? ""} onCambio={(v) => setLinea(l.id, { observaciones: v })} /></td>
+                <td className="td"><CampoComentario etiqueta="Observaciones" className="input" valor={l.observaciones ?? ""} onCambio={(v) => setLinea(l.id, { observaciones: v })} /></td>
                 <td className="td">
                   {corregirProveedor ? (
-                    <ProveedorAprobado valor={l.proveedor ?? null} delRubro={proveedores.delRubro} sinAsignar={proveedores.sinAsignar} onElegir={(v) => corregirProveedor(l, v)} />
+                    <ProveedorAprobado valor={l.proveedor ?? null} delRubro={proveedores.delRubro} sinAsignar={proveedores.sinAsignar} className="input" onElegir={(v) => corregirProveedor(l, v)} />
                   ) : (
-                  <select className="input min-w-36" value={l.proveedor ?? ""} aria-label="Proveedor" onChange={(e) => setLinea(l.id, { proveedor: e.target.value || null })}>
+                  <select className="input" title={l.proveedor ?? undefined} value={l.proveedor ?? ""} aria-label="Proveedor" onChange={(e) => setLinea(l.id, { proveedor: e.target.value || null })}>
                     <option value="">— Elegir —</option>
                     {l.proveedor && !enLista && <option value={l.proveedor}>{l.proveedor}</option>}
                     {proveedores.delRubro.map((x) => <option key={x} value={x}>{x}</option>)}
@@ -256,33 +257,33 @@ export function TablaMedidas({
                   </select>
                   )}
                 </td>
-                {conMedidas && <td className="td"><CampoNumero valor={aCm(l.base)} etiqueta="Base (cm)" placeholder="—" className="input min-w-16" onCambio={(v) => setLinea(l.id, { base: aMetros(v) })} /></td>}
-                {conMedidas && <td className="td"><CampoNumero valor={aCm(l.altura)} etiqueta="Altura (cm)" placeholder="—" className="input min-w-16" onCambio={(v) => setLinea(l.id, { altura: aMetros(v) })} /></td>}
-                <td className="td"><CampoNumero valor={l.cantidad} etiqueta="Piezas" className="input min-w-14" onCambio={(v) => cambiarPiezas(l, v)} /></td>
-                {conMedidas && <td className="td text-right tabular-nums">{m2 ? decimal(m2) : "—"}</td>}
-                <td className="td"><CampoPesos valor={unitario(l)} etiqueta="Costo unitario" placeholder={conMedidas ? "Por pieza" : "Por unidad"} className="input min-w-32" onCambio={(v) => cambiarUnitario(l, v)} /></td>
-                <td className="td"><CampoPesos valor={l.cotizacion_total ?? null} etiqueta="Cotización total" placeholder="A cotizar" className="input min-w-32" onCambio={(v) => cambiarTotal(l, v)} /></td>
+                {conMedidas && <td className="td"><CampoNumero valor={aCm(l.base)} etiqueta="Base (cm)" placeholder="—" className="input" onCambio={(v) => setLinea(l.id, { base: aMetros(v) })} /></td>}
+                {conMedidas && <td className="td"><CampoNumero valor={aCm(l.altura)} etiqueta="Altura (cm)" placeholder="—" className="input" onCambio={(v) => setLinea(l.id, { altura: aMetros(v) })} /></td>}
+                <td className="td"><CampoNumero valor={l.cantidad} etiqueta="Piezas" className="input" onCambio={(v) => cambiarPiezas(l, v)} /></td>
+                <td className="td"><CampoPesos valor={unitario(l)} etiqueta="Costo unitario" placeholder={conMedidas ? "Por pieza" : "Por unidad"} className="input" onCambio={(v) => cambiarUnitario(l, v)} /></td>
+                <td className="td"><CampoPesos valor={l.cotizacion_total ?? null} etiqueta="Cotización total" placeholder="A cotizar" className="input" onCambio={(v) => cambiarTotal(l, v)} /></td>
                 {conMedidas && (
                   <td className="td whitespace-nowrap text-right font-semibold tabular-nums">
                     {c.unitario ? <>{pesos(c.unitario.valor)}{c.unitario.por === "pieza" && <span className="block text-xs font-normal text-zinc-500">por unidad (sin medidas)</span>}</> : "—"}
+                    {!!m2 && <span className="block text-xs font-normal text-zinc-500">{decimal(m2)} m²</span>}
                   </td>
                 )}
                 <td className="td">
                   <CampoNumero
                     valor={l.markup}
                     etiqueta="Markup (override)"
-                    className={`input min-w-16 ${mantieneAnterior && l.markup != null ? "border-emerald-500 bg-emerald-50" : ""}`}
+                    className={`input ${mantieneAnterior && l.markup != null ? "border-emerald-500 bg-emerald-50" : ""}`}
                     placeholder={decimal(params.markupTramo ?? l.markup_concepto ?? params.markupDefault)}
                     onCambio={(v) => setLinea(l.id, { markup: v })}
                   />
                 </td>
-                {/* Precio de venta por pieza y total (lo que se le cotiza al cliente). */}
+                {/* Precio de venta total y, debajo, por pieza (lo que se le cotiza al cliente). */}
                 <td className="td whitespace-nowrap text-right font-semibold tabular-nums text-emerald-700">
-                  {r.venta ? pesos(Math.round((r.venta / piezasDe(l)) * 100) / 100) : "—"}
+                  {pesos(r.venta)}
+                  {r.venta > 0 && piezasDe(l) > 1 && <span className="block text-xs font-normal">{pesos(Math.round((r.venta / piezasDe(l)) * 100) / 100)} c/u</span>}
                 </td>
-                <td className="td whitespace-nowrap text-right font-semibold tabular-nums text-emerald-700">{pesos(r.venta)}</td>
               </tr>
-              <Comparaciones l={l} c={c} markup={r.markup} params={params} />
+              <Comparaciones l={l} c={c} markup={r.markup} params={params} columnas={conMedidas ? 12 : 9} />
             </Fragment>
           );
         })}

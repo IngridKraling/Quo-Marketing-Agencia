@@ -346,7 +346,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
       )}
 
       <datalist id="lista-unidades">{UNIDADES.map((x) => <option key={x} value={x} />)}</datalist>
-      <div className="grid gap-6 2xl:grid-cols-[1fr_320px]">
+      <div className="grid gap-4 2xl:grid-cols-[1fr_272px]">
         <div className="min-w-0 space-y-4">
           {/* Aprobado: todo bloqueado menos el nombre, que se puede cambiar con su propio Guardar. */}
           <fieldset className="card grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -886,20 +886,21 @@ function SeccionRubro({
               {...{ setLinea, quitar, cambiarConcepto }}
             />
           ) : (
-          <table className="w-full min-w-[1280px]">
+          <table className="w-full min-w-[980px] table-fixed">
+            {/* Anchos fijos para los números; concepto y observaciones se reparten el resto: entra sin barra al costado. */}
             <thead>
               <tr>
-                <th className="w-6" />
+                <th className="w-11" />
                 <th className="th">Concepto</th>
                 <th className="th">Observaciones</th>
-                <th className="th w-36">Proveedor</th>
-                <th className="th w-24">Unidad</th>
-                <th className="th w-28">{col.precio}</th>
-                <th className="th w-16">{col.cantidad}</th>
-                {col.horas && <th className="th w-16">Horas</th>}
-                {col.dias && <th className="th w-16">{col.dias}</th>}
+                <th className="th w-32">Proveedor</th>
+                <th className="th w-20">Unidad</th>
+                <th className="th w-32">{col.precio}</th>
+                <th className="th w-14">{col.cantidad}</th>
+                {col.horas && <th className="th w-14">Horas</th>}
+                {col.dias && <th className="th w-14">{col.dias}</th>}
                 <th className="th w-28 text-right">Costo</th>
-                <th className="th w-20">Markup</th>
+                <th className="th w-16">Markup</th>
                 <th className="th w-28 text-right">Venta</th>
               </tr>
             </thead>
@@ -913,31 +914,31 @@ function SeccionRubro({
                       {!congelado && <AccionesLinea arrastre={arrastre} id={l.id} onQuitar={() => quitar(l.id)} />}
                     </td>
                     <td className="td">
-                      <input className="input min-w-44" list={listaId} value={l.concepto} aria-label="Concepto" placeholder="Elegí o escribí" onChange={(e) => cambiarConcepto(l, e.target.value)} />
+                      <input className="input" title={l.concepto || undefined} list={listaId} value={l.concepto} aria-label="Concepto" placeholder="Elegí o escribí" onChange={(e) => cambiarConcepto(l, e.target.value)} />
                     </td>
-                    <td className="td"><CampoComentario etiqueta="Observaciones" className={`input ${soportes.length ? "min-w-64" : "min-w-32"}`} valor={l.observaciones ?? ""} lista={soportes.length ? listaSoportesId : undefined} placeholder={soportes.length ? "Elegí el soporte o escribí" : undefined} onCambio={(v) => cambiarObservaciones(l, v)} /></td>
+                    <td className="td"><CampoComentario etiqueta="Observaciones" className="input" valor={l.observaciones ?? ""} lista={soportes.length ? listaSoportesId : undefined} placeholder={soportes.length ? "Elegí el soporte o escribí" : undefined} onCambio={(v) => cambiarObservaciones(l, v)} /></td>
                     <td className="td">
                       {corregirProveedor ? (
-                        <ProveedorAprobado valor={l.proveedor} delRubro={provs.delRubro} sinAsignar={provs.sinAsignar} className="input min-w-32" onElegir={(v) => corregirProveedor(l, v)} />
+                        <ProveedorAprobado valor={l.proveedor} delRubro={provs.delRubro} sinAsignar={provs.sinAsignar} className="input" onElegir={(v) => corregirProveedor(l, v)} />
                       ) : (
-                        <input className="input min-w-32" list={listaProveedoresId} value={l.proveedor ?? ""} aria-label="Proveedor" onChange={(e) => setLinea(l.id, { proveedor: e.target.value })} />
+                        <input className="input" title={l.proveedor ?? undefined} list={listaProveedoresId} value={l.proveedor ?? ""} aria-label="Proveedor" onChange={(e) => setLinea(l.id, { proveedor: e.target.value })} />
                       )}
                     </td>
-                    <td className="td"><input className="input min-w-24" list="lista-unidades" value={l.unidad ?? ""} aria-label="Unidad" onChange={(e) => setLinea(l.id, usaHoras(e.target.value) ? { unidad: e.target.value } : { unidad: e.target.value, horas: null })} /></td>
-                    <td className="td"><CampoPesos valor={l.precio_unitario} etiqueta="Precio unitario" className="input min-w-32" onCambio={(v) => setLinea(l.id, { precio_unitario: v })} /></td>
-                    <td className="td"><CampoNumero valor={l.cantidad} etiqueta="Cantidad" className="input min-w-16" onCambio={(v) => setLinea(l.id, { cantidad: v })} /></td>
+                    <td className="td"><input className="input" list="lista-unidades" value={l.unidad ?? ""} aria-label="Unidad" onChange={(e) => setLinea(l.id, usaHoras(e.target.value) ? { unidad: e.target.value } : { unidad: e.target.value, horas: null })} /></td>
+                    <td className="td"><CampoPesos valor={l.precio_unitario} etiqueta="Precio unitario" className="input" onCambio={(v) => setLinea(l.id, { precio_unitario: v })} /></td>
+                    <td className="td"><CampoNumero valor={l.cantidad} etiqueta="Cantidad" className="input" onCambio={(v) => setLinea(l.id, { cantidad: v })} /></td>
                     {col.horas && <td className="td">
                       {/* Por Unidad o Servicio no se cargan horas (si una línea vieja tiene horas distintas de 1, se siguen mostrando). */}
                       {usaHoras(l.unidad) || (l.horas != null && l.horas !== 1) ? (
-                        <CampoNumero valor={l.horas} etiqueta="Horas" className="input min-w-16" onCambio={(v) => setLinea(l.id, { horas: v })} />
+                        <CampoNumero valor={l.horas} etiqueta="Horas" className="input" onCambio={(v) => setLinea(l.id, { horas: v })} />
                       ) : (
-                        <span className="block min-w-16 text-center text-zinc-300" title="Por Unidad o Servicio: solo cantidad y días">—</span>
+                        <span className="block text-center text-zinc-300" title="Por Unidad o Servicio: solo cantidad y días">—</span>
                       )}
                     </td>}
-                    {col.dias && <td className="td"><CampoNumero valor={l.dias} etiqueta={col.dias} className="input min-w-16" onCambio={(v) => setLinea(l.id, { dias: v })} /></td>}
+                    {col.dias && <td className="td"><CampoNumero valor={l.dias} etiqueta={col.dias} className="input" onCambio={(v) => setLinea(l.id, { dias: v })} /></td>}
                     <td className="td text-right tabular-nums">{pesos(r.costo)}</td>
                     <td className="td">
-                      <CampoNumero valor={l.markup} etiqueta="Markup (override)" className="input min-w-16" placeholder={decimal(params.markupTramo ?? l.markup_concepto ?? params.markupDefault)} onCambio={(v) => setLinea(l.id, { markup: v })} />
+                      <CampoNumero valor={l.markup} etiqueta="Markup (override)" className="input" placeholder={decimal(params.markupTramo ?? l.markup_concepto ?? params.markupDefault)} onCambio={(v) => setLinea(l.id, { markup: v })} />
                     </td>
                     <td className="td text-right tabular-nums">{pesos(r.venta)}</td>
                   </tr>

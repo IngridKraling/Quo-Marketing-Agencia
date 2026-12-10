@@ -123,24 +123,21 @@ export function EditorCostos({
           </p>
         </div>
         <div className="-mx-4 overflow-x-auto px-4">
-          <table className="w-full min-w-[1700px]">
+          {/* Para que entre sin barra al costado: lo presupuestado va debajo del concepto, desvío y estado debajo del
+              costo real, y fuente, comprobante y fecha en una sola columna. */}
+          <table className="w-full min-w-[1000px]">
             <thead>
               <tr>
                 <th className="th">Rubro · concepto</th>
-                <th className="th">Presupuestado</th>
                 <th className="th w-28 text-right">Costo presup.</th>
                 <th className="th w-12">Igual</th>
-                <th className="th w-16">Cant.</th>
-                <th className="th w-16">Horas</th>
-                <th className="th w-16">Días</th>
-                <th className="th w-28">Precio real</th>
-                <th className="th w-32">Monto factura</th>
-                <th className="th w-28 text-right">Costo real</th>
-                <th className="th w-28 text-right">Desvío</th>
-                <th className="th w-28">Estado</th>
-                <th className="th w-28">Fuente</th>
-                <th className="th w-28">Comprobante</th>
-                <th className="th w-36">Fecha</th>
+                <th className="th w-14">Cant.</th>
+                <th className="th w-14">Horas</th>
+                <th className="th w-14">Días</th>
+                <th className="th w-36">Precio real</th>
+                <th className="th w-36">Monto factura</th>
+                <th className="th w-32 text-right">Costo real</th>
+                <th className="th w-36">Fuente · comprobante · fecha</th>
                 <th className="th">Observaciones</th>
                 <th className="w-6" />
               </tr>
@@ -158,9 +155,14 @@ export function EditorCostos({
                         <>
                           <div className="text-xs text-zinc-500">{rubroNombre.get(f.rubro_id ?? "") ?? "Sin rubro"}</div>
                           <div>{f.concepto}</div>
+                          <div className="text-xs text-zinc-500">
+                            {f.cotizacion_total != null
+                              ? `Cotización ${pesos(f.cotizacion_total)}${f.cantidad != null ? ` · ${decimal(f.cantidad)} pza` : ""}`
+                              : [f.precio_unitario != null && pesos(f.precio_unitario), f.cantidad != null && `× ${decimal(f.cantidad)}`, f.horas != null && `× ${decimal(f.horas)} h`, f.dias != null && `× ${decimal(f.dias)} d`].filter(Boolean).join(" ")}
+                          </div>
                         </>
                       ) : (
-                        <div className="flex min-w-56 flex-col gap-1">
+                        <div className="flex min-w-40 flex-col gap-1">
                           <select className="input" value={f.rubro_id ?? ""} aria-label="Rubro" onChange={(e) => set(f.id, { rubro_id: e.target.value || null })}>
                             {rubros.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}
                           </select>
@@ -168,42 +170,39 @@ export function EditorCostos({
                         </div>
                       )}
                     </td>
-                    <td className="td whitespace-nowrap text-xs text-zinc-500">
-                      {f.presupuestada
-                        ? f.cotizacion_total != null
-                          ? `Cotización ${pesos(f.cotizacion_total)}${f.cantidad != null ? ` · ${decimal(f.cantidad)} pza` : ""}`
-                          : [f.precio_unitario != null && pesos(f.precio_unitario), f.cantidad != null && `× ${decimal(f.cantidad)}`, f.horas != null && `× ${decimal(f.horas)} h`, f.dias != null && `× ${decimal(f.dias)} d`].filter(Boolean).join(" ")
-                        : "No presupuestado"}
-                    </td>
-                    <td className="td text-right tabular-nums">{f.presupuestada ? pesos(presupuestado) : "—"}</td>
+                    <td className="td whitespace-nowrap text-right tabular-nums">{f.presupuestada ? pesos(presupuestado) : <span className="text-xs text-zinc-500">No presupuestado</span>}</td>
                     <td className="td text-center">
                       {f.presupuestada && <input type="checkbox" aria-label="Igual a presupuesto" checked={f.real_igual} onChange={(e) => set(f.id, { real_igual: e.target.checked })} />}
                     </td>
                     {f.presupuestada ? (
                       <>
-                        <td className="td"><CampoNumero valor={f.real_cantidad} etiqueta="Cantidad real" className="input min-w-16" placeholder={f.cantidad != null ? decimal(f.cantidad) : ""} onCambio={(v) => set(f.id, { real_cantidad: v })} /></td>
-                        <td className="td"><CampoNumero valor={f.real_horas} etiqueta="Horas reales" className="input min-w-16" placeholder={f.horas != null ? decimal(f.horas) : ""} onCambio={(v) => set(f.id, { real_horas: v })} /></td>
-                        <td className="td"><CampoNumero valor={f.real_dias} etiqueta="Días reales" className="input min-w-16" placeholder={f.dias != null ? decimal(f.dias) : ""} onCambio={(v) => set(f.id, { real_dias: v })} /></td>
-                        <td className="td"><CampoPesos valor={f.real_precio} etiqueta="Precio real" className="input min-w-32" placeholder={f.cotizacion_total != null ? pesos(f.cotizacion_total) : f.precio_unitario != null ? pesos(f.precio_unitario) : ""} onCambio={(v) => set(f.id, { real_precio: v })} /></td>
+                        <td className="td"><CampoNumero valor={f.real_cantidad} etiqueta="Cantidad real" className="input" placeholder={f.cantidad != null ? decimal(f.cantidad) : ""} onCambio={(v) => set(f.id, { real_cantidad: v })} /></td>
+                        <td className="td"><CampoNumero valor={f.real_horas} etiqueta="Horas reales" className="input" placeholder={f.horas != null ? decimal(f.horas) : ""} onCambio={(v) => set(f.id, { real_horas: v })} /></td>
+                        <td className="td"><CampoNumero valor={f.real_dias} etiqueta="Días reales" className="input" placeholder={f.dias != null ? decimal(f.dias) : ""} onCambio={(v) => set(f.id, { real_dias: v })} /></td>
+                        <td className="td"><CampoPesos valor={f.real_precio} etiqueta="Precio real" className="input" placeholder={f.cotizacion_total != null ? pesos(f.cotizacion_total) : f.precio_unitario != null ? pesos(f.precio_unitario) : ""} onCambio={(v) => set(f.id, { real_precio: v })} /></td>
                       </>
                     ) : (
                       <td className="td" colSpan={4} />
                     )}
-                    <td className="td"><CampoPesos valor={f.real_monto} etiqueta="Monto real (factura)" className="input min-w-32" onCambio={(v) => set(f.id, { real_monto: v })} /></td>
-                    <td className="td text-right font-medium tabular-nums">{real == null ? "—" : pesos(real)}</td>
-                    <td className={`td text-right tabular-nums ${real != null && real - presupuestado > 0 ? "text-red-700" : "text-green-700"}`}>
-                      {real == null ? "" : `${real - presupuestado > 0 ? "+" : ""}${pesos(real - presupuestado)}`}
+                    <td className="td"><CampoPesos valor={f.real_monto} etiqueta="Monto real (factura)" className="input" onCambio={(v) => set(f.id, { real_monto: v })} /></td>
+                    <td className="td whitespace-nowrap text-right tabular-nums">
+                      <span className="font-medium">{real == null ? "—" : pesos(real)}</span>
+                      {real != null && (
+                        <span className={`block text-xs ${real - presupuestado > 0 ? "text-red-700" : "text-green-700"}`} title="Desvío contra lo presupuestado">
+                          {`${real - presupuestado > 0 ? "+" : ""}${pesos(real - presupuestado)}`}
+                        </span>
+                      )}
+                      <span className={`block text-xs ${COLOR_ESTADO[estado]}`}>{ETIQUETA_ESTADO_REAL[estado]}</span>
                     </td>
-                    <td className={`td text-sm ${COLOR_ESTADO[estado]}`}>{ETIQUETA_ESTADO_REAL[estado]}</td>
-                    <td className="td">
-                      <select className="input min-w-28" value={f.real_fuente ?? ""} aria-label="Fuente" onChange={(e) => set(f.id, { real_fuente: (e.target.value || null) as FilaCosto["real_fuente"] })}>
-                        <option value="">—</option>
+                    <td className="td space-y-1">
+                      <select className="input" value={f.real_fuente ?? ""} aria-label="Fuente" onChange={(e) => set(f.id, { real_fuente: (e.target.value || null) as FilaCosto["real_fuente"] })}>
+                        <option value="">Fuente: —</option>
                         {FUENTES.map((x) => <option key={x.valor} value={x.valor}>{x.etiqueta}</option>)}
                       </select>
+                      <input className="input" value={f.real_comprobante ?? ""} placeholder="N° de comprobante" aria-label="Comprobante" onChange={(e) => set(f.id, { real_comprobante: e.target.value })} />
+                      <input type="date" min={PRIMER_DIA} className="input" value={f.real_fecha ?? ""} aria-label="Fecha" onChange={(e) => set(f.id, { real_fecha: e.target.value || null })} />
                     </td>
-                    <td className="td"><input className="input min-w-28" value={f.real_comprobante ?? ""} aria-label="Comprobante" onChange={(e) => set(f.id, { real_comprobante: e.target.value })} /></td>
-                    <td className="td"><input type="date" min={PRIMER_DIA} className="input min-w-36" value={f.real_fecha ?? ""} aria-label="Fecha" onChange={(e) => set(f.id, { real_fecha: e.target.value || null })} /></td>
-                    <td className="td"><CampoComentario etiqueta="Observaciones" className="input min-w-40" valor={f.real_observaciones ?? ""} onCambio={(v) => set(f.id, { real_observaciones: v })} /></td>
+                    <td className="td"><CampoComentario etiqueta="Observaciones" className="input min-w-24" valor={f.real_observaciones ?? ""} onCambio={(v) => set(f.id, { real_observaciones: v })} /></td>
                     <td className="td">
                       {!f.presupuestada && (
                         <button type="button" className="text-zinc-400 hover:text-red-600" aria-label="Quitar gasto" onClick={() => setFilas((prev) => prev.filter((x) => x.id !== f.id))}>✕</button>
