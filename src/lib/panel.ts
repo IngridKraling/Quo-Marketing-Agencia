@@ -86,6 +86,15 @@ export function movimientos(pptos: PanelPpto[], facturas: PanelFactura[], base: 
     .map(({ p, fecha }) => ({ p, mes: fecha.slice(0, 7), monto: p.venta }));
 }
 
+/** Ventas de cada uno de los `meses` (AAAA-MM) según la base elegida; sirve para comparar con el año anterior. */
+export function ventasPorMes(pptos: PanelPpto[], facturas: PanelFactura[], base: Base, meses: string[]) {
+  const movs = movimientos(pptos, facturas, base);
+  return meses.map((m) => redondear(movs.filter((x) => x.mes === m).reduce((s, x) => s + x.monto, 0)));
+}
+
+/** Variación porcentual entre dos montos (null si no hay contra qué comparar). */
+export const variacion = (actual: number, anterior: number) => (anterior ? redondear(((actual - anterior) / anterior) * 100) : null);
+
 /** Aprobados que no entran en "Ejecución" porque no tienen fecha de evento ni de certificación. */
 export const sinFechaEjecucion = (pptos: PanelPpto[]) => pptos.filter((p) => estaCongelado(p.estado) && !fechaEjecucion(p));
 
