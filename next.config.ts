@@ -18,6 +18,14 @@ const nextConfig: NextConfig = {
     SUPABASE_PUBLISHABLE_KEY: (process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "").trim(),
   },
   cacheComponents: true,
+  // Conceptos, Proveedores y Clientes ahora están juntos en Catálogo (los links viejos siguen andando).
+  async redirects() {
+    return [
+      { source: "/conceptos", destination: "/catalogo", permanent: false },
+      { source: "/proveedores", destination: "/catalogo?tab=proveedores", permanent: false },
+      { source: "/clientes", destination: "/catalogo?tab=clientes", permanent: false },
+    ];
+  },
   partialPrefetching: true,
   turbopack: {
     rules: {
