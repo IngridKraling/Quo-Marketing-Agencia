@@ -28,7 +28,7 @@ async function Listado() {
     supabase
       .from("presupuesto_facturas")
       .select(
-        "*, presupuestos!inner(id, codigo, titulo, marca, estado, area_id, markup_tramo_fijo, clientes(nombre), areas(nombre, color), presupuesto_lineas(*))",
+        "*, presupuestos!inner(id, codigo, titulo, marca, estado, area_id, fecha_elaboracion, aprobado_at, markup_tramo_fijo, clientes(nombre), areas(nombre, color), presupuesto_lineas(*))",
       )
       .is("presupuestos.eliminado_at", null)
       .order("orden"),
@@ -55,6 +55,8 @@ async function Listado() {
       marca: string | null;
       estado: Estado;
       area_id: string | null;
+      fecha_elaboracion: string | null;
+      aprobado_at: string | null;
       markup_tramo_fijo: number | null;
       clientes: { nombre: string } | null;
       areas: { nombre: string; color: string | null } | null;
@@ -76,6 +78,8 @@ async function Listado() {
       ventaPresupuesto: ventas.get(p.id)!,
       importe: Number(f.importe_neto),
       periodo: f.periodo ? String(f.periodo).slice(0, 7) : "",
+      // No se puede facturar antes de que exista el presupuesto: el primer mes es el de su elaboración (o aprobación, si es antes).
+      mesMinimo: [p.fecha_elaboracion, p.aprobado_at].filter((d): d is string => !!d).map((d) => String(d).slice(0, 7)).sort()[0] ?? null,
       oc: f.oc_numero ?? "",
       fc: f.fc_numero ?? "",
       fcEnviada: f.fc_enviada,

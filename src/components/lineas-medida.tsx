@@ -209,7 +209,8 @@ export function TablaMedidas({
     <table className={`w-full table-fixed ${conMedidas ? "min-w-[1040px]" : "min-w-[900px]"}`}>
       <thead>
         <tr>
-          <th className="w-11" />
+          {/* Quitar y arrastrar: solo si se puede editar (aprobado no deja el hueco en blanco). */}
+          {!congelado && <th className="w-11" />}
           <th className="th w-32">Proveedor</th>
           <th className="th">Concepto</th>
           <th className="th">Observaciones</th>
@@ -234,9 +235,11 @@ export function TablaMedidas({
           return (
             <Fragment key={l.id}>
               <tr {...dnd} className={`${!l.proveedor ? "bg-amber-50/60" : ""} ${dndClase}`}>
-                <td className="td w-12 whitespace-nowrap pr-0">
-                  {!congelado && <AccionesLinea arrastre={arrastre} id={l.id} onQuitar={() => quitar(l.id)} />}
-                </td>
+                {!congelado && (
+                  <td className="td w-12 whitespace-nowrap pr-0">
+                    <AccionesLinea arrastre={arrastre} id={l.id} onQuitar={() => quitar(l.id)} />
+                  </td>
+                )}
                 <td className="td">
                   {corregirProveedor ? (
                     <ProveedorAprobado valor={l.proveedor ?? null} delRubro={proveedores.delRubro} sinAsignar={proveedores.sinAsignar} className="input" onElegir={(v) => corregirProveedor(l, v)} />
@@ -283,7 +286,7 @@ export function TablaMedidas({
                   {r.venta > 0 && piezasDe(l) > 1 && <span className="block text-xs font-normal">{pesos(Math.round((r.venta / piezasDe(l)) * 100) / 100)} c/u</span>}
                 </td>
               </tr>
-              <Comparaciones l={l} c={c} markup={r.markup} params={params} columnas={conMedidas ? 12 : 9} />
+              <Comparaciones l={l} c={c} markup={r.markup} params={params} columnas={(conMedidas ? 12 : 9) - (congelado ? 1 : 0)} />
             </Fragment>
           );
         })}

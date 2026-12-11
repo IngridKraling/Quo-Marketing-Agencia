@@ -35,6 +35,8 @@ export type FilaFactura = {
   ventaPresupuesto: number;
   importe: number;
   periodo: string; // AAAA-MM o ""
+  /** Primer mes en que se puede facturar (AAAA-MM): el de elaboración del presupuesto. */
+  mesMinimo?: string | null;
   oc: string;
   fc: string;
   fcEnviada: boolean;
@@ -105,6 +107,8 @@ function valorOrden(f: FilaFactura, col: Columna): string | number | null {
 const SI_NO = "rounded-md border px-2 py-1 text-xs font-medium";
 const VERDE = "bg-green-100 text-green-800 border-green-300";
 const AMBAR = "bg-amber-50 text-amber-800 border-amber-200";
+/** Campo de una fila facturada (congelada): se ve, pero no se edita. */
+const BLOQUEADO = "block whitespace-nowrap rounded-md border border-zinc-200 bg-zinc-100 px-2.5 py-1.5 text-sm text-zinc-600";
 
 type Mostrar = "todo" | "pendiente" | "facturado" | "sin-cobrar";
 
@@ -159,6 +163,17 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
     setFcGuardado(Object.fromEntries(iniciales.map((f) => [f.id, f.fc])));
   }
   const facturadaGuardada = (f: FilaFactura) => !!fcGuardado[f.id]?.trim();
+  // Con FC guardada la fila queda congelada (período, importe, OC y FC); "Modificar" la destraba con un aviso.
+  const [destrabadas, setDestrabadas] = useState<Set<string>>(() => new Set());
+  const [aDestrabar, setADestrabar] = useState<FilaFactura | null>(null);
+  const congelada = (f: FilaFactura) => facturadaGuardada(f) && !destrabadas.has(f.id);
+  const trabar = (id: string, si: boolean) =>
+    setDestrabadas((prev) => {
+      const n = new Set(prev);
+      if (si) n.delete(id);
+      else n.add(id);
+      return n;
+    });
 
   // Marcas: las del cliente elegido (o todas si no hay cliente).
   const marcas = useMemo(
@@ -451,12 +466,16 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
               return (
                 <tr key={f.id} className="align-top">
                   <td className="td">
-                    <select className="input w-24 px-1.5 text-xs" aria-label="Período de facturación" value={f.periodo} onChange={(e) => guardar(f.id, { periodo: e.target.value })}>
-                      <option value="">—</option>
-                      {(meses.some((m) => m.valor === f.periodo) || !f.periodo ? meses : [{ valor: f.periodo, nombre: nombreMes(f.periodo) }, ...meses]).map((m) => (
-                        <option key={m.valor} value={m.valor}>{m.nombre}</option>
-                      ))}
-                    </select>
+                    {congelada(f) ? (
+                      <span className={BLOQUEADO}>{f.periodo ? nombreMes(f.periodo) : "—"}</span>
+                    ) : (
+                      <select className="input w-24 px-1.5 text-xs" aria-label="Período de facturación" value={f.periodo} onChange={(e) => guardar(f.id, { periodo: e.target.value })}>
+                        <option value="">—</option>
+                        {mesesDe(meses, f).map((m) => (
+                          <option key={m.valor} value={m.valor}>{m.nombre}</option>
+                        ))}
+                      </select>
+                    )}
                   </td>
                   <td className="td bg-zinc-50">
                     {f.cliente ?? "—"}
@@ -475,19 +494,23 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                     )}
                   </td>
                   <td className="td bg-zinc-50">
-                    {partes > 1 ? (
+                    {partes > 1 && !congelada(f) ? (
                       <CampoPesos valor={f.importe} etiqueta="Importe neto" className="input min-w-32" onCambio={(v) => set(f.id, { importe: v ?? 0 })} onSalir={() => guardarImporte(f)} />
                     ) : (
                       // Con agregados: solo el total; el detalle, al pasar el mouse.
                       <span className="block whitespace-nowrap text-right tabular-nums" title={detalleSumados(f) ?? undefined}>{pesos(importeConSumados(f))}</span>
                     )}
-                    {partes > 1 && <span className="mt-1 block text-[11px] text-zinc-500">Escribí el importe de esta parte</span>}
+                    {partes > 1 && !congelada(f) && <span className="mt-1 block text-[11px] text-zinc-500">Escribí el importe de esta parte</span>}
                     {partes > 1 && !!f.sumados?.length && (
                       <span className="mt-1 block text-[11px] text-zinc-500" title={detalleSumados(f) ?? undefined}>Con agregados: {pesos(importeConSumados(f))}</span>
                     )}
                   </td>
                   <td className="td">
-                    <input className="input min-w-24" aria-label="OC N°" value={f.oc} placeholder="—" onChange={(e) => set(f.id, { oc: e.target.value })} onBlur={() => guardar(f.id)} />
+                    {congelada(f) ? (
+                      <span className={BLOQUEADO}>{f.oc || "—"}</span>
+                    ) : (
+                      <input className="input min-w-24" aria-label="OC N°" value={f.oc} placeholder="—" onChange={(e) => set(f.id, { oc: e.target.value })} onBlur={() => guardar(f.id)} />
+                    )}
                     {/* Sin OC: cuántas veces se le pidió al cliente (y botón para registrar el pedido de hoy). */}
                     {!f.oc.trim() && !facturada(f) && (
                       <span className="mt-1 block text-[11px] leading-tight">
@@ -511,7 +534,11 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                     )}
                   </td>
                   <td className="td">
-                    <input className="input min-w-28" aria-label="FC N°" value={f.fc} placeholder="—" onChange={(e) => set(f.id, { fc: e.target.value })} onBlur={() => guardar(f.id)} />
+                    {congelada(f) ? (
+                      <span className={BLOQUEADO}>{f.fc}</span>
+                    ) : (
+                      <input className="input min-w-28" aria-label="FC N°" value={f.fc} placeholder="—" onChange={(e) => set(f.id, { fc: e.target.value })} onBlur={() => guardar(f.id)} />
+                    )}
                     <span className={`mt-1 inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${facturada(f) ? VERDE : AMBAR}`}>
                       {facturada(f) ? "Facturado" : "Pendiente de facturar"}
                     </span>
@@ -532,6 +559,18 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                     <CampoComentario className="input min-w-32" valor={f.comentarios} onCambio={(v) => set(f.id, { comentarios: v })} onSalir={() => guardar(f.id)} />
                   </td>
                   <td className="td whitespace-nowrap text-xs">
+                    {congelada(f) && (
+                      <>
+                        <span className="block font-medium text-zinc-600">🔒 Facturada</span>
+                        <button type="button" className="text-zinc-500 underline hover:text-zinc-900" onClick={() => setADestrabar(f)}>Modificar</button>
+                      </>
+                    )}
+                    {facturadaGuardada(f) && !congelada(f) && (
+                      <>
+                        <span className="block font-medium text-amber-700">🔓 Modificando</span>
+                        <button type="button" className="text-zinc-600 underline hover:text-zinc-900" title="Volver a congelar la fila" onClick={() => trabar(f.id, true)}>Listo</button>
+                      </>
+                    )}
                     {!facturada(f) && (
                       <button type="button" className="text-zinc-600 underline" title="El cliente manda la OC en partes" onClick={() => accion(() => dividirFacturaPresupuesto(f.id))}>
                         Dividir
@@ -561,8 +600,43 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
           )}
         </table>
       </div>
+      {aDestrabar && (
+        <AvisoFacturada
+          fila={aDestrabar}
+          onCancelar={() => setADestrabar(null)}
+          onConfirmar={() => {
+            trabar(aDestrabar.id, false);
+            setADestrabar(null);
+          }}
+        />
+      )}
     </div>
   );
+}
+
+/** Antes de cambiar una fila ya facturada: el cambio puede no coincidir con la factura emitida. */
+function AvisoFacturada({ fila, onCancelar, onConfirmar }: { fila: FilaFactura; onCancelar: () => void; onConfirmar: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-labelledby="aviso-facturada" onClick={onCancelar}>
+      <div className="card w-full max-w-md border-amber-300 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <p id="aviso-facturada" className="text-lg font-semibold">⚠️ Esta fila ya está facturada</p>
+        <p className="mt-2 text-sm text-zinc-700">
+          Tiene la factura <b>{fila.fc}</b> por <b>{pesos(importeConSumados(fila))}</b>. Si cambiás el importe, la OC o el período, ya no va a coincidir con la factura emitida.
+        </p>
+        <p className="mt-2 text-sm text-zinc-700">¿Querés modificarla igual?</p>
+        <div className="mt-4 flex justify-end gap-2">
+          <button type="button" className="btn-sec" onClick={onCancelar} autoFocus>Cancelar</button>
+          <button type="button" className="btn bg-amber-700 hover:bg-amber-800" onClick={onConfirmar}>Sí, modificar</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Meses para elegir: no antes del mes en que se hizo el presupuesto (se mantiene el ya cargado, si es otro). */
+function mesesDe(meses: { valor: string; nombre: string }[], f: FilaFactura) {
+  const lista = meses.filter((m) => !f.mesMinimo || m.valor >= f.mesMinimo);
+  return !f.periodo || lista.some((m) => m.valor === f.periodo) ? lista : [{ valor: f.periodo, nombre: nombreMes(f.periodo) }, ...lista];
 }
 
 /** "Original $X + Escenario extra $Y", para el cartelito al pasar el mouse por el importe. */

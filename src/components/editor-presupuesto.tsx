@@ -896,7 +896,8 @@ function SeccionRubro({
             {/* Anchos fijos para los números; concepto y observaciones se reparten el resto: entra sin barra al costado. */}
             <thead>
               <tr>
-                <th className="w-11" />
+                {/* Quitar y arrastrar: solo si se puede editar (aprobado no deja el hueco en blanco). */}
+                {!congelado && <th className="w-11" />}
                 <th className="th w-32">Proveedor</th>
                 <th className="th">Concepto</th>
                 <th className="th">Observaciones</th>
@@ -916,9 +917,11 @@ function SeccionRubro({
                 const { className: dndClase, ...dnd } = filaDnd(l.id);
                 return (
                   <tr key={l.id} {...dnd} className={`${l.cantidad === 0 ? "bg-red-50/60" : ""} ${dndClase}`}>
-                    <td className="td w-12 whitespace-nowrap pr-0">
-                      {!congelado && <AccionesLinea arrastre={arrastre} id={l.id} onQuitar={() => quitar(l.id)} />}
-                    </td>
+                    {!congelado && (
+                      <td className="td w-12 whitespace-nowrap pr-0">
+                        <AccionesLinea arrastre={arrastre} id={l.id} onQuitar={() => quitar(l.id)} />
+                      </td>
+                    )}
                     <td className="td">
                       {corregirProveedor ? (
                         <ProveedorAprobado valor={l.proveedor} delRubro={provs.delRubro} sinAsignar={provs.sinAsignar} className="input" onElegir={(v) => corregirProveedor(l, v)} />
