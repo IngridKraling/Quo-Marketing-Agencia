@@ -37,6 +37,8 @@ export type Orden = {
   hasta: string; // AAAA-MM-DD
   /** Comisión de agencia que da el proveedor, en % (una por orden). */
   comisionPct: number;
+  /** Tope del cliente para este plan: venta sin IVA. Vacío = sin tope. */
+  tope?: number | null;
   medios: MedioOrden[];
 };
 
@@ -172,3 +174,44 @@ export function copiarMes(m: MedioOrden, origen: string[], destino: string[]): M
   }
   return { ...m, pases };
 }
+
+/** Nombre del proveedor de un medio para agrupar ("" = sin proveedor). */
+export const nombreProveedor = (m: MedioOrden) => m.proveedor?.trim() ?? "";
+
+/**
+ * Provincia → proveedor → emisoras, en el orden en que aparecen por primera vez.
+ * (Las emisoras de un proveedor quedan juntas aunque en la lista estén salteadas.)
+ */
+export function gruposDeOrden(medios: MedioOrden[]) {
+  const plazas: { plaza: string; proveedores: { proveedor: string; medios: MedioOrden[] }[] }[] = [];
+  for (const m of medios) {
+    const plaza = m.plaza.trim();
+    let g = plazas.find((x) => x.plaza === plaza);
+    if (!g) plazas.push((g = { plaza, proveedores: [] }));
+    const proveedor = nombreProveedor(m);
+    let pv = g.proveedores.find((x) => x.proveedor === proveedor);
+    if (!pv) g.proveedores.push((pv = { proveedor, medios: [] }));
+    pv.medios.push(m);
+  }
+  return plazas;
+}
+
+/** Pases y venta de cada emisora en cada mes de la campaña (y el total de cada mes). */
+export function resumenPorMes(o: Orden, markupDefault: number) {
+  const meses = mesesDeOrden(o.desde, o.hasta);
+  const filas = o.medios.map((m) => ({
+    medio: m,
+    meses: meses.map((mes) => {
+      const r = calcularMedio(m, o.comisionPct, markupDefault, mes.dias);
+      return { pases: r.pases, venta: r.venta };
+    }),
+  }));
+  const totalMes = meses.map((_, i) => ({
+    pases: filas.reduce((s, f) => s + f.meses[i].pases, 0),
+    venta: redondear(filas.reduce((s, f) => s + f.meses[i].venta, 0)),
+  }));
+  return { meses, filas, totalMes };
+}
+
+/** Cuánto queda del tope del cliente (negativo = se pasó). Sin tope, null. */
+export const restoDelTope = (o: Orden, venta: number) => (o.tope ? redondear(o.tope - venta) : null);

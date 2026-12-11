@@ -11,9 +11,13 @@ import {
   diaSemana,
   diasDeLaOrden,
   esFinde,
+  gruposDeOrden,
   lineaDeOrden,
   medioVacio,
   mesesDeOrden,
+  nombreProveedor,
+  restoDelTope,
+  resumenPorMes,
   totalesOrden,
   type MedioOrden,
   type Orden,
@@ -76,24 +80,39 @@ export function OrdenPublicidad({
 
   const dias = diasDeLaOrden(o);
   const meses = mesesDeOrden(o.desde, o.hasta);
-  const plazas = [...new Set(o.medios.map(nombrePlaza))];
+  const grupos = gruposDeOrden(o.medios);
+  const plazas = grupos.map((g) => g.plaza);
+  // Subtotal de un grupo (proveedor o provincia): pases, costo y venta de toda la campaña.
+  const subtotal = (medios: MedioOrden[]) => totalesOrden(o, markupDefault, medios);
   const listaProv = `prov-orden-${linea.id}`;
   const listaEmisoras = `emisoras-orden-${linea.id}`;
   const deEmisoras = emisoras.filter((e) => e.clase === "emisora");
   const cambiarEmisora = (m: MedioOrden, texto: string) => {
     const e = buscarEmisora(deEmisoras, texto);
     if (!e) return setMedio(m.id, { radio: texto });
-    setMedio(m.id, { radio: e.nombre, proveedor: e.proveedor, tipo: tipoEmisora(e), ...(!m.plaza.trim() && e.provincia ? { plaza: e.provincia } : {}) });
+    // El proveedor solo se completa si la fila todavía no tiene: así la emisora no se va de debajo de su proveedor.
+    setMedio(m.id, { radio: e.nombre, ...(!nombreProveedor(m) && e.proveedor ? { proveedor: e.proveedor } : {}), tipo: tipoEmisora(e), ...(!m.plaza.trim() && e.provincia ? { plaza: e.provincia } : {}) });
   };
   const sinPases = !o.medios.some((m) => Object.values(m.pases).some((v) => v > 0));
   const conNombre = o.medios.some((m) => m.radio.trim());
 
   const renombrarPlaza = (vieja: string, nueva: string) => cambiar({ medios: o.medios.map((m) => (nombrePlaza(m) === vieja ? { ...m, plaza: nueva } : m)) });
-  const agregarMedio = (plaza: string) => {
-    const delGrupo = o.medios.filter((m) => nombrePlaza(m) === plaza);
-    const nuevo = medioVacio(plaza, delGrupo[delGrupo.length - 1]);
-    // Va al final de su provincia.
+  const renombrarProveedor = (plaza: string, viejo: string, nuevo: string) =>
+    cambiar({ medios: o.medios.map((m) => (nombrePlaza(m) === plaza && nombreProveedor(m) === viejo ? { ...m, proveedor: nuevo || null } : m)) });
+  /** Emisora nueva debajo de las de un proveedor (copia tipo, horario y duración de la última). */
+  const agregarMedio = (plaza: string, proveedor: string) => {
+    const delGrupo = o.medios.filter((m) => nombrePlaza(m) === plaza && nombreProveedor(m) === proveedor);
+    const ultimo = delGrupo[delGrupo.length - 1];
+    const nuevo = { ...medioVacio(plaza, ultimo), proveedor: proveedor || null };
+    const i = ultimo ? o.medios.indexOf(ultimo) : o.medios.map(nombrePlaza).lastIndexOf(plaza);
+    const medios = [...o.medios];
+    medios.splice(i < 0 ? medios.length : i + 1, 0, nuevo);
+    cambiar({ medios });
+  };
+  /** Otro proveedor en la provincia: una fila nueva, sin proveedor, al final de la provincia. */
+  const otroProveedor = (plaza: string) => {
     const i = o.medios.map(nombrePlaza).lastIndexOf(plaza);
+    const nuevo = { ...medioVacio(plaza, o.medios[i]), proveedor: null };
     const medios = [...o.medios];
     medios.splice(i < 0 ? medios.length : i + 1, 0, nuevo);
     cambiar({ medios });
@@ -138,12 +157,11 @@ export function OrdenPublicidad({
           {deEmisoras.map((e) => <option key={e.id} value={e.nombre} label={[tipoEmisora(e) === "tv" ? "TV" : "Radio", e.proveedor, e.provincia].filter(Boolean).join(" · ")} />)}
         </datalist>
         <div className="-mx-3 overflow-x-auto px-3">
-          <table className="w-full min-w-[900px]">
+          <table className="w-full min-w-[860px]">
             <thead>
               <tr>
                 <th className="w-6" />
                 <th className="th">Tipo</th>
-                <th className="th">Proveedor</th>
                 <th className="th">Emisora / programa</th>
                 <th className="th">Horario</th>
                 <th className="th">Durac.<br />(seg.)</th>
@@ -156,80 +174,123 @@ export function OrdenPublicidad({
               </tr>
             </thead>
             <tbody>
-              {plazas.map((plaza) => (
-                <Fragment key={plaza || "sin-provincia"}>
-                  <tr className="bg-zinc-50">
-                    <td colSpan={12} className="td">
+              {grupos.map((g) => {
+                const tp = subtotal(g.proveedores.flatMap((x) => x.medios));
+                const sinProveedor = g.proveedores.some((x) => !x.proveedor);
+                return (
+                <Fragment key={g.plaza || "sin-provincia"}>
+                  {/* Provincia, con el total de todos sus proveedores. */}
+                  <tr className="bg-zinc-100">
+                    <td colSpan={5} className="td">
                       <span className="mr-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Provincia</span>
                       <input
-                        className="input w-64 font-semibold"
+                        className="input w-56 font-semibold"
                         aria-label="Provincia"
                         placeholder="Ej. Santiago del Estero"
-                        defaultValue={plaza}
-                        key={plaza}
-                        onBlur={(e) => e.target.value.trim() !== plaza && renombrarPlaza(plaza, e.target.value.trim())}
+                        defaultValue={g.plaza}
+                        key={g.plaza}
+                        onBlur={(e) => e.target.value.trim() !== g.plaza && renombrarPlaza(g.plaza, e.target.value.trim())}
                       />
                     </td>
+                    <td colSpan={3} className="td text-right text-xs font-semibold text-zinc-600">Total {g.plaza || "de la provincia"}</td>
+                    <td className="td text-right font-semibold tabular-nums">{decimal(tp.pases)}</td>
+                    <td className="td whitespace-nowrap text-right font-semibold tabular-nums">{pesos(tp.costoReal)}</td>
+                    <td className="td whitespace-nowrap text-right font-semibold tabular-nums">{pesos(tp.venta)}</td>
                   </tr>
-                  {o.medios.filter((m) => nombrePlaza(m) === plaza).map((m) => {
-                    const r = calcularMedio(m, o.comisionPct, markupDefault, dias);
+                  {g.proveedores.map((pv) => {
+                    const tv = subtotal(pv.medios);
                     return (
-                      <tr key={m.id}>
-                        <td className="td w-6 pr-0">
-                          {!congelado && (
-                            <button type="button" className="text-zinc-400 hover:text-red-700" aria-label="Quitar medio" title="Quitar" onClick={() => cambiar({ medios: o.medios.filter((x) => x.id !== m.id) })}>✕</button>
-                          )}
-                        </td>
-                        <td className="td">
-                          <select className="input w-[4.75rem]" aria-label="Radio o TV" value={m.tipo ?? "radio"} onChange={(e) => setMedio(m.id, { tipo: e.target.value as "radio" | "tv" })}>
-                            <option value="radio">Radio</option>
-                            <option value="tv">TV</option>
-                          </select>
-                        </td>
-                        <td className="td"><input className="input w-28" list={listaProv} aria-label="Proveedor" title={m.proveedor ?? undefined} placeholder="Elegí o escribí" value={m.proveedor ?? ""} onChange={(e) => setMedio(m.id, { proveedor: e.target.value || null })} /></td>
-                        <td className="td"><input className="input w-24" list={listaEmisoras} aria-label="Emisora / programa" placeholder={m.tipo === "tv" ? "Ej. Canal 7" : "Ej. LA 100"} value={m.radio} onChange={(e) => cambiarEmisora(m, e.target.value)} /></td>
-                        <td className="td"><input className="input w-20" aria-label="Horario" value={m.horario} placeholder="Rotativos" onChange={(e) => setMedio(m.id, { horario: e.target.value })} /></td>
-                        <td className="td"><CampoNumero valor={m.duracion} etiqueta="Duración en segundos" className="input w-14 text-right" onCambio={(v) => setMedio(m.id, { duracion: v })} /></td>
-                        <td className="td"><CampoPesos valor={m.costoSeg} etiqueta="Costo por segundo" className="input w-24 text-right" onCambio={(v) => setMedio(m.id, { costoSeg: v })} /></td>
-                        <td className="td">
-                          {r.manual ? (
-                            <span className="block w-14 px-2 text-right text-sm tabular-nums text-amber-800" title="Sale del precio por segundo escrito a mano">{decimal(r.markup)}</span>
-                          ) : (
-                            <CampoNumero valor={m.markup} etiqueta="Markup (override)" className="input w-14" placeholder={decimal(markupDefault)} onCambio={(v) => setMedio(m.id, { markup: v })} />
-                          )}
-                        </td>
-                        <td className="td">
-                          <div className="flex items-center gap-1">
-                            <CampoPesos
-                              valor={r.ventaSeg}
-                              etiqueta="Venta por segundo"
-                              className={`input w-24 text-right ${r.manual ? "border-amber-300 bg-amber-50 text-amber-900" : ""}`}
-                              onCambio={(v) => setMedio(m.id, { ventaSegManual: v })}
+                      <Fragment key={pv.proveedor || "sin-proveedor"}>
+                        {/* Proveedor: se escribe una vez y vale para todas sus emisoras. */}
+                        <tr className="bg-zinc-50">
+                          <td />
+                          <td colSpan={7} className="td">
+                            <span className="mr-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Proveedor</span>
+                            <input
+                              className="input w-56 font-semibold"
+                              list={listaProv}
+                              aria-label={`Proveedor en ${g.plaza || "la provincia"}`}
+                              placeholder="Elegí o escribí"
+                              defaultValue={pv.proveedor}
+                              key={pv.proveedor}
+                              onBlur={(e) => e.target.value.trim() !== pv.proveedor && renombrarProveedor(g.plaza, pv.proveedor, e.target.value.trim())}
                             />
-                            {r.manual && !congelado && (
-                              <button type="button" className="text-amber-700 hover:text-amber-900" title="Volver al precio calculado con el markup" aria-label="Volver al precio calculado" onClick={() => setMedio(m.id, { ventaSegManual: null })}>↺</button>
-                            )}
-                          </div>
-                        </td>
-                        <td className="td text-right tabular-nums">{decimal(r.pases)}</td>
-                        <td className="td whitespace-nowrap text-right tabular-nums" title={o.comisionPct ? `${pesos(r.costoBruto)} del medio menos ${decimal(o.comisionPct)} % de comisión` : undefined}>{pesos(r.costoReal)}</td>
-                        <td className="td whitespace-nowrap text-right tabular-nums">{pesos(r.venta)}</td>
-                      </tr>
+                          </td>
+                          <td className="td text-right text-sm tabular-nums text-zinc-600">{decimal(tv.pases)}</td>
+                          <td className="td whitespace-nowrap text-right text-sm tabular-nums text-zinc-600">{pesos(tv.costoReal)}</td>
+                          <td className="td whitespace-nowrap text-right text-sm tabular-nums text-zinc-600">{pesos(tv.venta)}</td>
+                        </tr>
+                        {pv.medios.map((m) => {
+                          const r = calcularMedio(m, o.comisionPct, markupDefault, dias);
+                          return (
+                            <tr key={m.id}>
+                              <td className="td w-6 pr-0">
+                                {!congelado && (
+                                  <button type="button" className="text-zinc-400 hover:text-red-700" aria-label="Quitar medio" title="Quitar" onClick={() => cambiar({ medios: o.medios.filter((x) => x.id !== m.id) })}>✕</button>
+                                )}
+                              </td>
+                              <td className="td">
+                                <select className="input w-[4.75rem]" aria-label="Radio o TV" value={m.tipo ?? "radio"} onChange={(e) => setMedio(m.id, { tipo: e.target.value as "radio" | "tv" })}>
+                                  <option value="radio">Radio</option>
+                                  <option value="tv">TV</option>
+                                </select>
+                              </td>
+                              <td className="td"><input className="input w-28" list={listaEmisoras} aria-label="Emisora / programa" placeholder={m.tipo === "tv" ? "Ej. Canal 7" : "Ej. LA 100"} value={m.radio} onChange={(e) => cambiarEmisora(m, e.target.value)} /></td>
+                              <td className="td"><input className="input w-24" aria-label="Horario" value={m.horario} placeholder="Rotativos" onChange={(e) => setMedio(m.id, { horario: e.target.value })} /></td>
+                              <td className="td"><CampoNumero valor={m.duracion} etiqueta="Duración en segundos" className="input w-14 text-right" onCambio={(v) => setMedio(m.id, { duracion: v })} /></td>
+                              <td className="td"><CampoPesos valor={m.costoSeg} etiqueta="Costo por segundo" className="input w-24 text-right" onCambio={(v) => setMedio(m.id, { costoSeg: v })} /></td>
+                              <td className="td">
+                                {r.manual ? (
+                                  <span className="block w-14 px-2 text-right text-sm tabular-nums text-amber-800" title="Sale del precio por segundo escrito a mano">{decimal(r.markup)}</span>
+                                ) : (
+                                  <CampoNumero valor={m.markup} etiqueta="Markup (override)" className="input w-14" placeholder={decimal(markupDefault)} onCambio={(v) => setMedio(m.id, { markup: v })} />
+                                )}
+                              </td>
+                              <td className="td">
+                                <div className="flex items-center gap-1">
+                                  <CampoPesos
+                                    valor={r.ventaSeg}
+                                    etiqueta="Venta por segundo"
+                                    className={`input w-24 text-right ${r.manual ? "border-amber-300 bg-amber-50 text-amber-900" : ""}`}
+                                    onCambio={(v) => setMedio(m.id, { ventaSegManual: v })}
+                                  />
+                                  {r.manual && !congelado && (
+                                    <button type="button" className="text-amber-700 hover:text-amber-900" title="Volver al precio calculado con el markup" aria-label="Volver al precio calculado" onClick={() => setMedio(m.id, { ventaSegManual: null })}>↺</button>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="td text-right tabular-nums">{decimal(r.pases)}</td>
+                              <td className="td whitespace-nowrap text-right tabular-nums" title={o.comisionPct ? `${pesos(r.costoBruto)} del medio menos ${decimal(o.comisionPct)} % de comisión` : undefined}>{pesos(r.costoReal)}</td>
+                              <td className="td whitespace-nowrap text-right tabular-nums">{pesos(r.venta)}</td>
+                            </tr>
+                          );
+                        })}
+                        {!congelado && (
+                          <tr>
+                            <td />
+                            <td colSpan={10} className="td">
+                              <button type="button" className="btn-sec" onClick={() => agregarMedio(g.plaza, pv.proveedor)}>+ Otra emisora {pv.proveedor ? `de ${pv.proveedor}` : "de este proveedor"}</button>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
                     );
                   })}
                   {!congelado && (
                     <tr>
                       <td />
-                      <td colSpan={11} className="td">
+                      <td colSpan={10} className="td">
                         <div className="flex flex-wrap gap-2">
-                          <button type="button" className="btn-sec" onClick={() => agregarMedio(plaza)}>+ Otra emisora en {plaza || "esta provincia"}</button>
-                          {plaza === plazas[plazas.length - 1] && <button type="button" className="btn-sec" onClick={otraProvincia}>+ Otra provincia</button>}
+                          {/* Con un proveedor sin nombre todavía, primero se completa ese. */}
+                          {!sinProveedor && <button type="button" className="btn-sec" onClick={() => otroProveedor(g.plaza)}>+ Otro proveedor en {g.plaza || "esta provincia"}</button>}
+                          {g.plaza === plazas[plazas.length - 1] && <button type="button" className="btn-sec" onClick={otraProvincia}>+ Otra provincia</button>}
                         </div>
                       </td>
                     </tr>
                   )}
                 </Fragment>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -241,6 +302,7 @@ export function OrdenPublicidad({
         </p>
       </fieldset>
 
+      {conNombre && meses.length > 1 && <ResumenPorMes orden={o} markupDefault={markupDefault} />}
       {conNombre ? (
         <Calendario orden={o} markupDefault={markupDefault} meses={meses} congelado={congelado} plazas={plazas} setMedios={(medios) => cambiar({ medios })} />
       ) : (
@@ -280,10 +342,11 @@ export function ResumenOrden({
 }) {
   const markupDefault = params.markupTramo ?? params.markupDefault;
   const t = totalesOrden(o, markupDefault);
-  const cambiar = (comisionPct: number) => {
-    const nueva = { ...o, comisionPct };
+  const cambiar = (cambios: Partial<Orden>) => {
+    const nueva = { ...o, ...cambios };
     setLinea(linea.id, { ...lineaDeOrden(nueva, markupDefault), orden_publicidad: nueva });
   };
+  const resto = restoDelTope(o, t.venta);
   const archivo = (sufijo: string) => `Orden de publicidad${o.campana.trim() ? ` - ${o.campana.trim()}` : ""} - ${sufijo}`.replace(/[\\/:*?"<>|]/g, "-");
   const descargarCliente = () => descargarBytes(archivo("cliente"), crearExcelOrden(o, "cliente", { marca, markupDefault }));
   const descargarProveedor = () => descargarBytes(archivo("proveedor"), crearExcelOrden(o, "proveedor", { marca, markupDefault }));
@@ -297,12 +360,30 @@ export function ResumenOrden({
           <span className="block text-[11px] text-zinc-500">la da el proveedor, puede variar</span>
         </span>
         <fieldset disabled={congelado} className="flex items-center gap-1">
-          <CampoNumero valor={o.comisionPct || null} etiqueta="Comisión de agencia %" className="input w-16 text-right" placeholder="0" onCambio={(v) => cambiar(Math.min(100, v ?? 0))} />
+          <CampoNumero valor={o.comisionPct || null} etiqueta="Comisión de agencia %" className="input w-16 text-right" placeholder="0" onCambio={(v) => cambiar({ comisionPct: Math.min(100, v ?? 0) })} />
           <span className="text-zinc-500">%</span>
         </fieldset>
       </div>
       {o.comisionPct > 0 && <Fila label="Comisión sobre el costo" valor={`− ${pesos(t.comision)}`} />}
       <Fila label="Pases · segundos" valor={`${decimal(t.pases)} · ${decimal(t.segundos)}"`} />
+      {/* Tope del cliente: cuánto quiere gastar en este plan (venta sin IVA). Verde mientras alcanza, rojo si se pasa. */}
+      <div className={`mt-1 rounded-md border px-3 py-2 text-[13px] ${resto == null ? "border-zinc-200" : resto >= 0 ? "border-emerald-300 bg-emerald-50" : "border-red-300 bg-red-50"}`}>
+        <p className={`text-[11px] font-semibold uppercase tracking-wide ${resto == null ? "text-zinc-500" : resto >= 0 ? "text-emerald-800" : "text-red-700"}`}>Tope del cliente (sin IVA)</p>
+        <fieldset disabled={congelado}>
+          <CampoPesos valor={o.tope ?? null} etiqueta="Tope del cliente, sin IVA" className="input mt-1 bg-white text-right" placeholder="Opcional" onCambio={(v) => cambiar({ tope: v && v > 0 ? v : null })} />
+        </fieldset>
+        {resto != null && (
+          <>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-zinc-200" aria-hidden>
+              <div className={`h-full ${resto >= 0 ? "bg-emerald-700" : "bg-red-700"}`} style={{ width: `${Math.min(100, (t.venta / o.tope!) * 100)}%` }} />
+            </div>
+            <div className="mt-1 flex justify-between gap-2"><span title="Venta de este plan de medios, sin IVA">Usado</span><span className="whitespace-nowrap tabular-nums">{pesos(t.venta)}</span></div>
+            <p className={resto >= 0 ? "text-emerald-800" : "font-medium text-red-700"}>
+              {resto >= 0 ? "Te quedan" : "Te pasaste"} <b className="tabular-nums">{pesos(Math.abs(resto))}</b>
+            </p>
+          </>
+        )}
+      </div>
       <div className="flex flex-col gap-1.5 pt-1">
         <button type="button" className="btn-sec" onClick={descargarCliente} disabled={!o.medios.length}>⬇ Descarga cliente</button>
         <button type="button" className="btn-sec" onClick={descargarProveedor} disabled={!o.medios.length}>⬇ Descarga proveedor</button>
@@ -417,7 +498,7 @@ function Calendario({
                 {plazas.length > 1 && (
                   <tr><td colSpan={mes.dias.length + 4} className="border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-semibold">{plaza || "Sin provincia"}</td></tr>
                 )}
-                {o.medios.filter((m) => nombrePlaza(m) === plaza).map((m) => (
+                {gruposDeOrden(o.medios).find((g) => g.plaza === plaza)!.proveedores.flatMap((x) => x.medios).map((m) => (
                   <tr key={m.id} className={elegido === m.id ? "bg-sky-50" : ""}>
                     <td className={`cursor-pointer border border-zinc-200 px-2 py-0.5 ${fijo} ${elegido === m.id ? "!bg-sky-50" : ""}`} title="Elegir para los atajos" onClick={() => setElegido(m.id)}>{m.radio || <span className="text-zinc-400">Sin nombre</span>}</td>
                     {mes.dias.map((d) => (
@@ -452,6 +533,59 @@ function Calendario({
               <td className="border border-zinc-200 px-2 py-0.5 text-right font-bold tabular-nums">{total(mes.dias)}</td>
               <td className="whitespace-nowrap border border-zinc-200 bg-zinc-100 px-2 py-0.5 text-right font-bold tabular-nums">{pesos(plataMes.costo)}</td>
               <td className="whitespace-nowrap border border-zinc-200 bg-zinc-100 px-2 py-0.5 text-right font-bold tabular-nums text-emerald-700">{pesos(plataMes.venta)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function Celda({ pases, venta, fuerte }: { pases: number; venta: number; fuerte?: boolean }) {
+  return (
+    <td className={`whitespace-nowrap border-b border-zinc-100 px-3 py-1.5 text-right tabular-nums ${fuerte ? "font-semibold" : ""}`}>
+      {decimal(pases)} <span className="text-xs font-normal text-zinc-500">pases</span>
+      <span className="block text-emerald-700">{pesos(venta)}</span>
+    </td>
+  );
+}
+
+/** Cada emisora con sus pases y su venta de cada mes (sin ir pestaña por pestaña), y el total de cada mes. */
+function ResumenPorMes({ orden: o, markupDefault }: { orden: Orden; markupDefault: number }) {
+  const r = resumenPorMes(o, markupDefault);
+  const orden = gruposDeOrden(o.medios).flatMap((g) => g.proveedores.flatMap((x) => x.medios.map((m) => m.id)));
+  const filas = [...r.filas].sort((a, b) => orden.indexOf(a.medio.id) - orden.indexOf(b.medio.id));
+  const total = { pases: r.totalMes.reduce((s, x) => s + x.pases, 0), venta: r.totalMes.reduce((s, x) => s + x.venta, 0) };
+  return (
+    <div className="space-y-1">
+      <h3 className="text-sm font-medium">Resumen por mes</h3>
+      <div className="-mx-3 overflow-x-auto px-3">
+        <table className="text-sm">
+          <thead>
+            <tr>
+              <th className="th">Emisora</th>
+              {r.meses.map((m) => <th key={m.clave} className="th text-right">{m.nombre.slice(0, 3)}</th>)}
+              <th className="th text-right">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filas.map((f) => {
+              const t = { pases: f.meses.reduce((s, x) => s + x.pases, 0), venta: f.meses.reduce((s, x) => s + x.venta, 0) };
+              return (
+                <tr key={f.medio.id}>
+                  <td className="border-b border-zinc-100 px-3 py-1.5">
+                    <span className="font-medium">{f.medio.radio || <span className="text-zinc-400">Sin nombre</span>}</span>
+                    <span className="block text-xs text-zinc-500">{[f.medio.proveedor, f.medio.plaza].filter((x) => x?.trim()).join(" · ")}</span>
+                  </td>
+                  {f.meses.map((x, i) => <Celda key={i} {...x} />)}
+                  <Celda {...t} fuerte />
+                </tr>
+              );
+            })}
+            <tr className="border-t-2 border-zinc-200">
+              <td className="px-3 py-1.5 font-semibold">Total</td>
+              {r.totalMes.map((x, i) => <Celda key={i} {...x} fuerte />)}
+              <Celda {...total} fuerte />
             </tr>
           </tbody>
         </table>

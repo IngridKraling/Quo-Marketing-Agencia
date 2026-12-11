@@ -63,6 +63,8 @@ const ordenSchema = z.object({
   desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Completá la fecha de inicio de la orden"),
   hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Completá la fecha de fin de la orden"),
   comisionPct: z.number().min(0, "La comisión no puede ser negativa").max(100, "La comisión no puede pasar el 100 %"),
+  /** Tope del cliente para el plan (venta sin IVA). */
+  tope: z.number().min(0, "El tope no puede ser negativo").nullable().optional(),
   medios: z.array(medioOrdenSchema),
 });
 

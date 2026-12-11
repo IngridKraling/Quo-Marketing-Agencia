@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aplicarPatron, calcularMedio, copiarMes, lineaDeOrden, mesesDeOrden, totalesOrden, type MedioOrden, type Orden } from "./orden-publicidad";
+import { aplicarPatron, calcularMedio, copiarMes, gruposDeOrden, lineaDeOrden, mesesDeOrden, restoDelTope, resumenPorMes, totalesOrden, type MedioOrden, type Orden } from "./orden-publicidad";
 
 const medio = (x: Partial<MedioOrden>): MedioOrden => ({
   id: "m", plaza: "Santiago", proveedor: "Grupo Norte", radio: "LA 100", horario: "Rotativos", duracion: 17, costoSeg: 175,
@@ -45,5 +45,32 @@ describe("orden de publicidad", () => {
     expect(l.proveedor).toBe("Grupo Norte");
     expect(l.cotizacion_total).toBe(164368.75);
     expect(Math.round(l.cotizacion_total * l.markup! * 100) / 100).toBe(t.venta);
+  });
+
+  it("agrupa por provincia y proveedor, aunque las emisoras estén salteadas", () => {
+    const g = gruposDeOrden([
+      medio({ id: "a", radio: "LA 100" }),
+      medio({ id: "b", proveedor: "Panorama", radio: "MITRE" }),
+      medio({ id: "c", proveedor: " Grupo Norte ", radio: "MUJER" }),
+      medio({ id: "d", plaza: "Tucumán", proveedor: null, radio: "X" }),
+    ]);
+    expect(g.map((p) => [p.plaza, p.proveedores.map((x) => [x.proveedor, x.medios.map((m) => m.id)])])).toEqual([
+      ["Santiago", [["Grupo Norte", ["a", "c"]], ["Panorama", ["b"]]]],
+      ["Tucumán", [["", ["d"]]]],
+    ]);
+  });
+
+  it("resumen por mes y tope del cliente", () => {
+    const o: Orden = {
+      campana: "", desde: "2026-09-29", hasta: "2026-10-01", comisionPct: 0, tope: 10000,
+      medios: [medio({ costoSeg: 100, duracion: 10, pases: { "2026-09-29": 2, "2026-10-01": 1 } })],
+    };
+    const r = resumenPorMes(o, 2);
+    expect(r.meses.map((m) => m.clave)).toEqual(["2026-09", "2026-10"]);
+    expect(r.filas[0].meses).toEqual([{ pases: 2, venta: 4000 }, { pases: 1, venta: 2000 }]);
+    expect(r.totalMes).toEqual([{ pases: 2, venta: 4000 }, { pases: 1, venta: 2000 }]);
+    expect(restoDelTope(o, 6000)).toBe(4000);
+    expect(restoDelTope(o, 12000)).toBe(-2000);
+    expect(restoDelTope({ ...o, tope: null }, 6000)).toBeNull();
   });
 });
