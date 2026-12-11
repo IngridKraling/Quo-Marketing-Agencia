@@ -13,3 +13,8 @@
   .th { @apply px-2 py-2 text-left text-xs font-medium uppercase tracking-wide text-zinc-500; }
   .td { @apply border-t border-zinc-100 px-2 py-2 text-sm; }
 }
+
+/* Documento para el cliente (Vista cliente): márgenes de párrafos y viñetas como en la carta. */
+.documento-cliente p { margin: 0 0 0.9em; }
+.documento-cliente ul { list-style: disc; padding-left: 2.2em; margin: 0 0 0.6em; }
+.documento-cliente ol { list-style: decimal; padding-left: 2.2em; margin: 0 0 0.6em; }

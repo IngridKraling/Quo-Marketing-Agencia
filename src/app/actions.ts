@@ -102,6 +102,9 @@ const presupuestoSchema = z.object({
   responsable: textoOpc,
   fecha_elaboracion: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Completá la fecha de elaboración"),
   fecha_evento: textoOpc,
+  /** Último día del evento cuando dura varios días (vacío = un solo día). */
+  fecha_evento_hasta: textoOpc.optional(),
+  lugar: textoOpc.optional(),
   /** Se completa sola al pasar a Enviado; se puede corregir a mano. */
   fecha_envio: textoOpc.optional(),
   notas: textoOpc,
@@ -1330,4 +1333,39 @@ export async function cerrarSesion() {
   const supabase = await createClient();
   await supabase.auth.signOut();
   redirect("/login");
+}
+
+/* ======================= Documento para el cliente ======================= */
+
+/** Guarda el documento editado en Vista cliente (se llama solo, a medida que se escribe). Queda "sin terminar". */
+export async function guardarDocumentoCliente(presupuestoId: string, html: string, firma: string): Promise<Resultado> {
+  if (!z.string().uuid().safeParse(presupuestoId).success) return error("Presupuesto inválido");
+  if (html.length > 1_000_000) return error("El documento es demasiado grande");
+  const supabase = await db();
+  const { error: e } = await supabase
+    .from("documentos_cliente")
+    .upsert({ presupuesto_id: presupuestoId, html, firma, terminado: false, updated_at: new Date().toISOString() });
+  if (e) return error(e.message);
+  revalidatePath("/pendientes");
+  return { ok: true, mensaje: "Guardado" };
+}
+
+/** Al descargarlo (PDF o Word) deja de estar pendiente. */
+export async function terminarDocumentoCliente(presupuestoId: string): Promise<Resultado> {
+  if (!z.string().uuid().safeParse(presupuestoId).success) return error("Presupuesto inválido");
+  const supabase = await db();
+  const { error: e } = await supabase.from("documentos_cliente").update({ terminado: true }).eq("presupuesto_id", presupuestoId);
+  if (e) return error(e.message);
+  revalidatePath("/pendientes");
+  return { ok: true, mensaje: "Listo" };
+}
+
+/** "Volver al original": borra lo editado; el documento se vuelve a armar con los datos del presupuesto. */
+export async function borrarDocumentoCliente(presupuestoId: string): Promise<Resultado> {
+  if (!z.string().uuid().safeParse(presupuestoId).success) return error("Presupuesto inválido");
+  const supabase = await db();
+  const { error: e } = await supabase.from("documentos_cliente").delete().eq("presupuesto_id", presupuestoId);
+  if (e) return error(e.message);
+  revalidatePath("/pendientes");
+  return { ok: true, mensaje: "Volvió al original" };
 }

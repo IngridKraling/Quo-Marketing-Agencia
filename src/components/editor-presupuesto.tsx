@@ -426,9 +426,40 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                 </div>
               </div>
             ) : cat.areas.find((a) => a.id === p.area_id)?.conEvento !== false && (
-              <label className="text-sm">Fecha del evento
-                <input type="date" min={PRIMER_DIA} disabled={congelado} className="input mt-1" value={p.fecha_evento ?? ""} onChange={(e) => set("fecha_evento", e.target.value || null)} />
-              </label>
+              <>
+                <div className="text-sm">Fecha del evento
+                  <div className="mt-1 flex items-center gap-2">
+                    <input
+                      type="date"
+                      min={PRIMER_DIA}
+                      disabled={congelado}
+                      aria-label="Fecha del evento"
+                      className="input min-w-0"
+                      value={p.fecha_evento ?? ""}
+                      onChange={(e) => {
+                        const desde = e.target.value || null;
+                        set("fecha_evento", desde);
+                        // El "hasta" nunca queda antes del "desde".
+                        if (!desde || (p.fecha_evento_hasta && p.fecha_evento_hasta <= desde)) set("fecha_evento_hasta", null);
+                      }}
+                    />
+                    <span className="text-zinc-500">a</span>
+                    <input
+                      type="date"
+                      disabled={congelado || !p.fecha_evento}
+                      aria-label="Último día del evento"
+                      title="Si dura varios días, el último. Si es un solo día, dejalo vacío."
+                      className="input min-w-0"
+                      min={p.fecha_evento ?? PRIMER_DIA}
+                      value={p.fecha_evento_hasta ?? ""}
+                      onChange={(e) => set("fecha_evento_hasta", e.target.value && p.fecha_evento && e.target.value > p.fecha_evento ? e.target.value : null)}
+                    />
+                  </div>
+                </div>
+                <label className="text-sm">Lugar <span className="text-zinc-400">(opcional)</span>
+                  <input disabled={congelado} className="input mt-1" placeholder="Ej. San Lorenzo, Salta" value={p.lugar ?? ""} onChange={(e) => set("lugar", e.target.value || null)} />
+                </label>
+              </>
             )}
             {(estado === "enviado" || p.fecha_envio) && (
               <label className="text-sm">Fecha de envío

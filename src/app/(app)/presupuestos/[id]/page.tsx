@@ -145,6 +145,8 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
           responsable: p.responsable,
           fecha_elaboracion: p.fecha_elaboracion,
           fecha_evento: p.fecha_evento,
+          fecha_evento_hasta: (p.fecha_evento_hasta as string | null | undefined) ?? null,
+          lugar: (p.lugar as string | null | undefined) ?? null,
           fecha_envio: p.fecha_envio,
           notas: p.notas,
           lineas: lineas.map((l) => ({
