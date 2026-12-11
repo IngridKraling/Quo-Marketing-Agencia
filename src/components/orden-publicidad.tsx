@@ -138,7 +138,7 @@ export function OrdenPublicidad({
           {deEmisoras.map((e) => <option key={e.id} value={e.nombre} label={[tipoEmisora(e) === "tv" ? "TV" : "Radio", e.proveedor, e.provincia].filter(Boolean).join(" · ")} />)}
         </datalist>
         <div className="-mx-3 overflow-x-auto px-3">
-          <table className="w-full min-w-[980px]">
+          <table className="w-full min-w-[900px]">
             <thead>
               <tr>
                 <th className="w-6" />
@@ -186,7 +186,7 @@ export function OrdenPublicidad({
                             <option value="tv">TV</option>
                           </select>
                         </td>
-                        <td className="td"><input className="input w-32" list={listaProv} aria-label="Proveedor" title={m.proveedor ?? undefined} placeholder="Elegí o escribí" value={m.proveedor ?? ""} onChange={(e) => setMedio(m.id, { proveedor: e.target.value || null })} /></td>
+                        <td className="td"><input className="input w-28" list={listaProv} aria-label="Proveedor" title={m.proveedor ?? undefined} placeholder="Elegí o escribí" value={m.proveedor ?? ""} onChange={(e) => setMedio(m.id, { proveedor: e.target.value || null })} /></td>
                         <td className="td"><input className="input w-24" list={listaEmisoras} aria-label="Emisora / programa" placeholder={m.tipo === "tv" ? "Ej. Canal 7" : "Ej. LA 100"} value={m.radio} onChange={(e) => cambiarEmisora(m, e.target.value)} /></td>
                         <td className="td"><input className="input w-20" aria-label="Horario" value={m.horario} placeholder="Rotativos" onChange={(e) => setMedio(m.id, { horario: e.target.value })} /></td>
                         <td className="td"><CampoNumero valor={m.duracion} etiqueta="Duración en segundos" className="input w-14 text-right" onCambio={(v) => setMedio(m.id, { duracion: v })} /></td>

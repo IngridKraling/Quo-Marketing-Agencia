@@ -59,13 +59,17 @@ const COLUMNAS: { col: Columna; titulo: string; numero?: boolean }[] = [
   { col: "responsable", titulo: "Responsable" },
   { col: "area", titulo: "Área" },
   { col: "fechaElaboracion", titulo: "Elaboración" },
-  { col: "fechaEvento", titulo: "Evento / certificación" },
+  { col: "fechaEvento", titulo: "Evento" },
   { col: "estado", titulo: "Estado" },
   { col: "ejecucion", titulo: "Ejecución" },
   { col: "costo", titulo: "Costo", numero: true },
   { col: "venta", titulo: "Venta", numero: true },
   { col: "costoReal", titulo: "Costo real", numero: true },
 ];
+
+/** Columnas que se muestran dentro de otra (el área debajo del proyecto, el evento debajo de la elaboración). */
+const JUNTO_A: Partial<Record<Columna, Columna>> = { area: "titulo", fechaEvento: "fechaElaboracion", costoReal: "costo" };
+const COLUMNAS_VISIBLES = COLUMNAS.filter(({ col }) => !JUNTO_A[col]).length;
 
 const FACTURACION_TEXTO = { pendiente: "Pendiente", parcial: "Facturado en parte", facturado: "Facturado" } as const;
 /** Columnas del Excel: lo mismo que la tabla, con cliente y marca separados y las fechas de envío y certificación. */
@@ -293,17 +297,28 @@ export function TablaPresupuestos({
       </div>
 
       <div className="card overflow-x-auto p-0">
-        <table className="w-full min-w-[1400px]">
+        {/* Para que entre sin barra al costado: el área va debajo del proyecto y las dos fechas en una columna. */}
+        <table className="w-full min-w-[1000px]">
           <thead>
             <tr>
-              {COLUMNAS.map(({ col, titulo, numero }) => (
-                <th key={col} className="th text-center" aria-sort={orden?.col === col ? (orden.asc ? "ascending" : "descending") : undefined}>
-                  <button type="button" className="inline-flex items-center justify-center gap-1 text-center uppercase hover:text-zinc-900" onClick={() => ordenarPor(col, numero)}>
-                    {titulo}
-                    <span className={orden?.col === col ? "text-zinc-900" : "text-zinc-300"}>{orden?.col === col ? (orden.asc ? "▲" : "▼") : "↕"}</span>
-                  </button>
-                </th>
-              ))}
+              {COLUMNAS.filter(({ col }) => !JUNTO_A[col]).map(({ col }) => {
+                const juntas = [col, ...COLUMNAS.filter((c) => JUNTO_A[c.col] === col).map((c) => c.col)];
+                return (
+                  <th key={col} className="th text-center" aria-sort={juntas.includes(orden?.col as Columna) ? (orden!.asc ? "ascending" : "descending") : undefined}>
+                    <span className="inline-flex flex-col items-center gap-0.5">
+                      {juntas.map((c) => {
+                        const { titulo, numero } = COLUMNAS.find((x) => x.col === c)!;
+                        return (
+                          <button key={c} type="button" className="inline-flex items-center justify-center gap-1 text-center uppercase hover:text-zinc-900" onClick={() => ordenarPor(c, numero)}>
+                            {titulo}
+                            <span className={orden?.col === c ? "text-zinc-900" : "text-zinc-300"}>{orden?.col === c ? (orden.asc ? "▲" : "▼") : "↕"}</span>
+                          </button>
+                        );
+                      })}
+                    </span>
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
@@ -317,15 +332,14 @@ export function TablaPresupuestos({
                     {(n.cliente_id && nombres.clientes[n.cliente_id]) || "—"}
                     {n.marca && <span className="text-zinc-500"> · {n.marca}</span>}
                   </td>
-                  <td className="td min-w-64 font-medium">
+                  <td className="td min-w-44 font-medium">
                     {n.titulo || <i className="font-normal text-zinc-500">sin nombre</i>}
                     <span className="ml-2 whitespace-nowrap rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-900">a medias · sin guardar</span>
+                    {n.area_id && <span className="mt-1 block font-normal"><EtiquetaArea nombre={nombres.areas[n.area_id]} color={nombres.coloresArea?.[n.area_id]} /></span>}
                   </td>
                   <td className="td">{n.responsable ?? "—"}</td>
-                  <td className="td"><EtiquetaArea nombre={n.area_id ? nombres.areas[n.area_id] : null} color={n.area_id ? nombres.coloresArea?.[n.area_id] : null} /></td>
-                  <td className="td whitespace-nowrap">{fecha(n.fecha_elaboracion)}</td>
-                  <td className="td whitespace-nowrap">{fecha(n.fecha_evento)}</td>
-                  <td className="td whitespace-nowrap text-xs text-amber-900" colSpan={2}>
+                  <td className="td whitespace-nowrap"><Fechas elaboracion={n.fecha_elaboracion ?? null} evento={n.fecha_evento ?? null} certificacion={null} /></td>
+                  <td className="td text-xs text-amber-900" colSpan={2}>
                     Empezado el {fechaHora(n.guardadoEn)} ·{" "}
                     <button
                       type="button"
@@ -338,7 +352,7 @@ export function TablaPresupuestos({
                       Descartar
                     </button>
                   </td>
-                  <td className="td text-right text-zinc-400" colSpan={3}>—</td>
+                  <td className="td text-right text-zinc-400" colSpan={2}>—</td>
                 </tr>
               );
             })()}
@@ -350,20 +364,17 @@ export function TablaPresupuestos({
               >
                 <td className={`td whitespace-nowrap font-mono text-xs ${sinGuardar.borradores[p.id] ? "border-l-4 border-l-amber-400" : ""}`}><Link className="hover:underline" href={`/presupuestos/${p.id}`}>{p.codigo}</Link></td>
                 <td className="td">{p.cliente ?? "—"}{p.marca && <span className="text-zinc-500"> · {p.marca}</span>}</td>
-                <td className="td min-w-64 font-medium">
+                <td className="td min-w-44 font-medium">
                   {p.titulo}
                   {sinGuardar.borradores[p.id] && (
                     <span className="ml-2 whitespace-nowrap rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-900" title="Hay cambios sin guardar en este navegador: abrilo y tocá Guardar borrador">
                       a medias · cambios sin guardar
                     </span>
                   )}
+                  {p.area && <span className="mt-1 block font-normal"><EtiquetaArea nombre={p.area} color={p.areaColor} /></span>}
                 </td>
                 <td className="td">{p.responsable ?? "—"}</td>
-                <td className="td"><EtiquetaArea nombre={p.area} color={p.areaColor} /></td>
-                <td className="td whitespace-nowrap">{fecha(p.fechaElaboracion)}</td>
-                <td className="td whitespace-nowrap">
-                  {p.fechaEvento || !p.fechaCertificacion ? fecha(p.fechaEvento) : <span title="Fecha de certificación">Cert. {fecha(p.fechaCertificacion)}</span>}
-                </td>
+                <td className="td whitespace-nowrap"><Fechas elaboracion={p.fechaElaboracion} evento={p.fechaEvento} certificacion={p.fechaCertificacion} /></td>
                 {(() => {
                   const actual = estados[p.id] ?? p.estado;
                   const comercial = estadoComercial(actual);
@@ -373,7 +384,7 @@ export function TablaPresupuestos({
                     <>
                       <td className="td whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <select
-                          className={`${clase} ${COLOR_ESTADO[comercial]}`}
+                          className={`${clase} w-28 ${COLOR_ESTADO[comercial]}`}
                           value={comercial}
                           disabled={guardando}
                           aria-label={`Estado de ${p.codigo ?? p.titulo}`}
@@ -396,7 +407,7 @@ export function TablaPresupuestos({
                           const dias = diasEntre(p.fechaEnvio, hoy());
                           const sinRespuesta = dias >= DIAS_SIN_RESPUESTA;
                           return (
-                            <span className={`block text-[11px] ${sinRespuesta ? "font-semibold text-red-700" : "text-zinc-500"}`} title={`Enviado el ${fecha(p.fechaEnvio)}`}>
+                            <span className={`block whitespace-normal text-[11px] ${sinRespuesta ? "font-semibold text-red-700" : "text-zinc-500"}`} title={`Enviado el ${fecha(p.fechaEnvio)}`}>
                               {textoDias(dias)}{sinRespuesta ? " · sin respuesta" : ""}
                             </span>
                           );
@@ -428,20 +439,18 @@ export function TablaPresupuestos({
                     </>
                   );
                 })()}
-                <td className="td text-right tabular-nums">{pesos(p.costo)}</td>
-                <td className="td text-right tabular-nums">{pesos(p.venta)}</td>
-                <td className="td text-right tabular-nums">
-                  {p.costoReal != null ? (
-                    <Link className="hover:underline" href={`/presupuestos/${p.id}/costos`} onClick={(e) => e.stopPropagation()}>{pesos(p.costoReal)}</Link>
-                  ) : (
-                    <span className="text-zinc-400">—</span>
+                <td className="td whitespace-nowrap text-right tabular-nums">
+                  {pesos(p.costo)}
+                  {p.costoReal != null && (
+                    <Link className="block text-xs text-zinc-500 hover:underline" href={`/presupuestos/${p.id}/costos`} onClick={(e) => e.stopPropagation()} title="Costo real">Real {pesos(p.costoReal)}</Link>
                   )}
                 </td>
+                <td className="td whitespace-nowrap text-right tabular-nums">{pesos(p.venta)}</td>
               </tr>
             ))}
             {!visibles.length && (
               <tr>
-                <td colSpan={COLUMNAS.length} className="td py-6 text-center text-sm text-zinc-500">
+                <td colSpan={COLUMNAS_VISIBLES} className="td py-6 text-center text-sm text-zinc-500">
                   {filas.length ? "Ningún presupuesto coincide con los filtros." : "Todavía no hay presupuestos guardados."}
                 </td>
               </tr>
@@ -450,15 +459,26 @@ export function TablaPresupuestos({
           {visibles.length > 1 && (
             <tfoot>
               <tr className="border-t border-zinc-200 font-semibold">
-                <td className="td" colSpan={9}>Total de lo que se ve</td>
+                <td className="td" colSpan={7}>Total de lo que se ve</td>
                 <td className="td text-right tabular-nums">{pesos(totalCosto)}</td>
                 <td className="td text-right tabular-nums">{pesos(totalVenta)}</td>
-                <td className="td" colSpan={2} />
               </tr>
             </tfoot>
           )}
         </table>
       </div>
     </div>
+  );
+}
+
+/** Elaboración y, debajo, el evento (o la certificación en Trade). */
+function Fechas({ elaboracion, evento, certificacion }: { elaboracion: string | null; evento: string | null; certificacion: string | null }) {
+  return (
+    <>
+      {fecha(elaboracion)}
+      <span className="block text-xs text-zinc-500">
+        {evento || !certificacion ? <>Evento {fecha(evento)}</> : <span title="Fecha de certificación">Cert. {fecha(certificacion)}</span>}
+      </span>
+    </>
   );
 }

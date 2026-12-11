@@ -72,15 +72,18 @@ type Columna = "periodo" | "area" | "cliente" | "marca" | "detalle" | "importe" 
 const COLUMNAS: { col: Columna; titulo: string; clase?: string; numero?: boolean }[] = [
   { col: "periodo", titulo: "Período", clase: "w-24" },
   { col: "area", titulo: "Área" },
-  { col: "cliente", titulo: "Cliente", clase: "min-w-40" },
-  { col: "marca", titulo: "Marca", clase: "min-w-36" },
-  { col: "detalle", titulo: "Detalle", clase: "min-w-56" },
+  { col: "cliente", titulo: "Cliente", clase: "min-w-36" },
+  { col: "marca", titulo: "Marca" },
+  { col: "detalle", titulo: "Detalle", clase: "min-w-48" },
   { col: "importe", titulo: "Importe neto", numero: true },
   { col: "oc", titulo: "OC N°", clase: "w-32" },
   { col: "fc", titulo: "FC N°", clase: "w-36" },
   { col: "fcEnviada", titulo: "FC enviada", clase: "w-24" },
   { col: "pagada", titulo: "Estado de pago", clase: "w-28" },
 ];
+
+/** Columnas que se muestran dentro de otra (marca y área debajo del cliente), para que la tabla entre sin barra al costado. */
+const JUNTO_A: Partial<Record<Columna, Columna>> = { marca: "cliente", area: "cliente" };
 
 /** Valor con el que se ordena cada columna (null = sin dato, va siempre al final). */
 function valorOrden(f: FilaFactura, col: Columna): string | number | null {
@@ -410,17 +413,27 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
       </div>
 
       <div className="card overflow-x-auto p-0">
-        <table className="w-full min-w-[1620px]">
+        <table className="w-full min-w-[1000px]">
           <thead>
             <tr>
-              {COLUMNAS.map(({ col, titulo, clase, numero }) => (
-                <th key={col} className={`th text-center ${clase ?? ""}`} aria-sort={orden?.col === col ? (orden.asc ? "ascending" : "descending") : undefined}>
-                  <button type="button" className="inline-flex items-center justify-center gap-1 text-center uppercase hover:text-zinc-900" onClick={() => ordenarPor(col, numero)}>
-                    {titulo}
-                    <span className={orden?.col === col ? "text-zinc-900" : "text-zinc-300"}>{orden?.col === col ? (orden.asc ? "▲" : "▼") : "↕"}</span>
-                  </button>
-                </th>
-              ))}
+              {COLUMNAS.filter(({ col }) => !JUNTO_A[col]).map(({ col, clase }) => {
+                const juntas = [col, ...(Object.keys(JUNTO_A) as Columna[]).filter((c) => JUNTO_A[c] === col)];
+                return (
+                  <th key={col} className={`th text-center ${clase ?? ""}`} aria-sort={juntas.includes(orden?.col as Columna) ? (orden!.asc ? "ascending" : "descending") : undefined}>
+                    <span className="inline-flex flex-col items-center gap-0.5">
+                      {juntas.map((c) => {
+                        const { titulo, numero } = COLUMNAS.find((x) => x.col === c)!;
+                        return (
+                          <button key={c} type="button" className="inline-flex items-center justify-center gap-1 text-center uppercase hover:text-zinc-900" onClick={() => ordenarPor(c, numero)}>
+                            {titulo}
+                            <span className={orden?.col === c ? "text-zinc-900" : "text-zinc-300"}>{orden?.col === c ? (orden.asc ? "▲" : "▼") : "↕"}</span>
+                          </button>
+                        );
+                      })}
+                    </span>
+                  </th>
+                );
+              })}
               <th className="th text-center">Comentarios</th>
               <th className="th w-24" />
             </tr>
@@ -440,11 +453,11 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                       ))}
                     </select>
                   </td>
-                  <td className="td whitespace-nowrap bg-zinc-50"><EtiquetaArea nombre={f.area} color={f.areaColor} /></td>
                   <td className="td bg-zinc-50">
                     {f.cliente ?? "—"}
+                    {f.marca && <span className="block text-xs text-zinc-500">{f.marca}</span>}
+                    {f.area && <span className="mt-1 block"><EtiquetaArea nombre={f.area} color={f.areaColor} /></span>}
                   </td>
-                  <td className="td bg-zinc-50">{f.marca ?? "—"}</td>
                   <td className="td bg-zinc-50">
                     {partes > 1 && <span className="text-zinc-400">↳ </span>}
                     <span className="font-medium">{f.titulo}</span>{" "}
@@ -465,7 +478,7 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                     {partes > 1 && <span className="mt-1 block text-[11px] text-zinc-500">Escribí el importe de esta parte</span>}
                   </td>
                   <td className="td">
-                    <input className="input min-w-28" aria-label="OC N°" value={f.oc} placeholder="—" onChange={(e) => set(f.id, { oc: e.target.value })} onBlur={() => guardar(f.id)} />
+                    <input className="input min-w-24" aria-label="OC N°" value={f.oc} placeholder="—" onChange={(e) => set(f.id, { oc: e.target.value })} onBlur={() => guardar(f.id)} />
                     {/* Sin OC: cuántas veces se le pidió al cliente (y botón para registrar el pedido de hoy). */}
                     {!f.oc.trim() && !facturada(f) && (
                       <span className="mt-1 block text-[11px] leading-tight">
@@ -507,7 +520,7 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                     </select>
                   </td>
                   <td className="td">
-                    <CampoComentario valor={f.comentarios} onCambio={(v) => set(f.id, { comentarios: v })} onSalir={() => guardar(f.id)} />
+                    <CampoComentario className="input min-w-32" valor={f.comentarios} onCambio={(v) => set(f.id, { comentarios: v })} onSalir={() => guardar(f.id)} />
                   </td>
                   <td className="td whitespace-nowrap text-xs">
                     {!facturada(f) && (
@@ -525,13 +538,13 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
               );
             })}
             {!visibles.length && (
-              <tr><td colSpan={12} className="td py-6 text-center text-sm text-zinc-500">No hay filas con esos filtros.</td></tr>
+              <tr><td colSpan={10} className="td py-6 text-center text-sm text-zinc-500">No hay filas con esos filtros.</td></tr>
             )}
           </tbody>
           {visibles.length > 0 && (
             <tfoot>
               <tr className="border-t border-zinc-200 font-semibold">
-                <td className="td" colSpan={5}>Total de lo que se ve</td>
+                <td className="td" colSpan={3}>Total de lo que se ve</td>
                 <td className="td whitespace-nowrap text-right tabular-nums">{pesos(total)}</td>
                 <td className="td" colSpan={6} />
               </tr>

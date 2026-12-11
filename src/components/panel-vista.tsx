@@ -7,7 +7,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { DIAS_SIN_RESPUESTA, decimal, pesos } from "@/lib/formato";
 import { alfabetico } from "@/lib/opciones";
 import { calcularPanel2, type Panel2 } from "@/lib/panel2";
-import { BASES, PRIMER_MES, calcularPanel, nombreMes, sumarMeses, type Base, type Panel, type PanelFactura, type PanelPpto } from "@/lib/panel";
+import { BASES, PRIMER_MES, calcularPanel, nombreMes, sumarMeses, variacion, ventasPorMes, type Base, type Panel, type PanelFactura, type PanelPpto } from "@/lib/panel";
 
 type Area = { id: string; nombre: string; color?: string | null };
 
@@ -38,13 +38,15 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
     cliente: params.get("cliente") ?? "",
     area: params.get("area") ?? "",
     base: (params.get("base") ?? "") in BASES ? (params.get("base") as Base) : "fac",
+    comparar: params.get("comparar") === "1",
   });
   const [mes, setMes] = useState(() => desdeUrl().mes);
   const [cliente, setCliente] = useState(() => desdeUrl().cliente);
   const [area, setArea] = useState(() => desdeUrl().area); // "" = todas
   const [base, setBase] = useState<Base>(() => desdeUrl().base);
+  const [comparar, setComparar] = useState(() => desdeUrl().comparar);
   const consulta = new URLSearchParams(
-    Object.entries({ mes: mes === meses[0] ? "" : mes, area, cliente, base: base === "fac" ? "" : base }).filter((e) => !!e[1]),
+    Object.entries({ mes: mes === meses[0] ? "" : mes, area, cliente, base: base === "fac" ? "" : base, comparar: comparar ? "1" : "" }).filter((e) => !!e[1]),
   ).toString();
   // Si se vuelve con otra URL (la pantalla queda en memoria), se toma lo que dice la URL.
   const [url, setUrl] = useState(params.toString());
@@ -56,6 +58,7 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
       setCliente(d.cliente);
       setArea(d.area);
       setBase(d.base);
+      setComparar(d.comparar);
     }
   }
   useEffect(() => {
@@ -78,6 +81,18 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
     () => (area ? [] : areasUsadas.map((a) => ({ a, panel: calcularPanel(delCliente.filter((p) => p.areaId === a.id), facturas, base, mes, hoy) }))),
     [area, areasUsadas, delCliente, facturas, base, mes, hoy],
   );
+  // Comparar con el año anterior: el mismo mes (y los mismos meses del gráfico) doce meses antes.
+  const mesAnt = sumarMeses(mes, -12);
+  const delFiltro = useMemo(() => delCliente.filter((p) => !area || p.areaId === area), [delCliente, area]);
+  const anterior = useMemo(() => {
+    if (!comparar) return null;
+    const meses12 = panel.serie.map((x) => sumarMeses(x.mes, -12));
+    return {
+      venta: ventasPorMes(delFiltro, facturas, base, [mesAnt])[0],
+      serie: ventasPorMes(delFiltro, facturas, base, meses12),
+      porArea: new Map(areasUsadas.map((a) => [a.id, ventasPorMes(delCliente.filter((p) => p.areaId === a.id), facturas, base, [mesAnt])[0]])),
+    };
+  }, [comparar, panel.serie, delFiltro, delCliente, areasUsadas, facturas, base, mesAnt]);
   const b = BASES[base];
   const nombreArea = area ? areas.find((a) => a.id === area)?.nombre : "Todas las áreas";
 
@@ -115,6 +130,10 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
               ))}
             </div>
           </div>
+          <label className="flex cursor-pointer items-center gap-2 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 has-[:checked]:border-zinc-900 has-[:checked]:bg-zinc-900 has-[:checked]:text-white">
+            <input type="checkbox" className="size-3.5 accent-white" checked={comparar} onChange={(e) => setComparar(e.target.checked)} />
+            Comparar con el año anterior
+          </label>
         </div>
       </div>
       <p className="-mt-2 text-xs text-zinc-500">{b.explicacion}</p>
@@ -134,7 +153,7 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
         ))}
       </nav>
 
-      <Numeros panel={panel} titulo={b.titulo} mes={mes} base={base} filtros={{ area: area ? nombreArea : undefined, cliente: cliente || undefined, volver: consulta ? `/panel?${consulta}` : "/panel" }} />
+      <Numeros panel={panel} anterior={anterior ? { venta: anterior.venta, mes: mesAnt } : null} titulo={b.titulo} mes={mes} base={base} filtros={{ area: area ? nombreArea : undefined, cliente: cliente || undefined, volver: consulta ? `/panel?${consulta}` : "/panel" }} />
 
       {!area && porArea.length > 1 && (
         <section>
@@ -150,6 +169,7 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
                 </div>
                 <p className="mt-1 text-xs text-zinc-500">{b.titulo} en el mes</p>
                 <p className="text-2xl font-bold tabular-nums">{pesos(pa.venta)}</p>
+                {anterior && <p className="text-xs text-zinc-500"><VsAnterior actual={pa.venta} anterior={anterior.porArea.get(a.id) ?? 0} mes={mesAnt} /></p>}
                 <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm">
                   <dt className="text-zinc-500">Pendiente de facturar</dt><dd className="text-right font-medium tabular-nums">{pesos(pa.aFacturar)}</dd>
                   <dt className="text-zinc-500">Sin cobrar</dt><dd className="text-right font-medium tabular-nums">{pesos(pa.aCobrar)}</dd>
@@ -176,6 +196,7 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
               ? [{ id: area, nombre: nombreArea ?? "", color: colorDe(areas, area), valores: panel.serie.map((x) => x.monto) }]
               : porArea.map(({ a, panel: pa }) => ({ id: a.id, nombre: a.nombre, color: colorDe(areas, a.id), valores: pa.serie.map((x) => x.monto) }))
           }
+          anterior={anterior ? { valores: anterior.serie, color: area ? colorDe(areas, area) : "#a1a1aa" } : null}
         />
       </section>
 
@@ -359,7 +380,18 @@ function Tarjeta({ titulo, valor, detalle, alerta, href }: { titulo: string; val
   );
 }
 
-function Numeros({ panel, titulo, mes, base, filtros }: { panel: Panel; titulo: string; mes: string; base: Base; filtros: { area?: string; cliente?: string; volver: string } }) {
+/** "▲ 18 % vs. Dic 25", o aviso si ese mes no tiene datos. */
+function VsAnterior({ actual, anterior, mes }: { actual: number; anterior: number; mes: string }) {
+  const v = variacion(actual, anterior);
+  if (v == null) return <>Sin datos de {nombreMes(mes)} para comparar</>;
+  return (
+    <>
+      <span className={v >= 0 ? "font-semibold text-green-700" : "font-semibold text-red-700"}>{v >= 0 ? "▲" : "▼"} {decimal(Math.abs(v))} %</span> vs. {nombreMes(mes)} ({pesos(anterior)})
+    </>
+  );
+}
+
+function Numeros({ panel, anterior, titulo, mes, base, filtros }: { panel: Panel; anterior: { venta: number; mes: string } | null; titulo: string; mes: string; base: Base; filtros: { area?: string; cliente?: string; volver: string } }) {
   const v = panel.variacionPct;
   // Lo vendido: en Facturación, las facturas de ese período; en Ejecución, los presupuestos con evento/certificación en el mes.
   const finDeMes = `${mes}-${String(new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0).getDate()).padStart(2, "0")}`;
@@ -382,6 +414,7 @@ function Numeros({ panel, titulo, mes, base, filtros }: { panel: Panel; titulo: 
               {v != null && (
                 <> · <span className={v >= 0 ? "font-semibold text-green-700" : "font-semibold text-red-700"}>{v >= 0 ? "▲" : "▼"} {decimal(Math.abs(v))} %</span> vs. el mes anterior</>
               )}
+              {anterior && <><br /><VsAnterior actual={panel.venta} anterior={anterior.venta} mes={anterior.mes} /></>}
               {base === "eje" && panel.sinFecha > 0 && <> · {panel.sinFecha} aprobados sin fecha de evento/certificación</>}
             </>
           }
@@ -462,16 +495,18 @@ type Serie = { id: string; nombre: string; color: string; valores: number[] };
  * Barras por mes. Con varias áreas, cada barra se apila por área (un color fijo por área, con leyenda); al pasar el
  * mouse se ve el detalle de cada área y el total.
  */
-function Grafico({ meses, series }: { meses: string[]; series: Serie[] }) {
+function Grafico({ meses, series, anterior }: { meses: string[]; series: Serie[]; anterior: { valores: number[]; color: string } | null }) {
   const [activoElegido, setActivo] = useState<number | null>(null);
   // Si cambia el rango (otro mes, menos barras), el resaltado anterior puede quedar afuera.
   const activo = activoElegido != null && activoElegido < meses.length ? activoElegido : null;
   const W = 1000, H = 240, izq = 48, abajo = 24, arriba = 18, GAP = 2;
   const totales = meses.map((_, i) => series.reduce((s, x) => s + x.valores[i], 0));
-  const max = Math.max(...totales, 1) * 1.1;
+  const max = Math.max(...totales, ...(anterior?.valores ?? []), 1) * 1.1;
   const alto = H - abajo - arriba;
   const paso = (W - izq) / meses.length;
-  const ancho = Math.min(40, paso * 0.55);
+  // Comparando, cada mes lleva dos barras: la del año anterior (más clara) a la izquierda y la del año elegido.
+  const SEP = 3;
+  const ancho = anterior ? Math.min(30, paso * 0.34) : Math.min(40, paso * 0.55);
   // Líneas de guía en números redondos.
   const bruto = max / 3;
   const potencia = 10 ** Math.floor(Math.log10(bruto));
@@ -480,6 +515,7 @@ function Grafico({ meses, series }: { meses: string[]; series: Serie[] }) {
   const y = (v: number) => arriba + alto - (v / max) * alto;
   const ultimo = meses.length - 1;
   const varias = series.length > 1;
+  const sinAnterior = anterior != null && anterior.valores.every((v) => !v);
 
   if (totales.every((t) => !t)) return <p className="py-8 text-center text-sm text-zinc-500">Todavía no hay ventas para mostrar con estos filtros.</p>;
 
@@ -491,14 +527,20 @@ function Grafico({ meses, series }: { meses: string[]; series: Serie[] }) {
 
   return (
     <div className="mt-2">
-      {varias && (
-        <ul className="mb-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-600" aria-label="Áreas">
+      {(varias || anterior) && (
+        <ul className="mb-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-600" aria-label="Referencias">
           {series.map((s) => (
             <li key={s.id} className="flex items-center gap-1.5">
               <span className="inline-block size-2.5 rounded-sm" style={{ background: s.color }} aria-hidden />
               {s.nombre}
             </li>
           ))}
+          {anterior && (
+            <li className="flex items-center gap-1.5">
+              <span className="inline-block size-2.5 rounded-sm" style={{ background: anterior.color, opacity: 0.35 }} aria-hidden />
+              Mismo mes del año anterior{varias ? " (total)" : ""}
+            </li>
+          )}
         </ul>
       )}
       <div className="overflow-x-auto">
@@ -511,7 +553,9 @@ function Grafico({ meses, series }: { meses: string[]; series: Serie[] }) {
               </g>
             ))}
             {meses.map((mes, i) => {
-              const x = izq + i * paso + (paso - ancho) / 2;
+              const xAnt = izq + i * paso + (paso - 2 * ancho - SEP) / 2;
+              const x = anterior ? xAnt + ancho + SEP : izq + i * paso + (paso - ancho) / 2;
+              const vAnt = anterior?.valores[i] ?? 0;
               // Segmentos de abajo hacia arriba en el orden de las áreas, con 2 px de separación.
               const conValor = series.filter((s) => s.valores[i] > 0);
               let base = arriba + alto;
@@ -524,11 +568,14 @@ function Grafico({ meses, series }: { meses: string[]; series: Serie[] }) {
               });
               return (
                 <g key={mes} onMouseEnter={() => setActivo(i)} onMouseLeave={() => setActivo(null)}>
+                  {anterior && vAnt > 0 && (
+                    <path d={barra(xAnt, y(vAnt), arriba + alto, true)} fill={anterior.color} opacity={activo == null || activo === i ? 0.35 : 0.2} />
+                  )}
                   {segmentos}
                   {i === ultimo && totales[i] > 0 && (
                     <text x={x + ancho / 2} y={y(totales[i]) - 6} textAnchor="middle" fontSize={11} fontWeight={600} fill="#18181b">{millones(totales[i])}</text>
                   )}
-                  <text x={x + ancho / 2} y={H - 6} textAnchor="middle" fontSize={11} fill="#71717a">{nombreMes(mes)}</text>
+                  <text x={izq + i * paso + paso / 2} y={H - 6} textAnchor="middle" fontSize={11} fill="#71717a">{nombreMes(mes)}</text>
                   <rect x={izq + i * paso} y={arriba} width={paso} height={alto} fill="transparent" />
                 </g>
               );
@@ -554,10 +601,24 @@ function Grafico({ meses, series }: { meses: string[]; series: Serie[] }) {
                   </p>
                 ))}
               <p className="whitespace-nowrap">{varias ? "Total: " : ""}<b className="tabular-nums">{pesos(totales[activo])}</b></p>
+              {anterior && (
+                <p className="mt-0.5 whitespace-nowrap border-t border-white/20 pt-0.5 text-zinc-300">
+                  {nombreMes(sumarMeses(meses[activo], -12))}: <span className="tabular-nums">{anterior.valores[activo] ? pesos(anterior.valores[activo]) : "sin datos"}</span>
+                  {(() => {
+                    const v = variacion(totales[activo], anterior.valores[activo]);
+                    return v == null ? null : <b className={v >= 0 ? "text-green-300" : "text-red-300"}> {v >= 0 ? "▲" : "▼"} {decimal(Math.abs(v))} %</b>;
+                  })()}
+                </p>
+              )}
             </div>
           )}
         </div>
       </div>
+      {sinAnterior && (
+        <p className="mt-1 text-xs text-zinc-500">
+          Todavía no hay datos de {nombreMes(sumarMeses(meses[0], -12))} a {nombreMes(sumarMeses(meses[ultimo], -12))}: la comparación se va a ver a medida que se carguen los meses del año siguiente.
+        </p>
+      )}
     </div>
   );
 }

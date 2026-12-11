@@ -187,7 +187,7 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
 
       {/* ---------- Sin respuesta ---------- */}
       <div id="sin-respuesta">
-        <Seccion titulo="Sin respuesta" cuenta={r.totales.sinRespuesta} color="rojo" desc="Enviados hace 7 días o más">
+        <Seccion titulo="Sin respuesta" cuenta={r.totales.sinRespuesta} color="rojo" desc="Presupuestos enviados hace 7 días o más">
           <div className="overflow-x-auto"><table className="w-full"><tbody>
             {r.sinRespuesta.map(({ p, dias, eventoEnDias }) => (
               <Fila key={p.id}>
