@@ -925,6 +925,7 @@ export async function guardarConcepto(_: Resultado, form: FormData): Promise<Res
       tarifa: numOpc,
       proveedor_id: uuidOpc,
       markup: numOpc,
+      texto_cliente: textoOpc.optional(),
     })
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) return error("Revisá rubro, nombre y números");
@@ -936,13 +937,15 @@ export async function guardarConcepto(_: Resultado, form: FormData): Promise<Res
   if (!porDefecto.success) return error("Revisá las áreas por defecto");
   const repetido = await conceptoRepetido(await db(), fila.rubro_id, fila.nombre, id);
   if (repetido) return error(repetido);
-  return guardarFila(
-    "conceptos",
-    id,
-    { ...fila, por_defecto_areas: porDefecto.data, areas_ocultas: ocultas.data, activo: activoDe(form) },
-    "/conceptos",
-    "Concepto guardado",
-  );
+  const { texto_cliente, ...resto } = fila;
+  const datos = { ...resto, por_defecto_areas: porDefecto.data, areas_ocultas: ocultas.data, activo: activoDe(form) };
+  const res = await guardarFila("conceptos", id, { ...datos, texto_cliente: texto_cliente ?? null }, "/catalogo", "Concepto guardado");
+  // Si todavía no se corrió el SQL de "Cómo lo ve el cliente", se guarda igual el resto.
+  if (!res?.ok && res?.mensaje.includes("texto_cliente")) {
+    if (texto_cliente) return error("Falta correr el SQL de “Cómo lo ve el cliente”: dejá ese campo vacío por ahora");
+    return guardarFila("conceptos", id, datos, "/catalogo", "Concepto guardado");
+  }
+  return res;
 }
 
 /**
@@ -954,7 +957,7 @@ export async function eliminarConcepto(id: string): Promise<Resultado> {
   const supabase = await db();
   const { error: e } = await supabase.from("conceptos").delete().eq("id", id);
   if (e) return error(e.message);
-  revalidatePath("/conceptos");
+  revalidatePath("/catalogo");
   return { ok: true, mensaje: "Concepto eliminado" };
 }
 
@@ -1014,7 +1017,7 @@ export async function guardarProveedor(_: Resultado, form: FormData): Promise<Re
     const ins = await supabase.from("proveedor_rubros").insert(rubros.data.map((rubro_id) => ({ proveedor_id: proveedorId, rubro_id })));
     if (ins.error) return error(ins.error.message);
   }
-  revalidatePath("/proveedores");
+  revalidatePath("/catalogo");
   revalidatePath("/configuracion");
   return { ok: true, mensaje: "Proveedor guardado" };
 }
@@ -1037,7 +1040,7 @@ export async function guardarMedioProveedor(_: Resultado, form: FormData): Promi
   }
   const { id, ...d } = parsed.data;
   const fila = { ...d, tipo: d.tipo || null, provincia: d.provincia || null, medida: d.clase === "soporte" ? d.medida || null : null };
-  const res = await guardarFila("proveedor_medios", id, fila, "/proveedores", d.clase === "soporte" ? "Soporte guardado" : "Emisora guardada");
+  const res = await guardarFila("proveedor_medios", id, fila, "/catalogo", d.clase === "soporte" ? "Soporte guardado" : "Emisora guardada");
   if (res?.ok) revalidatePath("/presupuestos", "layout");
   return res;
 }
@@ -1048,7 +1051,7 @@ export async function quitarMedioProveedor(_: Resultado, form: FormData): Promis
   const supabase = await db();
   const { error: e } = await supabase.from("proveedor_medios").delete().eq("id", id.data);
   if (e) return error(e.message);
-  revalidatePath("/proveedores");
+  revalidatePath("/catalogo");
   revalidatePath("/presupuestos", "layout");
   return { ok: true, mensaje: "Quitado" };
 }
@@ -1195,7 +1198,7 @@ export async function guardarCliente(_: Resultado, form: FormData): Promise<Resu
     "clientes",
     id,
     { ...fila, tipo_documento: fila.numero_documento ? "CUIT" : null, activo: activoDe(form) },
-    "/clientes",
+    "/catalogo",
     "Cliente guardado",
   );
 }
@@ -1206,14 +1209,14 @@ export async function guardarMarca(_: Resultado, form: FormData): Promise<Result
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) return error(parsed.error.issues[0]?.message ?? "Revisá los datos");
   const { id, ...fila } = parsed.data;
-  return guardarFila("marcas", id, { ...fila, activo: activoDe(form) }, "/clientes", "Marca guardada");
+  return guardarFila("marcas", id, { ...fila, activo: activoDe(form) }, "/catalogo", "Marca guardada");
 }
 
 export async function sincronizarClientes(): Promise<Resultado> {
   const supabase = await db();
   try {
     const n = await sincronizarClientesSigma(supabase);
-    revalidatePath("/clientes");
+    revalidatePath("/catalogo");
     return { ok: true, mensaje: `${n} clientes sincronizados desde Sigma` };
   } catch (e) {
     return error((e as Error).message);
@@ -1233,7 +1236,7 @@ export async function guardarDatosFiscales(_: Resultado, form: FormData): Promis
   const supabase = await db();
   const { error: e } = await supabase.from("clientes").update(fila).eq("id", id);
   if (e) return error(e.message);
-  revalidatePath("/clientes");
+  revalidatePath("/catalogo");
   return { ok: true, mensaje: "Guardado" };
 }
 

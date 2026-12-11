@@ -28,9 +28,7 @@ const LINKS = [
   { href: "/presupuestos", label: "Presupuestos", icono: "presupuestos" },
   { href: "/facturacion", label: "Facturación", icono: "facturacion" },
   { href: "/panel", label: "Panel", icono: "panel" },
-  { href: "/conceptos", label: "Conceptos", icono: "conceptos" },
-  { href: "/clientes", label: "Clientes", icono: "clientes" },
-  { href: "/proveedores", label: "Proveedores", icono: "proveedores" },
+  { href: "/catalogo", label: "Catálogo", icono: "conceptos" },
   { href: "/configuracion", label: "Configuración", icono: "configuracion" },
 ];
 

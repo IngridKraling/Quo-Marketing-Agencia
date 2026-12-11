@@ -261,7 +261,7 @@ async function Contenido() {
       <section className="card space-y-1 lg:col-span-2">
         <h2 className="font-medium">Proveedores</h2>
         <p className="text-sm text-zinc-500">
-          Ahora están en su propia pestaña: <Link className="underline" href="/proveedores">Proveedores</Link>.
+          Están en <Link className="underline" href="/catalogo?tab=proveedores">Catálogo › Proveedores</Link>.
         </p>
       </section>
     </div>
