@@ -111,3 +111,16 @@ describe("FC sin enviar", () => {
     expect(r.totales.sinEnviar).toBe(2);
   });
 });
+
+describe("documentos sin terminar", () => {
+  it("lista los documentos editados sin descargar, del más viejo al más nuevo", () => {
+    const r = calcularPendientes(
+      [ppto({ id: "a", documentoSinTerminar: "2026-12-09" }), ppto({ id: "b", documentoSinTerminar: "2026-12-01" }), ppto({ id: "c" })],
+      [],
+      "2026-12-11",
+    );
+    expect(r.documentos.map((x) => [x.p.id, x.dias])).toEqual([["b", 10], ["a", 2]]);
+    expect(r.totales.documentos).toBe(2);
+    expect(r.total).toBeGreaterThanOrEqual(2);
+  });
+});

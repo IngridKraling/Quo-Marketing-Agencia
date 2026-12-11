@@ -6,6 +6,7 @@
  *   · No ejecutados: aprobados cuyo evento o certificación ya pasó y no están en Finalizado.
  *   · FC sin enviar: facturas con FC N° que todavía no se le mandaron al cliente.
  *   · Cobranzas: facturas sin cobrar, de la más vieja a la más nueva.
+ *   · Documentos sin terminar: documentos para el cliente editados que todavía no se descargaron.
  */
 import { DIAS_SIN_RESPUESTA, diasEntre } from "@/lib/formato";
 import { estaCongelado, type Estado } from "@/lib/presupuesto-calc";
@@ -24,6 +25,8 @@ export type PendPpto = {
   /** Fin de la campaña (orden de publicidad): recién después de esa fecha cuenta como no ejecutado. */
   fechaFin?: string | null;
   fechaCertificacion: string | null;
+  /** Documento para el cliente editado y todavía sin descargar: cuándo se tocó por última vez (AAAA-MM-DD). */
+  documentoSinTerminar?: string | null;
 };
 
 export type PendFactura = {
@@ -119,6 +122,12 @@ export function calcularPendientes(pptos: PendPpto[], facturas: PendFactura[], h
     })
     .sort((a, b) => b.dias - a.dias);
 
+  // ---- Documentos para el cliente sin terminar ----
+  const documentos = pptos
+    .filter((p) => !!p.documentoSinTerminar)
+    .map((p) => ({ p, dias: Math.max(0, diasEntre(p.documentoSinTerminar!, hoy)) }))
+    .sort((a, b) => b.dias - a.dias);
+
   const suma = (xs: { f: PendFactura }[]) => xs.reduce((s, x) => s + x.f.importe, 0);
   return {
     pedirOC,
@@ -128,6 +137,7 @@ export function calcularPendientes(pptos: PendPpto[], facturas: PendFactura[], h
     noEjecutados,
     sinEnviar,
     cobranzas,
+    documentos,
     totales: {
       paraFacturar: pedirOC.length + esperandoOC.length + facturar.length,
       paraFacturarImporte: suma([...pedirOC, ...esperandoOC, ...facturar]),
@@ -138,8 +148,9 @@ export function calcularPendientes(pptos: PendPpto[], facturas: PendFactura[], h
       sinEnviarImporte: suma(sinEnviar),
       cobranzas: cobranzas.length,
       cobranzasImporte: suma(cobranzas),
+      documentos: documentos.length,
     },
-    total: pedirOC.length + esperandoOC.length + facturar.length + sinRespuesta.length + noEjecutados.length + sinEnviar.length + cobranzas.length,
+    total: pedirOC.length + esperandoOC.length + facturar.length + sinRespuesta.length + noEjecutados.length + sinEnviar.length + cobranzas.length + documentos.length,
   };
 }
 

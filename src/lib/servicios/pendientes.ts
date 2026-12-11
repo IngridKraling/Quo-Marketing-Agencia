@@ -23,12 +23,15 @@ export async function datosPendientes(conVenta = true) {
   const campos =
     "id, codigo, titulo, marca, estado, area_id, markup_tramo_fijo, aprobado_at, fecha_envio, fecha_evento, fecha_certificacion, clientes(nombre), presupuesto_facturas(*)" +
     (conVenta ? ", presupuesto_lineas(*)" : ", presupuesto_lineas(orden_publicidad)");
-  const [{ data, error }, params, listaTramos] = await Promise.all([
+  const [{ data, error }, params, listaTramos, docs] = await Promise.all([
     supabase.from("presupuestos").select(campos).is("eliminado_at", null),
     conVenta ? parametros() : Promise.resolve(null),
     conVenta ? tramos() : Promise.resolve(null),
+    // Documentos para el cliente sin terminar (si todavía no se corrió el SQL, no hay).
+    supabase.from("documentos_cliente").select("presupuesto_id, updated_at").eq("terminado", false),
   ]);
   if (error) throw new Error(error.message);
+  const docSinTerminar = new Map(((docs.error ? [] : docs.data) ?? []).map((d) => [d.presupuesto_id as string, dia(d.updated_at as string)]));
   type Fila = Record<string, unknown> & { id: string; area_id: string | null; presupuesto_facturas: Record<string, unknown>[]; presupuesto_lineas?: Parameters<typeof lineaDesdeFila>[0][] };
   const filas = (data ?? []) as unknown as Fila[];
   const pptos: PendPpto[] = filas.map((p) => ({
@@ -46,6 +49,7 @@ export async function datosPendientes(conVenta = true) {
     fechaEvento: p.fecha_evento as string | null,
     fechaFin: finDeCampana(p.presupuesto_lineas as { orden_publicidad?: { hasta?: string } | null }[] | undefined),
     fechaCertificacion: p.fecha_certificacion as string | null,
+    documentoSinTerminar: docSinTerminar.get(p.id) ?? null,
   }));
   const todas: (PendFactura & { sumadaA: string | null; aprobado: boolean })[] = filas.flatMap((p) =>
     p.presupuesto_facturas.map((f) => ({

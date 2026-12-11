@@ -104,13 +104,14 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
         <p className={`rounded-md px-3 py-2 text-sm ${aviso.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`} role="status">{aviso.texto}</p>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {[
           { lbl: "Para facturar", n: r.totales.paraFacturar, sub: pesos(r.totales.paraFacturarImporte), href: "#facturar" },
           { lbl: "Sin respuesta", n: r.totales.sinRespuesta, sub: `${pesos(r.totales.sinRespuestaVenta)} en juego`, href: "#sin-respuesta" },
           { lbl: "No ejecutados", n: r.totales.noEjecutados, sub: "evento o certificación vencidos", href: "#no-ejecutados" },
           { lbl: "FC sin enviar", n: r.totales.sinEnviar, sub: pesos(r.totales.sinEnviarImporte), href: "#sin-enviar" },
           { lbl: "Cobranzas", n: r.totales.cobranzas, sub: `${pesos(r.totales.cobranzasImporte)} sin cobrar`, href: "#cobranzas" },
+          { lbl: "Documentos sin terminar", n: r.totales.documentos, sub: "para el cliente, sin descargar", href: "#documentos" },
         ].map((t) => (
           <a key={t.lbl} href={t.href} className="card block hover:border-zinc-400">
             <p className="text-xs text-zinc-500">{t.lbl}</p>
@@ -283,6 +284,23 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
                   ) : (
                     boton("Marcar cobrada", () => setCobrando({ id: f.id, fecha: hoy }))
                   )}
+                </Td>
+              </Fila>
+            ))}
+          </tbody></table></div>
+        </Seccion>
+      </div>
+
+      {/* ---------- Documentos para el cliente sin terminar ---------- */}
+      <div id="documentos">
+        <Seccion titulo="Documentos sin terminar" cuenta={r.totales.documentos} color="ambar" desc="Documentos para el cliente que editaste y todavía no descargaste (PDF o Word).">
+          <div className="overflow-x-auto"><table className="w-full"><tbody>
+            {r.documentos.map(({ p, dias }) => (
+              <Fila key={p.id}>
+                <Td><Nombre p={p} /></Td>
+                <Td className="text-center text-zinc-600">editado {hace(dias)}</Td>
+                <Td className="text-right">
+                  <Link href={`/presupuestos/${p.id}/cliente`} className="btn whitespace-nowrap px-2.5 py-1 text-xs">📝 Seguir editando</Link>
                 </Td>
               </Fila>
             ))}
