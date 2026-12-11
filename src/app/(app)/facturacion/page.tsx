@@ -3,6 +3,7 @@ import { TablaFacturacion, type FilaFactura } from "@/components/tabla-facturaci
 import { createClient } from "@/lib/supabase/server";
 import { estaCongelado, lineaDesdeFila, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
 import { parametros, tramos } from "@/lib/servicios/datos";
+import { juntarSumadas } from "@/lib/agregados";
 
 export default function Page() {
   return (
@@ -40,7 +41,7 @@ async function Listado() {
   // Venta total de cada presupuesto, para avisar si las partes no suman lo mismo.
   const ventas = new Map<string, number>();
   // Un presupuesto cancelado o rechazado no está pendiente de facturar: solo se muestra lo que ya tiene FC N°.
-  const filas: FilaFactura[] = data
+  const todas = data
     .filter((f) => {
       const estado = (f.presupuestos as unknown as { estado: Estado }).estado;
       // Sin FC: solo los aprobados (no los cancelados, rechazados ni los que se desaprobaron para editarlos).
@@ -81,7 +82,10 @@ async function Listado() {
       pagada: f.pagada,
       comentarios: f.comentarios ?? "",
       ocPedidos: ((f.oc_pedidos as string[] | null) ?? []).map((d) => String(d).slice(0, 10)).sort(),
+      // Agregado aprobado: su importe se suma a la fila del original (una sola OC y una sola FC).
+      sumadaA: ((f as { sumada_a?: string | null }).sumada_a ?? null) as string | null,
     };
   });
+  const filas: FilaFactura[] = juntarSumadas(todas);
   return <TablaFacturacion filas={filas} />;
 }

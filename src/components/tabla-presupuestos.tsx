@@ -45,7 +45,18 @@ export type FilaPresupuesto = {
   costoReal: number | null;
   /** Según Facturación: null si no está aprobado. */
   facturacion: "pendiente" | "parcial" | "facturado" | null;
+  /** Agregado (pedido extra del cliente): id del presupuesto original. */
+  agregadoDe?: string | null;
 };
+
+/** Cada agregado va justo debajo de su presupuesto original (si el original está en la lista). */
+function conAgregadosDebajo(lista: FilaPresupuesto[]) {
+  const ids = new Set(lista.map((x) => x.id));
+  const debajo = (x: FilaPresupuesto) => !!x.agregadoDe && ids.has(x.agregadoDe);
+  const porOriginal = new Map<string, FilaPresupuesto[]>();
+  for (const x of lista.filter(debajo)) porOriginal.set(x.agregadoDe!, [...(porOriginal.get(x.agregadoDe!) ?? []), x]);
+  return lista.filter((x) => !debajo(x)).flatMap((x) => [x, ...(porOriginal.get(x.id) ?? []).sort((a, b) => alfabetico(a.codigo ?? "", b.codigo ?? ""))]);
+}
 
 
 type Columna =
@@ -210,8 +221,8 @@ export function TablaPresupuestos({
         enRango(x.fechaElaboracion, f.elaboracionDesde, f.elaboracionHasta) &&
         enRango(x.fechaEvento ?? x.fechaCertificacion, f.eventoDesde, f.eventoHasta),
     );
-    if (!orden) return filtradas;
-    return [...filtradas].sort((a, b) => {
+    if (!orden) return conAgregadosDebajo(filtradas);
+    return conAgregadosDebajo([...filtradas].sort((a, b) => {
       const va = valorOrden(a, orden.col);
       const vb = valorOrden(b, orden.col);
       if (va == null || vb == null) return va == null ? (vb == null ? 0 : 1) : -1;
@@ -221,7 +232,7 @@ export function TablaPresupuestos({
           : // Cliente y después marca, cada uno A → Z con OTROS al final.
             alfabetico(String(va), String(vb)) || (orden.col === "cliente" ? alfabetico(a.marca ?? "", b.marca ?? "") : 0);
       return orden.asc ? c : -c;
-    });
+    }));
   }, [filas, f, orden]);
 
   const hayFiltros = Object.values(f).some(Boolean);
@@ -362,10 +373,14 @@ export function TablaPresupuestos({
                 className={`cursor-pointer ${sinGuardar.borradores[p.id] ? "bg-amber-100/70 hover:bg-amber-100" : "hover:bg-zinc-50"}`}
                 onClick={() => router.push(`/presupuestos/${p.id}`)}
               >
-                <td className={`td whitespace-nowrap font-mono text-xs ${sinGuardar.borradores[p.id] ? "border-l-4 border-l-amber-400" : ""}`}><Link className="hover:underline" href={`/presupuestos/${p.id}`}>{p.codigo}</Link></td>
+                <td className={`td whitespace-nowrap font-mono text-xs ${sinGuardar.borradores[p.id] ? "border-l-4 border-l-amber-400" : ""}`}>
+                  {p.agregadoDe && <span className="text-zinc-400">↳ </span>}
+                  <Link className="hover:underline" href={`/presupuestos/${p.id}`}>{p.codigo}</Link>
+                </td>
                 <td className="td">{p.cliente ?? "—"}{p.marca && <span className="text-zinc-500"> · {p.marca}</span>}</td>
                 <td className="td min-w-44 font-medium">
                   {p.titulo}
+                  {p.agregadoDe && <span className="ml-2 whitespace-nowrap rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800" title="Pedido extra del cliente sobre otro presupuesto">agregado</span>}
                   {sinGuardar.borradores[p.id] && (
                     <span className="ml-2 whitespace-nowrap rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-900" title="Hay cambios sin guardar en este navegador: abrilo y tocá Guardar borrador">
                       a medias · cambios sin guardar

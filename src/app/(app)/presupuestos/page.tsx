@@ -45,6 +45,9 @@ async function Listado() {
     supabase.from("areas").select("id, nombre, color"),
   ]);
   if (error) return <p className="text-red-700">{error.message}</p>;
+  // Agregados (pedidos extra del cliente): antes de correr el SQL de agregados no hay columna y no se marca ninguno.
+  const { data: agregados } = await supabase.from("presupuestos").select("id, agregado_de").not("agregado_de", "is", null);
+  const originalDe = new Map((agregados ?? []).map((a) => [a.id as string, a.agregado_de as string]));
   // Aunque no haya ninguno guardado, la tabla se muestra: puede haber uno nuevo a medias (sin guardar).
 
   // Los totales se calculan acá; filtrar y ordenar se hace en el navegador, sin volver a consultar.
@@ -75,6 +78,7 @@ async function Listado() {
         !estaCongelado(p.estado as Estado)
           ? null
           : estadoFacturacion((p.presupuesto_facturas as { fc_numero: string | null }[] | null) ?? []),
+      agregadoDe: originalDe.get(p.id) ?? null,
     };
   });
 

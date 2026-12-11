@@ -29,7 +29,7 @@ async function Datos() {
       )
       .is("eliminado_at", null),
     supabase.from("presupuesto_facturas").select("presupuesto_id, importe_neto, periodo, fc_numero, pagada, fecha_fc, fecha_cobro"),
-    supabase.from("areas").select("id, nombre, orden, color").order("orden"),
+    supabase.from("areas").select("id, nombre, orden, color, activo").order("orden"),
     supabase.from("rubros").select("id, nombre"),
     parametros(),
     tramos(),
@@ -94,5 +94,5 @@ async function Datos() {
     fechaCobro: f.fecha_cobro ? String(f.fecha_cobro).slice(0, 10) : null,
   }));
 
-  return <PanelVista pptos={pptos} facturas={facturas} areas={(areas ?? []).map((a) => ({ id: a.id, nombre: a.nombre, color: a.color as string | null }))} hoy={hoy()} />;
+  return <PanelVista pptos={pptos} facturas={facturas} areas={(areas ?? []).map((a) => ({ id: a.id, nombre: a.nombre, color: a.color as string | null, activo: a.activo !== false }))} hoy={hoy()} />;
 }

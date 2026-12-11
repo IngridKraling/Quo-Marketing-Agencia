@@ -116,9 +116,13 @@ type Props = {
   markupTramoFijo?: number | null;
   /** Última modificación guardada (para saber si los cambios sin guardar del navegador son de esta versión). */
   actualizado?: string | null;
+  /** Recuadro de agregados (pedidos extra del cliente), en la columna de la derecha. */
+  agregados?: React.ReactNode;
+  /** Original + agregados sin contar este presupuesto (que se suma en vivo), para el recuadro "Todo el proyecto". */
+  proyecto?: { costo: number; venta: number; contribucion: number; agregados: number } | null;
 };
 
-export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versiones = [], referencias, hoy, elaboradoPor, fechaCertificacion = null, actualizado = null, markupTramoFijo = null }: Props) {
+export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versiones = [], referencias, hoy, elaboradoPor, fechaCertificacion = null, actualizado = null, markupTramoFijo = null, agregados, proyecto = null }: Props) {
   // Un presupuesto nuevo siempre arranca con ids de línea nuevos: si se reutilizaran (por ejemplo, porque la
   // página quedó en memoria), al guardar se moverían las líneas de otro presupuesto con esos mismos ids.
   // Además, en las líneas por medida se aplica desde el arranque la regla de "mismo costo → mismo markup".
@@ -544,6 +548,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               />
             )}
             <Fila label="Markup promedio" valor={resumen.costo > 0 ? markupPct(resumen.markupPromedio) : "—"} />
+            {proyecto && <TodoElProyecto otros={proyecto} este={estado === "rechazado" || estado === "cancelado" ? null : resumen} />}
             {/* Orden de publicidad (PE → Plan de medios): comisión de agencia y descargas, en este mismo Resumen. */}
             {ordenes.map((l, i) => (
               <ResumenOrden
@@ -661,6 +666,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                   <Link className="underline" href={`/presupuestos/${p.id}/costos`}>Costos reales y control</Link>
                 </div>
               )}
+              {agregados}
               {p.id && (versiones.length > 0 || version > 1) && (
                 <div className="space-y-1 border-t border-zinc-100 pt-2 text-sm">
                   <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Versiones</p>
@@ -891,9 +897,9 @@ function SeccionRubro({
             <thead>
               <tr>
                 <th className="w-11" />
+                <th className="th w-32">Proveedor</th>
                 <th className="th">Concepto</th>
                 <th className="th">Observaciones</th>
-                <th className="th w-32">Proveedor</th>
                 <th className="th w-20">Unidad</th>
                 <th className="th w-32">{col.precio}</th>
                 <th className="th w-14">{col.cantidad}</th>
@@ -914,16 +920,16 @@ function SeccionRubro({
                       {!congelado && <AccionesLinea arrastre={arrastre} id={l.id} onQuitar={() => quitar(l.id)} />}
                     </td>
                     <td className="td">
-                      <input className="input" title={l.concepto || undefined} list={listaId} value={l.concepto} aria-label="Concepto" placeholder="Elegí o escribí" onChange={(e) => cambiarConcepto(l, e.target.value)} />
-                    </td>
-                    <td className="td"><CampoComentario etiqueta="Observaciones" className="input" valor={l.observaciones ?? ""} lista={soportes.length ? listaSoportesId : undefined} placeholder={soportes.length ? "Elegí el soporte o escribí" : undefined} onCambio={(v) => cambiarObservaciones(l, v)} /></td>
-                    <td className="td">
                       {corregirProveedor ? (
                         <ProveedorAprobado valor={l.proveedor} delRubro={provs.delRubro} sinAsignar={provs.sinAsignar} className="input" onElegir={(v) => corregirProveedor(l, v)} />
                       ) : (
                         <input className="input" title={l.proveedor ?? undefined} list={listaProveedoresId} value={l.proveedor ?? ""} aria-label="Proveedor" onChange={(e) => setLinea(l.id, { proveedor: e.target.value })} />
                       )}
                     </td>
+                    <td className="td">
+                      <input className="input" title={l.concepto || undefined} list={listaId} value={l.concepto} aria-label="Concepto" placeholder="Elegí o escribí" onChange={(e) => cambiarConcepto(l, e.target.value)} />
+                    </td>
+                    <td className="td"><CampoComentario etiqueta="Observaciones" className="input" valor={l.observaciones ?? ""} lista={soportes.length ? listaSoportesId : undefined} placeholder={soportes.length ? "Elegí el soporte o escribí" : undefined} onCambio={(v) => cambiarObservaciones(l, v)} /></td>
                     <td className="td"><input className="input" list="lista-unidades" value={l.unidad ?? ""} aria-label="Unidad" onChange={(e) => setLinea(l.id, usaHoras(e.target.value) ? { unidad: e.target.value } : { unidad: e.target.value, horas: null })} /></td>
                     <td className="td"><CampoPesos valor={l.precio_unitario} etiqueta="Precio unitario" className="input" onCambio={(v) => setLinea(l.id, { precio_unitario: v })} /></td>
                     <td className="td"><CampoNumero valor={l.cantidad} etiqueta="Cantidad" className="input" onCambio={(v) => setLinea(l.id, { cantidad: v })} /></td>
@@ -1009,6 +1015,23 @@ function BotonGuardar({ pendiente, guardar, guardarYEnviar }: { pendiente: boole
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Original + agregados: costo, venta y margen de todo el proyecto. Este presupuesto se suma en vivo. */
+function TodoElProyecto({ otros, este }: { otros: { costo: number; venta: number; contribucion: number; agregados: number }; este: { costo: number; venta: number; contribucion: number } | null }) {
+  const costo = otros.costo + (este?.costo ?? 0);
+  const venta = otros.venta + (este?.venta ?? 0);
+  const contribucion = otros.contribucion + (este?.contribucion ?? 0);
+  const n = otros.agregados - (este ? 0 : 1);
+  return (
+    <div className="mt-2 space-y-0.5 rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-900">Todo el proyecto</p>
+      <p className="pb-1 text-xs text-emerald-800">Original + {n} {n === 1 ? "agregado" : "agregados"}</p>
+      <div className="flex justify-between gap-2"><span>Costo</span><span className="tabular-nums">{pesos(costo)}</span></div>
+      <div className="flex justify-between gap-2"><span>Venta</span><span className="font-semibold tabular-nums">{pesos(venta)}</span></div>
+      <div className="flex justify-between gap-2"><span>Margen</span><span className="font-semibold tabular-nums">{porcentaje(venta ? (contribucion / venta) * 100 : 0)}</span></div>
     </div>
   );
 }

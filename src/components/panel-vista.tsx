@@ -9,7 +9,7 @@ import { alfabetico } from "@/lib/opciones";
 import { calcularPanel2, type Panel2 } from "@/lib/panel2";
 import { BASES, PRIMER_MES, calcularPanel, nombreMes, sumarMeses, variacion, ventasPorMes, type Base, type Panel, type PanelFactura, type PanelPpto } from "@/lib/panel";
 
-type Area = { id: string; nombre: string; color?: string | null };
+type Area = { id: string; nombre: string; color?: string | null; activo?: boolean };
 
 /** El color de cada área (se elige en Configuración), igual en todas las pestañas y en las etiquetas. */
 const colorDe = colorDeArea;
@@ -80,6 +80,18 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
   const porArea = useMemo(
     () => (area ? [] : areasUsadas.map((a) => ({ a, panel: calcularPanel(delCliente.filter((p) => p.areaId === a.id), facturas, base, mes, hoy) }))),
     [area, areasUsadas, delCliente, facturas, base, mes, hoy],
+  );
+  // Tarjetas por área: todas las áreas activas (y las que tienen presupuestos), aunque estén en cero.
+  // "Agencia" (lo que no entra en ninguna otra área) va al final.
+  const tarjetasArea = useMemo(
+    () =>
+      area
+        ? []
+        : areas
+            .filter((a) => a.activo !== false || areasUsadas.includes(a))
+            .sort((x, y) => Number(esAgencia(x)) - Number(esAgencia(y)))
+            .map((a) => porArea.find((x) => x.a.id === a.id) ?? { a, panel: calcularPanel([], facturas, base, mes, hoy) }),
+    [area, areas, areasUsadas, porArea, facturas, base, mes, hoy],
   );
   // Comparar con el año anterior: el mismo mes (y los mismos meses del gráfico) doce meses antes.
   const mesAnt = sumarMeses(mes, -12);
@@ -155,12 +167,16 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
 
       <Numeros panel={panel} anterior={anterior ? { venta: anterior.venta, mes: mesAnt } : null} titulo={b.titulo} mes={mes} base={base} filtros={{ area: area ? nombreArea : undefined, cliente: cliente || undefined, volver: consulta ? `/panel?${consulta}` : "/panel" }} />
 
-      {!area && porArea.length > 1 && (
+      {!area && tarjetasArea.length > 1 && (
         <section>
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Panel por área · {nombreMes(mes)}</h2>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {porArea.map(({ a, panel: pa }) => (
-              <div key={a.id} className="card">
+            {tarjetasArea.map(({ a, panel: pa }) => {
+              // Sin movimiento: en gris y sin porcentajes.
+              const cero = !pa.venta && !pa.aFacturar && !pa.aCobrar && !pa.sinRespuesta && !pa.tasa.total;
+              const pct = (n: number | null) => (cero || n == null ? "—" : porcentaje(n));
+              return (
+              <div key={a.id} className={`card ${cero ? "text-zinc-400" : ""}`}>
                 <div className="flex items-baseline justify-between gap-2">
                   <h3 className="flex items-center gap-2 font-semibold"><span className="inline-block size-2.5 rounded-sm" style={{ background: colorDe(areas, a.id) }} aria-hidden />{a.nombre}</h3>
                   <button type="button" className="text-xs text-zinc-500 underline hover:text-zinc-900" onClick={() => { setArea(a.id); scrollTo(0, 0); }}>
@@ -175,12 +191,13 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
                   <dt className="text-zinc-500">Sin cobrar</dt><dd className="text-right font-medium tabular-nums">{pesos(pa.aCobrar)}</dd>
                   <dt className="text-zinc-500">Enviados sin respuesta</dt>
                   <dd className={`text-right font-medium tabular-nums ${pa.sinRespuesta ? "text-red-700" : ""}`}>{pa.sinRespuesta}</dd>
-                  <dt className="text-zinc-500">Tasa de aprobación</dt><dd className="text-right font-medium tabular-nums">{porcentaje(pa.tasa.pct)}</dd>
-                  <dt className="text-zinc-500">Margen presupuestado</dt><dd className="text-right font-medium tabular-nums">{porcentaje(pa.margenPct)}</dd>
-                  <dt className="text-zinc-500">Margen real</dt><dd className="text-right font-medium tabular-nums">{porcentaje(pa.margenRealPct)}</dd>
+                  <dt className="text-zinc-500">Tasa de aprobación</dt><dd className="text-right font-medium tabular-nums">{pct(pa.tasa.pct)}</dd>
+                  <dt className="text-zinc-500">Margen presupuestado</dt><dd className="text-right font-medium tabular-nums">{pct(pa.margenPct)}</dd>
+                  <dt className="text-zinc-500">Margen real</dt><dd className="text-right font-medium tabular-nums">{pct(pa.margenRealPct)}</dd>
                 </dl>
               </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
@@ -622,3 +639,5 @@ function Grafico({ meses, series, anterior }: { meses: string[]; series: Serie[]
     </div>
   );
 }
+
+const esAgencia = (a: { nombre: string }) => a.nombre.trim().toLowerCase() === "agencia";

@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import { lineaDesdeFila, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
+import { estaCongelado, lineaDesdeFila, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
 import { calcularPendientes, type PendFactura, type PendPpto } from "@/lib/pendientes";
 import { parametros, tramos } from "@/lib/servicios/datos";
 import { hoy } from "@/lib/formato";
@@ -47,7 +47,7 @@ export async function datosPendientes(conVenta = true) {
     fechaFin: finDeCampana(p.presupuesto_lineas as { orden_publicidad?: { hasta?: string } | null }[] | undefined),
     fechaCertificacion: p.fecha_certificacion as string | null,
   }));
-  const facturas: PendFactura[] = filas.flatMap((p) =>
+  const todas: (PendFactura & { sumadaA: string | null; aprobado: boolean })[] = filas.flatMap((p) =>
     p.presupuesto_facturas.map((f) => ({
       id: f.id as string,
       presupuestoId: p.id,
@@ -62,8 +62,23 @@ export async function datosPendientes(conVenta = true) {
       comentarios: (f.comentarios as string | null) ?? null,
       periodo: f.periodo ? String(f.periodo).slice(0, 7) : null,
       fechaFc: f.fecha_fc ? String(f.fecha_fc).slice(0, 10) : null,
+      sumadaA: (f.sumada_a as string | null | undefined) ?? null,
+      aprobado: estaCongelado(p.estado as Estado),
     })),
   );
+  // Agregados aprobados sumados a la factura del original: cuentan dentro de esa fila (una sola OC y una sola FC).
+  const ids = new Set(todas.map((f) => f.id));
+  const sumada = (f: (typeof todas)[number]) => f.aprobado && !!f.sumadaA && f.sumadaA !== f.id && ids.has(f.sumadaA);
+  const extra = new Map<string, number>();
+  for (const f of todas.filter(sumada)) extra.set(f.sumadaA!, (extra.get(f.sumadaA!) ?? 0) + f.importe);
+  const facturas: PendFactura[] = todas
+    .filter((f) => !sumada(f))
+    .map((f) => {
+      const { sumadaA, aprobado, ...resto } = f;
+      void sumadaA;
+      void aprobado;
+      return { ...resto, importe: Math.round((f.importe + (extra.get(f.id) ?? 0)) * 100) / 100 };
+    });
   return { pptos, facturas, hoy: hoy() };
 }
 

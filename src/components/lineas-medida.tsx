@@ -210,9 +210,9 @@ export function TablaMedidas({
       <thead>
         <tr>
           <th className="w-11" />
+          <th className="th w-32">Proveedor</th>
           <th className="th">Concepto</th>
           <th className="th">Observaciones</th>
-          <th className="th w-32">Proveedor</th>
           {conMedidas && <th className="th w-16">Base (cm)</th>}
           {conMedidas && <th className="th w-16">Altura (cm)</th>}
           <th className="th w-14">{conMedidas ? "Piezas" : "Cant."}</th>
@@ -238,10 +238,6 @@ export function TablaMedidas({
                   {!congelado && <AccionesLinea arrastre={arrastre} id={l.id} onQuitar={() => quitar(l.id)} />}
                 </td>
                 <td className="td">
-                  <input className="input" title={l.concepto || undefined} list={listaId} value={l.concepto} aria-label="Concepto" placeholder="Elegí o escribí" onChange={(e) => cambiarConcepto(l, e.target.value)} />
-                </td>
-                <td className="td"><CampoComentario etiqueta="Observaciones" className="input" valor={l.observaciones ?? ""} onCambio={(v) => setLinea(l.id, { observaciones: v })} /></td>
-                <td className="td">
                   {corregirProveedor ? (
                     <ProveedorAprobado valor={l.proveedor ?? null} delRubro={proveedores.delRubro} sinAsignar={proveedores.sinAsignar} className="input" onElegir={(v) => corregirProveedor(l, v)} />
                   ) : (
@@ -257,6 +253,10 @@ export function TablaMedidas({
                   </select>
                   )}
                 </td>
+                <td className="td">
+                  <input className="input" title={l.concepto || undefined} list={listaId} value={l.concepto} aria-label="Concepto" placeholder="Elegí o escribí" onChange={(e) => cambiarConcepto(l, e.target.value)} />
+                </td>
+                <td className="td"><CampoComentario etiqueta="Observaciones" className="input" valor={l.observaciones ?? ""} onCambio={(v) => setLinea(l.id, { observaciones: v })} /></td>
                 {conMedidas && <td className="td"><CampoNumero valor={aCm(l.base)} etiqueta="Base (cm)" placeholder="—" className="input" onCambio={(v) => setLinea(l.id, { base: aMetros(v) })} /></td>}
                 {conMedidas && <td className="td"><CampoNumero valor={aCm(l.altura)} etiqueta="Altura (cm)" placeholder="—" className="input" onCambio={(v) => setLinea(l.id, { altura: aMetros(v) })} /></td>}
                 <td className="td"><CampoNumero valor={l.cantidad} etiqueta="Piezas" className="input" onCambio={(v) => cambiarPiezas(l, v)} /></td>
