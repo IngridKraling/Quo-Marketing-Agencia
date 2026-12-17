@@ -8,6 +8,7 @@ import {
   ESTADOS,
   MODOS_RUBRO,
   conTramo,
+  costoLinea,
   erroresParaAprobar,
   lineaVacia,
   estaCongelado,
@@ -1368,4 +1369,92 @@ export async function borrarDocumentoCliente(presupuestoId: string): Promise<Res
   if (e) return error(e.message);
   revalidatePath("/pendientes");
   return { ok: true, mensaje: "Volvió al original" };
+}
+
+/* ======================= Compras (facturas de compra) ======================= */
+
+const fechaOpc = z.preprocess((v) => (v === "" ? null : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida").nullable());
+
+const facturaCompraSchema = z.object({
+  id: z.string().uuid().optional(),
+  proveedor_nombre: z.string().trim().min(1, "Falta el proveedor"),
+  tipo: z.string().trim().min(1).max(3),
+  numero: z.string().trim().min(1, "Falta el número de factura"),
+  fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Falta la fecha"),
+  percepciones: num.min(0),
+  observaciones: textoOpc,
+  items: z
+    .array(
+      z.object({
+        cuenta_id: uuidOpc,
+        descripcion: z.string().trim(),
+        neto: num,
+        iva_pct: num.min(0).max(100),
+        presupuesto_id: uuidOpc,
+        linea_id: uuidOpc,
+      }),
+    )
+    .min(1, "Cargá al menos un ítem"),
+  cuotas: z
+    .array(z.object({ numero: z.number().int().min(1), vencimiento: fechaOpc, importe: num, pagada: z.boolean(), fecha_pago: fechaOpc }))
+    .min(1),
+});
+export type FacturaCompraInput = z.infer<typeof facturaCompraSchema>;
+
+/** Las páginas que muestran compras: la lista y los costos reales de cada presupuesto tocado. */
+function revalidarCompras(presupuestos: (string | null)[]) {
+  revalidatePath("/compras");
+  for (const p of new Set(presupuestos)) if (p) revalidatePath(`/presupuestos/${p}/costos`);
+}
+
+export async function guardarFacturaCompra(input: FacturaCompraInput): Promise<{ ok: boolean; mensaje: string; id?: string }> {
+  const parsed = facturaCompraSchema.safeParse(input);
+  if (!parsed.success) return error(parsed.error.issues[0]?.message ?? "Datos inválidos");
+  const { items, cuotas, ...f } = parsed.data;
+  if (items.some((i) => !i.descripcion && !i.neto)) return error("Hay un ítem vacío: completalo o quitalo");
+  const supabase = await db();
+
+  // El proveedor se elige de la lista (o se escribe uno nuevo): se vincula si existe con ese nombre.
+  const prov = await supabase.from("proveedores").select("id").ilike("nombre", nombreExacto(f.proveedor_nombre)).limit(1).maybeSingle();
+  const datos = { ...f, proveedor_id: prov.data?.id ?? null, updated_at: new Date().toISOString() };
+
+  const anteriores = f.id ? await supabase.from("facturas_compra_items").select("presupuesto_id").eq("factura_id", f.id) : null;
+  const r = f.id
+    ? await supabase.from("facturas_compra").update(datos).eq("id", f.id).select("id").single()
+    : await supabase.from("facturas_compra").insert(datos).select("id").single();
+  if (r.error) return error(r.error.message);
+  const id = r.data.id as string;
+
+  // Ítems y cuotas se reemplazan enteros (es una sola factura, son pocos).
+  for (const tabla of ["facturas_compra_items", "facturas_compra_cuotas"]) {
+    const d = await supabase.from(tabla).delete().eq("factura_id", id);
+    if (d.error) return error(d.error.message);
+  }
+  const ins = await supabase.from("facturas_compra_items").insert(
+    items.map((i, orden) => ({ ...i, factura_id: id, orden, linea_id: i.presupuesto_id ? i.linea_id : null })),
+  );
+  if (ins.error) return error(ins.error.message);
+  const insC = await supabase.from("facturas_compra_cuotas").insert(cuotas.map((c) => ({ ...c, factura_id: id, fecha_pago: c.pagada ? c.fecha_pago : null })));
+  if (insC.error) return error(insC.error.message);
+
+  revalidarCompras([...items.map((i) => i.presupuesto_id), ...(anteriores?.data ?? []).map((i) => i.presupuesto_id as string | null)]);
+  return { ok: true, mensaje: "Factura guardada", id };
+}
+
+export async function eliminarFacturaCompra(id: string): Promise<Resultado> {
+  const supabase = await db();
+  const items = await supabase.from("facturas_compra_items").select("presupuesto_id").eq("factura_id", id);
+  const d = await supabase.from("facturas_compra").delete().eq("id", id);
+  if (d.error) return error(d.error.message);
+  revalidarCompras((items.data ?? []).map((i) => i.presupuesto_id as string | null));
+  return { ok: true, mensaje: "Factura eliminada" };
+}
+
+/** Líneas de un presupuesto con su costo presupuestado, para imputar un ítem de compra a una de ellas. */
+export async function lineasParaCompra(presupuestoId: string): Promise<{ id: string; concepto: string; costo: number }[]> {
+  const supabase = await db();
+  const { data } = await supabase.from("presupuesto_lineas").select("*").eq("presupuesto_id", presupuestoId).order("orden");
+  return (data ?? [])
+    .filter((l) => l.presupuestada !== false)
+    .map((l) => ({ id: l.id as string, concepto: String(l.concepto ?? ""), costo: costoLinea(lineaDesdeFila(l)) }));
 }
