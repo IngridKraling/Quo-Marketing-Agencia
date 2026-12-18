@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcularPanel, movimientos, sumarMeses, ultimosMeses, type PanelFactura, type PanelPpto } from "./panel";
+import { calcularPanel, gastosDelMes, gastosPorCuenta, movimientos, sumarMeses, ultimosMeses, type PanelFactura, type PanelPpto } from "./panel";
 
 const ppto = (x: Partial<PanelPpto>): PanelPpto => ({
   id: "p",
@@ -71,9 +71,13 @@ describe("calcularPanel", () => {
     expect(panel.variacionPct).toBe(100);
     expect(panel.cantidad).toBe(2);
   });
-  it("margen del mes ponderado y margen real solo con costos reales", () => {
+  it("margen del mes ponderado y margen real (sin costo real cuenta el presupuestado)", () => {
     expect(panel.margenPct).toBe(22.5); // (300 + 600) / 4000
-    expect(panel.margenRealPct).toBe(35); // (1000 - 600 - 50) / 1000
+    expect(panel.margenRealPct).toBe(23.75); // ((1000 - 600 - 50) + 600) / 4000
+    expect(panel.contribucionReal).toBe(950);
+    expect(panel.costoReal).toBe(2950); // 600 + (3000 - 600 - 50)
+    expect(panel.porPresupuesto.map((x) => [x.p.id, x.margenPct, x.margenPptoPct])).toEqual([["b", 20, 20], ["a", 35, 30]]);
+    expect(panel.porCliente.find((c) => c.cliente === "ARCA")?.contribucion).toBe(600);
   });
   it("pendiente de facturar sin anulados y facturado sin cobrar", () => {
     expect(panel.aFacturar).toBe(3000);
@@ -90,6 +94,34 @@ describe("calcularPanel", () => {
   it("por cliente y serie de 12 meses", () => {
     expect(panel.porCliente.map((c) => [c.cliente, c.venta, c.aFacturar, c.aCobrar])).toEqual([["ARCA", 3000, 3000, 0], ["CCU", 1000, 0, 1000]]);
     expect(panel.serie).toHaveLength(11); // de Ene 26 (primer mes con datos) a Nov 26
-    expect(panel.serie.at(-1)).toEqual({ mes: "2026-11", monto: 4000 });
+    expect(panel.serie.at(-1)).toEqual({ mes: "2026-11", monto: 4000, contribucion: 950 });
+  });
+});
+
+describe("lo real cuando se factura en partes y gastos de Agencia", () => {
+  it("cada parte facturada lleva su parte del costo real", () => {
+    const p = ppto({ id: "a", venta: 1000, contribucion: 300, impuestos: 50, costoReal: 700, costoSinFactura: 200 });
+    const fs = [
+      factura({ presupuestoId: "a", importe: 400, periodo: "2026-11", facturada: true }),
+      factura({ presupuestoId: "a", importe: 600, periodo: "2026-12", facturada: true }),
+    ];
+    const nov = calcularPanel([p], fs, "fac", "2026-11", "2026-12-01");
+    expect(nov.costoReal).toBe(280);
+    expect(nov.contribucionReal).toBe(100); // 400 - 280 - 20
+    expect(nov.sinFactura).toBe(80);
+    expect(nov.serie.at(-1)).toEqual({ mes: "2026-11", monto: 400, contribucion: 100 });
+  });
+  it("suma los gastos generales por mes y por cuenta", () => {
+    const g = [
+      { mes: "2026-11", cuenta: "1 BIDONES", neto: 18000 },
+      { mes: "2026-12", cuenta: "1 BIDONES", neto: 21000 },
+      { mes: "2026-12", cuenta: "11 SERVICIOS AGENCIA", neto: 560000 },
+      { mes: "2026-09", cuenta: "1 BIDONES", neto: 5 },
+    ];
+    expect(gastosDelMes(g, "2026-12")).toBe(581000);
+    expect(gastosPorCuenta(g, ["2026-11", "2026-12"])).toEqual([
+      { cuenta: "11 SERVICIOS AGENCIA", valores: [0, 560000], total: 560000 },
+      { cuenta: "1 BIDONES", valores: [18000, 21000], total: 39000 },
+    ]);
   });
 });

@@ -8,6 +8,7 @@ import {
   ESTADOS,
   MODOS_RUBRO,
   conTramo,
+  costoLinea,
   erroresParaAprobar,
   lineaVacia,
   estaCongelado,
@@ -19,11 +20,13 @@ import {
 } from "@/lib/presupuesto-calc";
 import { catalogo, parametros, tramos } from "@/lib/servicios/datos";
 import { construirImportFactura, configFacturacionDesdeEnv } from "@/lib/sigma/factura";
-import { SigmaError, sigmaRequest } from "@/lib/sigma/client";
+import { SigmaError, sigmaExportAll, sigmaRequest } from "@/lib/sigma/client";
 import { sincronizarClientesSigma } from "@/lib/servicios/sync";
 import { aLinea } from "@/lib/lineas";
 import { hoy } from "@/lib/formato";
 import { codigoAgregado } from "@/lib/agregados";
+import { COMPROBANTES, EMPRESAS, esPercepcion, IMPS, sumarMeses } from "@/lib/compras";
+import { cuentasDeMovimientos, cuerpoImportCompras, proveedoresDeFacturas, type FacturaCompraSigma, type MovimientoSigma } from "@/lib/compras-sigma";
 
 export type Resultado = { ok: boolean; mensaje: string } | null;
 
@@ -1368,4 +1371,306 @@ export async function borrarDocumentoCliente(presupuestoId: string): Promise<Res
   if (e) return error(e.message);
   revalidatePath("/pendientes");
   return { ok: true, mensaje: "Volvió al original" };
+}
+
+/* ======================= Compras (facturas de compra) ======================= */
+
+const fechaOpc = z.preprocess((v) => (v === "" ? null : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida").nullable());
+
+const facturaCompraSchema = z.object({
+  id: z.string().uuid().optional(),
+  proveedor_nombre: z.string().trim().min(1, "Falta el proveedor"),
+  empresa: z.enum(["0001", "0003"]),
+  tipo: z.enum(COMPROBANTES.map((c) => c.id) as [string, ...string[]]),
+  numero: z.string().trim().min(1, "Falta el número de factura").max(20, "El número tiene más de 20 caracteres"),
+  fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Falta la fecha"),
+  observaciones: textoOpc,
+  items: z
+    .array(
+      z.object({
+        cuenta_id: uuidOpc,
+        descripcion: z.string().trim(),
+        neto: num.min(0, "Los montos van en positivo (las notas de crédito restan solas)"),
+        imp: z.enum(IMPS.map((i) => i.id) as [string, ...string[]]),
+        presupuesto_id: uuidOpc,
+        linea_id: uuidOpc,
+      }),
+    )
+    .min(1, "Cargá al menos una fila"),
+  cuotas: z
+    .array(
+      z.object({
+        numero: z.number().int().min(1),
+        plazo: z.number().int().min(0).nullable(),
+        vencimiento: fechaOpc,
+        importe: num,
+        pagada: z.boolean(),
+        fecha_pago: fechaOpc,
+      }),
+    )
+    .min(1),
+});
+export type FacturaCompraInput = z.infer<typeof facturaCompraSchema>;
+
+/** Las páginas que muestran compras: la lista y los costos reales de cada presupuesto tocado. */
+function revalidarCompras(presupuestos: (string | null)[]) {
+  revalidatePath("/compras", "layout");
+  revalidatePath("/pendientes");
+  revalidatePath("/panel");
+  for (const p of new Set(presupuestos)) if (p) revalidatePath(`/presupuestos/${p}/costos`);
+}
+
+export async function guardarFacturaCompra(input: FacturaCompraInput): Promise<{ ok: boolean; mensaje: string; id?: string }> {
+  const parsed = facturaCompraSchema.safeParse(input);
+  if (!parsed.success) return error(parsed.error.issues[0]?.message ?? "Datos inválidos");
+  const { items, cuotas, ...f } = parsed.data;
+  if (items.some((i) => !i.cuenta_id && !i.neto)) return error("Hay una fila vacía: completala o quitala");
+  const supabase = await db();
+
+  // Ya enviada a Sigma: ahí se corrige en Sigma. En la app solo se cambia cuenta, presupuesto, observación de las
+  // filas y los pagos (para que el Panel quede bien); no se vuelve a mandar.
+  if (f.id) {
+    const ant = await supabase.from("facturas_compra").select("sigma_estado, empresa, tipo, numero, fecha, proveedor_nombre, facturas_compra_items(orden, neto, imp)").eq("id", f.id).single();
+    if (ant.error) return error(ant.error.message);
+    if (ant.data.sigma_estado === "enviada") {
+      const viejos = (ant.data.facturas_compra_items as { orden: number; neto: number; imp: string }[]).sort((x, y) => x.orden - y.orden);
+      const igual =
+        ant.data.empresa === f.empresa &&
+        ant.data.tipo === f.tipo &&
+        ant.data.numero === f.numero &&
+        ant.data.fecha === f.fecha &&
+        ant.data.proveedor_nombre === f.proveedor_nombre &&
+        viejos.length === items.length &&
+        viejos.every((v, k) => Number(v.neto) === items[k].neto && v.imp === items[k].imp);
+      if (!igual) return error("Esta factura ya está en Sigma: el proveedor, el comprobante, la fecha y los montos se corrigen en Sigma. Acá podés cambiar la cuenta, el presupuesto y los pagos.");
+    }
+  }
+
+  // El proveedor se elige de la lista de Sigma (código) y se vincula con el del catálogo si tiene el mismo nombre.
+  const [prov, provSigma] = await Promise.all([
+    supabase.from("proveedores").select("id").ilike("nombre", nombreExacto(f.proveedor_nombre)).limit(1).maybeSingle(),
+    supabase.from("proveedores_sigma").select("sigma_id").ilike("nombre", nombreExacto(f.proveedor_nombre)).limit(1).maybeSingle(),
+  ]);
+  const datos = {
+    ...f,
+    proveedor_id: prov.data?.id ?? null,
+    proveedor_sigma: (provSigma.data?.sigma_id as string | undefined) ?? null,
+    updated_at: new Date().toISOString(),
+  };
+
+  const anteriores = f.id ? await supabase.from("facturas_compra_items").select("presupuesto_id").eq("factura_id", f.id) : null;
+  const r = f.id
+    ? await supabase.from("facturas_compra").update(datos).eq("id", f.id).select("id").single()
+    : await supabase.from("facturas_compra").insert(datos).select("id").single();
+  if (r.error) return error(r.error.message);
+  const id = r.data.id as string;
+  // Si había dado error al mandarla, al corregirla vuelve a "sin enviar".
+  await supabase.from("facturas_compra").update({ sigma_estado: "sin_enviar", sigma_respuesta: null }).eq("id", id).eq("sigma_estado", "error");
+
+  // Filas y cuotas se reemplazan enteras (es una sola factura, son pocas). Las percepciones no son de ningún presupuesto.
+  for (const tabla of ["facturas_compra_items", "facturas_compra_cuotas"]) {
+    const d = await supabase.from(tabla).delete().eq("factura_id", id);
+    if (d.error) return error(d.error.message);
+  }
+  const ins = await supabase.from("facturas_compra_items").insert(
+    items.map((i, orden) => {
+      const ppto = esPercepcion(i.imp) ? null : i.presupuesto_id;
+      return { ...i, factura_id: id, orden, presupuesto_id: ppto, linea_id: ppto ? i.linea_id : null };
+    }),
+  );
+  if (ins.error) return error(ins.error.message);
+  const insC = await supabase.from("facturas_compra_cuotas").insert(cuotas.map((c) => ({ ...c, factura_id: id, fecha_pago: c.pagada ? c.fecha_pago : null })));
+  if (insC.error) return error(insC.error.message);
+
+  revalidarCompras([...items.map((i) => i.presupuesto_id), ...(anteriores?.data ?? []).map((i) => i.presupuesto_id as string | null)]);
+  return { ok: true, mensaje: "Factura guardada", id };
+}
+
+/**
+ * Manda una factura de compra a Sigma (ImportCompras). Primero la valida sin grabar: si Sigma dice que algo no cierra,
+ * no se manda nada. En Sigma queda pendiente hasta que alguien la graba desde "Ingresar compras (API)".
+ */
+export async function enviarCompraSigma(id: string): Promise<Resultado> {
+  const supabase = await db();
+  const [{ data: f, error: e }, cuentas] = await Promise.all([
+    supabase.from("facturas_compra").select("*, facturas_compra_items(*)").eq("id", id).single(),
+    supabase.from("cuentas_sigma").select("id, codigo, subcuenta"),
+  ]);
+  if (e || !f) return error(e?.message ?? "No existe la factura");
+  if (f.sigma_estado === "enviada") return error("Ya está enviada a Sigma.");
+  const items = (f.facturas_compra_items as Record<string, unknown>[]).sort((a, b) => Number(a.orden) - Number(b.orden));
+  const armado = cuerpoImportCompras(
+    {
+      id: f.id,
+      empresa: f.empresa,
+      proveedor_sigma: f.proveedor_sigma,
+      tipo: f.tipo,
+      numero: f.numero,
+      fecha: f.fecha,
+      observaciones: f.observaciones,
+      items: items.map((i) => ({ cuenta_id: (i.cuenta_id as string | null) ?? null, descripcion: String(i.descripcion ?? ""), neto: Number(i.neto), imp: String(i.imp) })),
+    },
+    new Map((cuentas.data ?? []).map((c) => [c.id as string, { codigo: Number(c.codigo), subcuenta: c.subcuenta == null ? null : Number(c.subcuenta) }])),
+  );
+  if (!armado.ok) return error(armado.mensaje);
+
+  const marcar = async (estado: "enviada" | "error", respuesta: string) => {
+    await supabase
+      .from("facturas_compra")
+      .update({ sigma_estado: estado, sigma_respuesta: respuesta, ...(estado === "enviada" ? { sigma_enviada_at: new Date().toISOString() } : {}) })
+      .eq("id", id);
+    revalidarCompras([]);
+  };
+  try {
+    // Para validar, sin id (así un Sigma viejo sin soloValidar no la graba).
+    const validar: Record<string, unknown> = { ...armado.cuerpo, soloValidar: true };
+    delete validar.id;
+    const v = await sigmaRequest<{ ok: boolean; mensaje?: string }>("ImportCompras", { method: "POST", body: validar });
+    if (!v?.ok) {
+      await marcar("error", v?.mensaje ?? "Sigma no aceptó la factura");
+      return error(`Sigma dice: ${v?.mensaje ?? "no aceptó la factura"}. No se mandó nada.`);
+    }
+    const r = await sigmaRequest<{ message?: string }>("ImportCompras", { method: "POST", body: armado.cuerpo });
+    await marcar("enviada", r?.message ?? "registro insertado correctamente");
+    return { ok: true, mensaje: "Enviada a Sigma. Queda para grabarla en Sigma desde \"Ingresar compras (API)\"." };
+  } catch (err) {
+    const mensaje = err instanceof SigmaError ? (mensajeSigma(err.body) ?? err.message) : err instanceof Error ? err.message : String(err);
+    if (err instanceof SigmaError && err.status < 500) await marcar("error", mensaje);
+    return error(`No se pudo mandar a Sigma: ${mensaje}`);
+  }
+}
+
+/** El texto de error de Sigma ({"message": "..."}). */
+function mensajeSigma(body: string): string | null {
+  try {
+    const j = JSON.parse(body);
+    return j.message ?? j.mensaje ?? null;
+  } catch {
+    return body || null;
+  }
+}
+
+export async function eliminarFacturaCompra(id: string): Promise<Resultado> {
+  const supabase = await db();
+  const items = await supabase.from("facturas_compra_items").select("presupuesto_id").eq("factura_id", id);
+  const d = await supabase.from("facturas_compra").delete().eq("id", id);
+  if (d.error) return error(d.error.message);
+  revalidarCompras((items.data ?? []).map((i) => i.presupuesto_id as string | null));
+  return { ok: true, mensaje: "Factura eliminada" };
+}
+
+/** Líneas de un presupuesto con su costo presupuestado, para imputar un ítem de compra a una de ellas. */
+export async function lineasParaCompra(presupuestoId: string): Promise<{ id: string; concepto: string; costo: number }[]> {
+  const supabase = await db();
+  const { data } = await supabase.from("presupuesto_lineas").select("*").eq("presupuesto_id", presupuestoId).order("orden");
+  return (data ?? [])
+    .filter((l) => l.presupuestada !== false)
+    .map((l) => ({ id: l.id as string, concepto: String(l.concepto ?? ""), costo: costoLinea(lineaDesdeFila(l)) }));
+}
+
+/** Marca una cuota de una factura de compra como pagada hoy (desde Pendientes). */
+export async function marcarCuotaPagada(id: string): Promise<Resultado> {
+  const supabase = await db();
+  const { error: e } = await supabase.from("facturas_compra_cuotas").update({ pagada: true, fecha_pago: hoy() }).eq("id", id);
+  if (e) return error(e.message);
+  revalidatePath("/", "layout");
+  return { ok: true, mensaje: "Cuota marcada como pagada" };
+}
+
+/** Alta o edición de una cuenta de Sigma (las del desplegable de Compras). */
+export async function guardarCuentaSigma(_: Resultado, form: FormData): Promise<Resultado> {
+  const parsed = z
+    .object({
+      id: z.string().uuid().optional(),
+      codigo: z.coerce.number().int("El número de cuenta tiene que ser entero").positive("Falta el número de cuenta"),
+      cuenta: z.string().trim().min(1, "Falta la cuenta").transform((s) => s.toUpperCase()),
+      subcuenta: z.preprocess((v) => (v === "" || v == null ? null : v), z.coerce.number().int("La subcuenta tiene que ser un número entero").min(0).nullable()),
+      nombre: z.string().trim().min(1, "Falta el nombre").transform((s) => s.toUpperCase()),
+      area_id: uuidOpc,
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) return error(parsed.error.issues[0]?.message ?? "Revisá los datos");
+  const { id, ...fila } = parsed.data;
+  const supabase = await db();
+  let orden: number | undefined;
+  if (!id) {
+    const { data } = await supabase.from("cuentas_sigma").select("orden").order("orden", { ascending: false }).limit(1).maybeSingle();
+    orden = Number(data?.orden ?? 0) + 1;
+  }
+  const datos = { ...fila, activo: activoDe(form), ...(orden != null ? { orden } : {}) };
+  const { error: e } = id ? await supabase.from("cuentas_sigma").update(datos).eq("id", id) : await supabase.from("cuentas_sigma").insert(datos);
+  if (e) return error(e.code === "23505" ? "Ya existe esa cuenta con esa subcuenta" : e.message);
+  revalidatePath("/configuracion");
+  revalidatePath("/compras", "layout");
+  return { ok: true, mensaje: id ? "Cuenta guardada" : "Cuenta agregada" };
+}
+
+/** Prueba la conexión con Sigma pidiendo la lista de clientes. */
+export async function probarSigma(): Promise<Resultado> {
+  await db();
+  try {
+    const clientes = await sigmaExportAll<unknown>("ExportClientes");
+    return { ok: true, mensaje: `Sigma respondió bien (${clientes.length} clientes).` };
+  } catch (e) {
+    if (e instanceof SigmaError && (e.status === 401 || e.status === 403)) return error("Sigma rechazó el token: pedí uno nuevo a soporte de Sigma.");
+    return error(`No se pudo conectar con Sigma: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/** Trae de Sigma las cuentas usadas en facturas de proveedores del último año. No pisa el área de las que ya están. */
+export async function traerCuentasSigma(): Promise<Resultado> {
+  const supabase = await db();
+  try {
+    const hasta = hoy();
+    const desde = sumarMeses(hasta, -12);
+    const movs = await sigmaRequest<MovimientoSigma[]>("ExportMovimientosContables", {
+      query: { desde, hasta, comprobante: "PRFA", empresa: EMPRESAS.map((x) => x.id).join(",") },
+    });
+    const traidas = cuentasDeMovimientos(movs ?? []);
+    const [{ data: areas }, { data: existentes, error: e }] = await Promise.all([
+      supabase.from("areas").select("id, prefijo"),
+      supabase.from("cuentas_sigma").select("id, codigo, subcuenta, orden"),
+    ]);
+    if (e) return error(e.message);
+    const areaDe = new Map((areas ?? []).map((a) => [a.prefijo as string, a.id as string]));
+    const clave = (codigo: number, sub: number | null) => `${codigo}-${sub ?? ""}`;
+    const ya = new Map((existentes ?? []).map((c) => [clave(Number(c.codigo), c.subcuenta == null ? null : Number(c.subcuenta)), c.id as string]));
+    let orden = Math.max(0, ...(existentes ?? []).map((c) => Number(c.orden)));
+    let nuevas = 0;
+    for (const t of traidas) {
+      const id = ya.get(clave(t.codigo, t.subcuenta));
+      const r = id
+        ? await supabase.from("cuentas_sigma").update({ cuenta: t.cuenta, nombre: t.nombre }).eq("id", id)
+        : await supabase
+            .from("cuentas_sigma")
+            .insert({ codigo: t.codigo, cuenta: t.cuenta, subcuenta: t.subcuenta, nombre: t.nombre, area_id: (t.prefijo && areaDe.get(t.prefijo)) || null, orden: ++orden });
+      if (r.error) return error(r.error.message);
+      if (!id) nuevas++;
+    }
+    revalidatePath("/configuracion");
+    revalidatePath("/compras", "layout");
+    return { ok: true, mensaje: `${traidas.length} cuentas traídas de Sigma (${nuevas} nuevas).` };
+  } catch (err) {
+    return error(`No se pudo traer de Sigma: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+/** Trae de Sigma los proveedores de las facturas de compra de los últimos 2 años (código, nombre y CUIT). */
+export async function traerProveedoresSigma(): Promise<Resultado> {
+  const supabase = await db();
+  try {
+    const hta = hoy();
+    const dde = sumarMeses(hta, -24);
+    const fcs = await sigmaRequest<FacturaCompraSigma[]>("ExportFacturasCompra", { query: { dde, hta, empresa: EMPRESAS.map((x) => x.id).join(",") } });
+    const provs = proveedoresDeFacturas(fcs ?? []).map((p) => ({ ...p, actualizado_at: new Date().toISOString() }));
+    for (let i = 0; i < provs.length; i += 500) {
+      const { error: e } = await supabase.from("proveedores_sigma").upsert(provs.slice(i, i + 500), { onConflict: "sigma_id" });
+      if (e) return error(e.message);
+    }
+    revalidatePath("/configuracion");
+    revalidatePath("/compras", "layout");
+    return { ok: true, mensaje: `${provs.length} proveedores traídos de Sigma.` };
+  } catch (err) {
+    return error(`No se pudo traer de Sigma: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }

@@ -6,8 +6,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { DIAS_SIN_RESPUESTA, decimal, pesos } from "@/lib/formato";
 import { alfabetico } from "@/lib/opciones";
+import { redondear } from "@/lib/presupuesto-calc";
 import { calcularPanel2, type Panel2 } from "@/lib/panel2";
-import { BASES, PRIMER_MES, calcularPanel, nombreMes, sumarMeses, variacion, ventasPorMes, type Base, type Panel, type PanelFactura, type PanelPpto } from "@/lib/panel";
+import { BASES, PRIMER_MES, calcularPanel, gastosDelMes, gastosPorCuenta, nombreMes, sumarMeses, ultimosMeses, variacion, ventasPorMes, type Base, type Panel, type PanelFactura, type PanelGasto, type PanelPpto } from "@/lib/panel";
 
 type Area = { id: string; nombre: string; color?: string | null; activo?: boolean };
 
@@ -21,10 +22,11 @@ function enlace(ruta: string, filtros: Record<string, string | undefined>) {
 }
 
 const porcentaje = (n: number | null) => (n == null ? "—" : `${decimal(n)} %`);
-const millones = (n: number) => `${decimal(Math.round((n / 1e6) * 10) / 10)} M`;
+/** "6,8 M" o, para montos chicos (gastos, resultado de Agencia), "150 mil". */
+const millones = (n: number) => (Math.abs(n) >= 1e6 ? `${decimal(Math.round((n / 1e6) * 10) / 10)} M` : `${decimal(Math.round(n / 1e3))} mil`);
 
 /** Panel: números del mes por área, con la base de ventas elegida (facturación, aprobación o ejecución). */
-export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]; facturas: PanelFactura[]; areas: Area[]; hoy: string }) {
+export function PanelVista({ pptos, facturas, areas, hoy, gastos = [] }: { pptos: PanelPpto[]; facturas: PanelFactura[]; areas: Area[]; hoy: string; gastos?: PanelGasto[] }) {
   // Del mes actual hacia atrás, hasta enero 2026 (antes no hay datos).
   const meses = useMemo(() => {
     const lista = [hoy.slice(0, 7)];
@@ -69,8 +71,17 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
   }, [consulta]);
 
   const clientes = useMemo(() => [...new Set(pptos.map((p) => p.cliente).filter((c): c is string => !!c))].sort(alfabetico), [pptos]);
-  // Solo las áreas que tienen presupuestos.
-  const areasUsadas = useMemo(() => areas.filter((a) => pptos.some((p) => p.areaId === a.id)), [areas, pptos]);
+  // Solo las áreas que tienen presupuestos (y Agencia si tiene gastos generales).
+  const agenciaId = areas.find(esAgencia)?.id ?? null;
+  const areasUsadas = useMemo(
+    () => areas.filter((a) => pptos.some((p) => p.areaId === a.id) || (a.id === agenciaId && gastos.length > 0)),
+    [areas, pptos, agenciaId, gastos.length],
+  );
+  // Qué muestra el gráfico: lo vendido, la contribución real o el resultado (contribución − gastos de Agencia).
+  const [ver, setVer] = useState<"venta" | "contribucion" | "resultado">("venta");
+  // Los gastos generales de Agencia se restan en "Todas las áreas" y en Agencia (no si se mira un cliente).
+  const conGastos = !cliente && (!area || area === agenciaId);
+  const gastosMes = conGastos ? gastosDelMes(gastos, mes) : 0;
   const delCliente = useMemo(() => pptos.filter((p) => !cliente || p.cliente === cliente), [pptos, cliente]);
   const panel = useMemo(
     () => calcularPanel(delCliente.filter((p) => !area || p.areaId === area), facturas, base, mes, hoy),
@@ -167,13 +178,15 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
 
       <Numeros panel={panel} anterior={anterior ? { venta: anterior.venta, mes: mesAnt } : null} titulo={b.titulo} mes={mes} base={base} filtros={{ area: area ? nombreArea : undefined, cliente: cliente || undefined, volver: consulta ? `/panel?${consulta}` : "/panel" }} />
 
+      <Rentabilidad panel={panel} mes={mes} gastos={conGastos ? gastosMes : null} agencia={area !== "" && area === agenciaId} />
+
       {!area && tarjetasArea.length > 1 && (
         <section>
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Panel por área · {nombreMes(mes)}</h2>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {tarjetasArea.map(({ a, panel: pa }) => {
               // Sin movimiento: en gris y sin porcentajes.
-              const cero = !pa.venta && !pa.aFacturar && !pa.aCobrar && !pa.sinRespuesta && !pa.tasa.total;
+              const cero = !pa.venta && !pa.aFacturar && !pa.aCobrar && !pa.sinRespuesta && !pa.tasa.total && !(a.id === agenciaId && gastosDelMes(gastos, mes));
               const pct = (n: number | null) => (cero || n == null ? "—" : porcentaje(n));
               return (
               <div key={a.id} className={`card ${cero ? "text-zinc-400" : ""}`}>
@@ -192,6 +205,11 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
                   <dt className="text-zinc-500">Enviados sin respuesta</dt>
                   <dd className={`text-right font-medium tabular-nums ${pa.sinRespuesta ? "text-red-700" : ""}`}>{pa.sinRespuesta}</dd>
                   <dt className="text-zinc-500">Tasa de aprobación</dt><dd className="text-right font-medium tabular-nums">{pct(pa.tasa.pct)}</dd>
+                  <dt className="text-zinc-500">Costo real</dt><dd className="text-right font-medium tabular-nums">{!pa.venta ? "—" : pesos(pa.costoReal)}</dd>
+                  <dt className="text-zinc-500">Contribución</dt><dd className="text-right font-medium tabular-nums">{!pa.venta ? "—" : pesos(pa.contribucionReal)}</dd>
+                  {a.id === agenciaId && !cliente && (
+                    <><dt className="text-zinc-500">Gastos generales</dt><dd className="text-right font-medium tabular-nums">{pesos(gastosDelMes(gastos, mes))}</dd></>
+                  )}
                   <dt className="text-zinc-500">Margen presupuestado</dt><dd className="text-right font-medium tabular-nums">{pct(pa.margenPct)}</dd>
                   <dt className="text-zinc-500">Margen real</dt><dd className="text-right font-medium tabular-nums">{pct(pa.margenRealPct)}</dd>
                 </dl>
@@ -203,21 +221,51 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
       )}
 
       <section className="card">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-          {b.titulo} por mes · {nombreMes(panel.serie[0].mes)} a {nombreMes(panel.serie.at(-1)!.mes)} · {nombreArea}{cliente ? ` · ${cliente}` : ""}
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+            {ver === "venta" ? b.titulo : ver === "contribucion" ? "Contribución" : "Resultado"} por mes · {nombreMes(panel.serie[0].mes)} a {nombreMes(panel.serie.at(-1)!.mes)} · {nombreArea}{cliente ? ` · ${cliente}` : ""}
+          </h2>
+          <div className="flex items-center gap-2 text-xs text-zinc-500">
+            Ver:
+            <div className="flex overflow-hidden rounded-md border border-zinc-300" role="group" aria-label="Qué muestra el gráfico">
+              {([["venta", b.titulo], ["contribucion", "Contribución"], ["resultado", "Resultado"]] as const).map(([k, t]) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={ver === k}
+                  onClick={() => setVer(k)}
+                  className={`border-zinc-300 px-2.5 py-1 text-sm [&+&]:border-l ${ver === k ? "bg-zinc-900 font-medium text-white" : "bg-white text-zinc-700 hover:bg-zinc-50"}`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        {ver === "resultado" && (
+          <p className="mt-1 text-xs text-zinc-500">
+            Contribución real{conGastos ? " menos los gastos generales de Agencia" : ""}. Las líneas sin factura de compra cuentan con lo presupuestado.
+          </p>
+        )}
         <Grafico
           meses={panel.serie.map((x) => x.mes)}
-          series={
-            area
-              ? [{ id: area, nombre: nombreArea ?? "", color: colorDe(areas, area), valores: panel.serie.map((x) => x.monto) }]
-              : porArea.map(({ a, panel: pa }) => ({ id: a.id, nombre: a.nombre, color: colorDe(areas, a.id), valores: pa.serie.map((x) => x.monto) }))
-          }
-          anterior={anterior ? { valores: anterior.serie, color: area ? colorDe(areas, area) : "#a1a1aa" } : null}
+          series={(area ? [{ a: areas.find((x) => x.id === area)!, panel }] : porArea).map(({ a, panel: pa }) => ({
+            id: a.id,
+            nombre: a.nombre,
+            color: colorDe(areas, a.id),
+            valores: pa.serie.map((x) =>
+              ver === "venta"
+                ? x.monto
+                : redondear(x.contribucion - (ver === "resultado" && conGastos && a.id === agenciaId ? gastosDelMes(gastos, x.mes) : 0)),
+            ),
+          }))}
+          anterior={anterior && ver === "venta" ? { valores: anterior.serie, color: area ? colorDe(areas, area) : "#a1a1aa" } : null}
         />
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      {area !== "" && area === agenciaId && <Agencia panel={panel} gastos={cliente ? [] : gastos} mes={mes} />}
+
+      <div className="grid gap-4 2xl:grid-cols-2">
         <Enviados panel={panel} />
         <section className="card overflow-x-auto">
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Por cliente</h2>
@@ -229,6 +277,8 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
                   <th className="th text-right">{b.titulo} ({nombreMes(mes)})</th>
                   <th className="th text-right">A facturar</th>
                   <th className="th text-right">A cobrar</th>
+                  <th className="th text-right">Contribución</th>
+                  <th className="th text-right">Margen</th>
                 </tr>
               </thead>
               <tbody>
@@ -238,6 +288,10 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
                     <td className="td whitespace-nowrap text-right tabular-nums">{pesos(c.venta)}</td>
                     <td className="td whitespace-nowrap text-right tabular-nums">{pesos(c.aFacturar)}</td>
                     <td className="td whitespace-nowrap text-right tabular-nums">{pesos(c.aCobrar)}</td>
+                    <td className="td whitespace-nowrap text-right tabular-nums">{c.venta ? pesos(c.contribucion) : "—"}</td>
+                    <td className={`td whitespace-nowrap text-right tabular-nums ${c.venta && c.contribucion / c.venta < MARGEN_BAJO ? "text-red-700" : ""}`}>
+                      {c.venta ? porcentaje((c.contribucion / c.venta) * 100) : "—"}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -247,6 +301,8 @@ export function PanelVista({ pptos, facturas, areas, hoy }: { pptos: PanelPpto[]
           )}
         </section>
       </div>
+
+      <PorPresupuesto panel={panel} mes={mes} />
 
       <Nivel2 d={panel2} mes={mes} />
     </div>
@@ -439,7 +495,7 @@ function Numeros({ panel, anterior, titulo, mes, base, filtros }: { panel: Panel
         <Tarjeta titulo="Pendiente de facturar" href={enlace("/facturacion", { ...filtros, mostrar: "pendiente" })} valor={pesos(panel.aFacturar)} detalle={`${panel.cantAFacturar} ${panel.cantAFacturar === 1 ? "presupuesto aprobado" : "presupuestos aprobados"} sin FC N°`} />
         <Tarjeta titulo="Facturado sin cobrar" href={enlace("/facturacion", { ...filtros, mostrar: "sin-cobrar" })} valor={pesos(panel.aCobrar)} detalle={`${panel.cantACobrar} ${panel.cantACobrar === 1 ? "factura" : "facturas"} con pago pendiente`} />
       </section>
-      <section className="grid gap-3 md:grid-cols-3" aria-label="Seguimiento">
+      <section className="grid gap-3 md:grid-cols-2" aria-label="Seguimiento">
         <Tarjeta
           titulo={`⚠ Enviados sin respuesta (${DIAS_SIN_RESPUESTA} días o más)`}
           valor={String(panel.sinRespuesta)}
@@ -451,11 +507,6 @@ function Numeros({ panel, anterior, titulo, mes, base, filtros }: { panel: Panel
           titulo="Tasa de aprobación · últimos 3 meses"
           valor={porcentaje(panel.tasa.pct)}
           detalle={`${panel.tasa.aprobados} aprobados de ${panel.tasa.total} con respuesta (por fecha de elaboración)`}
-        />
-        <Tarjeta
-          titulo="Margen de contribución del mes"
-          valor={porcentaje(panel.margenPct)}
-          detalle={`Margen real: ${porcentaje(panel.margenRealPct)}${panel.margenRealPct == null ? " (sin costos reales cargados)" : ""}`}
         />
       </section>
     </>
@@ -641,3 +692,169 @@ function Grafico({ meses, series, anterior }: { meses: string[]; series: Serie[]
 }
 
 const esAgencia = (a: { nombre: string }) => a.nombre.trim().toLowerCase() === "agencia";
+
+/** Debajo de este margen, un presupuesto o cliente se marca en rojo. */
+const MARGEN_BAJO = 0.15;
+
+/** "+1,8 pp" en verde o "−0,6 pp" en rojo. */
+function Puntos({ real, ppto }: { real: number | null; ppto: number | null }) {
+  if (real == null || ppto == null || Math.abs(real - ppto) < 0.05) return null;
+  const d = real - ppto;
+  return <span className={d > 0 ? "text-green-700" : "text-red-700"}>{d > 0 ? "+" : "−"}{decimal(Math.abs(d))} pp</span>;
+}
+
+/** Rentabilidad del mes: costo real (facturas de compra), contribución y, si corresponde, gastos de Agencia y resultado. */
+function Rentabilidad({ panel, mes, gastos, agencia }: { panel: Panel; mes: string; gastos: number | null; agencia: boolean }) {
+  const resultado = redondear(panel.contribucionReal - (gastos ?? 0));
+  return (
+    <section aria-label="Rentabilidad del mes">
+      <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Rentabilidad del mes · {nombreMes(mes)}</h2>
+      <div className={`grid gap-3 sm:grid-cols-2 ${gastos != null ? "lg:grid-cols-4" : ""}`}>
+        <Tarjeta
+          titulo={agencia ? "Costo de los presupuestos" : "Costo real"}
+          valor={pesos(panel.costoReal)}
+          detalle={panel.sinFactura ? `${pesos(panel.sinFactura)} todavía sin factura de compra (cuenta lo presupuestado)` : "de las facturas de compra"}
+        />
+        <Tarjeta
+          titulo="Contribución"
+          valor={pesos(panel.contribucionReal)}
+          detalle={
+            <>
+              venta − costo real − impuestos · margen real <b>{porcentaje(panel.margenRealPct)}</b>{" "}
+              {panel.margenRealPct != null && panel.margenPct != null && Math.abs(panel.margenRealPct - panel.margenPct) >= 0.05 && (
+                <>(<Puntos real={panel.margenRealPct} ppto={panel.margenPct} /> vs. presupuestado)</>
+              )}
+            </>
+          }
+        />
+        {gastos != null && (
+          <>
+            <Tarjeta titulo="Gastos generales de Agencia" valor={pesos(gastos)} detalle="compras de Agencia que no son de ningún presupuesto" />
+            <div className={`card ${resultado >= 0 ? "border-green-600" : "border-red-300"}`}>
+              <p className="text-xs font-medium text-zinc-500">{agencia ? "Resultado de Agencia" : "Resultado del mes"}</p>
+              <p className={`mt-0.5 text-2xl font-bold tabular-nums ${resultado >= 0 ? "text-green-700" : "text-red-700"}`}>{pesos(resultado)}</p>
+              <p className="mt-0.5 text-xs text-zinc-500">contribución − gastos generales de Agencia</p>
+            </div>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Lo que dejó cada presupuesto vendido en el mes, los que peor salieron primero. */
+function PorPresupuesto({ panel, mes }: { panel: Panel; mes: string }) {
+  const router = useRouter();
+  if (!panel.porPresupuesto.length) return null;
+  return (
+    <section className="card overflow-x-auto">
+      <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Rentabilidad por presupuesto · {nombreMes(mes)}</h2>
+      <table className="w-full">
+        <thead>
+          <tr>
+            <th className="th">Presupuesto</th>
+            <th className="th hidden md:table-cell">Cliente</th>
+            <th className="th text-right">Venta</th>
+            <th className="th text-right">Costo real</th>
+            <th className="th text-right">Contribución</th>
+            <th className="th text-right">Margen</th>
+          </tr>
+        </thead>
+        <tbody>
+          {panel.porPresupuesto.map((x) => {
+            const bajo = x.margenPct != null && x.margenPct < MARGEN_BAJO * 100;
+            const ir = () => router.push(`/presupuestos/${x.p.id}/costos`);
+            return (
+              <tr key={x.p.id} className={`cursor-pointer ${bajo ? "bg-red-50 hover:bg-red-100" : "hover:bg-zinc-50"}`} onClick={ir}>
+                <td className="td">
+                  <Link href={`/presupuestos/${x.p.id}/costos`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{x.p.codigo ?? "s/código"}</Link>{" "}
+                  <span className="text-xs text-zinc-500">{x.p.titulo}</span>
+                </td>
+                <td className="td hidden md:table-cell">{x.p.cliente ?? "—"}</td>
+                <td className="td whitespace-nowrap text-right tabular-nums">{pesos(x.venta)}</td>
+                <td className="td whitespace-nowrap text-right tabular-nums">
+                  {pesos(x.costo)}
+                  {x.sinFactura > 0 && <span className="ml-1 rounded-full bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-600" title="Líneas sin factura de compra: cuentan con lo presupuestado">pendiente</span>}
+                </td>
+                <td className="td whitespace-nowrap text-right tabular-nums">{pesos(x.contribucion)}</td>
+                <td className={`td whitespace-nowrap text-right tabular-nums ${bajo ? "font-semibold text-red-700" : ""}`}>
+                  {porcentaje(x.margenPct)} <span className="text-xs font-normal"><Puntos real={x.margenPct} ppto={x.margenPptoPct} /></span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="mt-2 text-xs text-zinc-500">Los que peor salieron arriba (en rojo, menos de {MARGEN_BAJO * 100} % de margen). Tocá uno para ver sus costos reales.</p>
+    </section>
+  );
+}
+
+/** Pestaña Agencia: lo que factura, el costo de sus presupuestos y los gastos generales, mes por mes y por cuenta. */
+function Agencia({ panel, gastos, mes }: { panel: Panel; gastos: PanelGasto[]; mes: string }) {
+  const seis = ultimosMeses(mes, 6).filter((m) => m >= PRIMER_MES);
+  const tres = ultimosMeses(mes, 3).filter((m) => m >= PRIMER_MES);
+  const cuentas = gastosPorCuenta(gastos, tres);
+  const serie = new Map(panel.serie.map((x) => [x.mes, x]));
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <section className="card overflow-x-auto">
+        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Agencia por mes · {nombreMes(seis[0])} a {nombreMes(mes)}</h2>
+        <table className="w-full">
+          <thead>
+            <tr>
+              <th className="th">Mes</th>
+              <th className="th text-right">Facturado</th>
+              <th className="th text-right">Contribución</th>
+              <th className="th text-right">Gastos generales</th>
+              <th className="th text-right">Resultado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {seis.map((m) => {
+              const x = serie.get(m) ?? { monto: 0, contribucion: 0 };
+              const g = gastosDelMes(gastos, m);
+              const r = redondear(x.contribucion - g);
+              return (
+                <tr key={m} className={m === mes ? "font-semibold" : ""}>
+                  <td className="td">{nombreMes(m)}</td>
+                  <td className="td whitespace-nowrap text-right tabular-nums">{pesos(x.monto)}</td>
+                  <td className="td whitespace-nowrap text-right tabular-nums">{pesos(x.contribucion)}</td>
+                  <td className="td whitespace-nowrap text-right tabular-nums">{pesos(g)}</td>
+                  <td className={`td whitespace-nowrap text-right tabular-nums ${r >= 0 ? "text-green-700" : "text-red-700"}`}>{pesos(r)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </section>
+      <section className="card overflow-x-auto">
+        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Gastos generales por cuenta · {nombreMes(tres[0])} a {nombreMes(mes)}</h2>
+        {cuentas.length ? (
+          <table className="w-full">
+            <thead>
+              <tr>
+                <th className="th">Cuenta</th>
+                {tres.map((m) => <th key={m} className="th text-right">{nombreMes(m)}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {cuentas.map((c) => (
+                <tr key={c.cuenta}>
+                  <td className="td">{c.cuenta}</td>
+                  {c.valores.map((v, i) => <td key={i} className="td whitespace-nowrap text-right tabular-nums">{v ? pesos(v) : "—"}</td>)}
+                </tr>
+              ))}
+              <tr className="font-semibold">
+                <td className="td">Total</td>
+                {tres.map((m) => <td key={m} className="td whitespace-nowrap text-right tabular-nums">{pesos(gastosDelMes(gastos, m))}</td>)}
+              </tr>
+            </tbody>
+          </table>
+        ) : (
+          <p className="text-sm text-zinc-500">No hay gastos generales cargados en estos meses (se cargan en Compras, con una cuenta CMV AGENCIA).</p>
+        )}
+      </section>
+    </div>
+  );
+}

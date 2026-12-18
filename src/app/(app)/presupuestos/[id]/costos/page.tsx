@@ -3,11 +3,13 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { eliminarFactura, registrarFactura } from "@/app/actions";
 import { EditorCostos, type FilaCosto } from "@/components/editor-costos";
+import { EstadoResultados, type CompraImputada } from "@/components/estado-resultados";
 import { FormAccion } from "@/components/form-accion";
 import { createClient } from "@/lib/supabase/server";
-import { ETIQUETA_ESTADO, estaCongelado, lineaDesdeFila, numONull, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
+import { ETIQUETA_ESTADO, costoLinea, estaCongelado, lineaDesdeFila, numONull, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
 import { catalogo } from "@/lib/servicios/datos";
 import { fecha, hoy, pesos, PRIMER_DIA } from "@/lib/formato";
+import { signo } from "@/lib/compras";
 
 export default function Page({ params }: PageProps<"/presupuestos/[id]/costos">) {
   return (
@@ -22,10 +24,13 @@ type Fila = Parameters<typeof lineaDesdeFila>[0] & Record<string, unknown> & { i
 async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
-  const [{ data: p }, cat, { data: facturas }] = await Promise.all([
+  const [{ data: p }, cat, { data: facturas }, compras, ventas] = await Promise.all([
     supabase.from("presupuestos").select("id, codigo, titulo, estado, version, area_id, markup_tramo_fijo, presupuesto_lineas(*)").eq("id", id).maybeSingle(),
     catalogo(),
     supabase.from("facturacion").select("*").eq("presupuesto_id", id).order("fecha"),
+    // Si todavía no se corrió el SQL de Compras, no hay estado de resultados (no rompe la página).
+    supabase.from("facturas_compra_items").select("descripcion, neto, linea_id, facturas_compra(id, proveedor_nombre, tipo, numero, fecha)").eq("presupuesto_id", id),
+    supabase.from("presupuesto_facturas").select("importe_neto, fc_numero").eq("presupuesto_id", id),
   ]);
   if (!p) notFound();
 
@@ -34,6 +39,12 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   const resumen = resumenPresupuesto(filas.map(lineaDesdeFila), cat.rubros, paramsArea);
   const facturado = (facturas ?? []).reduce((s, f) => s + Number(f.monto_neto), 0);
   const s = (v: unknown) => (v == null ? null : String(v));
+  const imputadas: CompraImputada[] = (compras.error ? [] : compras.data).map((c) => {
+    const fc = c.facturas_compra as unknown as { id: string; proveedor_nombre: string; tipo: string; numero: string; fecha: string };
+    // Las notas de crédito restan.
+    return { facturaId: fc.id, proveedor: fc.proveedor_nombre, numero: `${fc.tipo} ${fc.numero}`, fecha: fc.fecha, descripcion: c.descripcion, neto: signo(fc.tipo) * Number(c.neto), lineaId: c.linea_id };
+  }).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const conFc = (ventas.data ?? []).filter((v) => v.fc_numero?.trim());
 
   return (
     <div className="space-y-6">
@@ -49,6 +60,17 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
           Este presupuesto todavía no está aprobado: los costos reales se cargan normalmente después de aprobarlo.
         </p>
+      )}
+
+      {!compras.error && (
+        <EstadoResultados
+          rubros={cat.rubros}
+          lineas={filas.filter((f) => f.presupuestada !== false).map((f) => ({ id: f.id, rubroId: f.rubro_id, concepto: f.concepto, costo: costoLinea(lineaDesdeFila(f)) }))}
+          compras={imputadas}
+          ventaPresupuestada={resumen.venta}
+          ventaReal={conFc.length ? conFc.reduce((t, v) => t + Number(v.importe_neto), 0) : null}
+          impuestosPresupuestados={resumen.impuestos}
+        />
       )}
 
       <EditorCostos

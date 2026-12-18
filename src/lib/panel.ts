@@ -16,7 +16,13 @@ export type PanelPpto = {
   venta: number;
   contribucion: number;
   impuestos: number;
+  /**
+   * Costo real: lo de las facturas de compra y, en las líneas que todavía no tienen factura, lo presupuestado
+   * (null = se usa el costo presupuestado).
+   */
   costoReal: number | null;
+  /** Parte del costo real que todavía no tiene factura de compra (cuenta con lo presupuestado). */
+  costoSinFactura?: number;
   fechaElaboracion: string | null;
   /** AAAA-MM-DD (hora de Argentina). */
   aprobadoAt: string | null;
@@ -27,6 +33,27 @@ export type PanelPpto = {
   rubros?: { nombre: string; venta: number; contribucion: number }[];
   proveedores?: { nombre: string; costo: number }[];
 };
+
+/** Gasto general de Agencia: factura de compra con cuenta de Agencia que no es de ningún presupuesto. */
+export type PanelGasto = { mes: string; cuenta: string; neto: number };
+
+/** Gastos generales de Agencia de un mes. */
+export const gastosDelMes = (gastos: PanelGasto[], mes: string) => redondear(gastos.filter((g) => g.mes === mes).reduce((s, g) => s + g.neto, 0));
+
+/** Gastos generales por cuenta en cada uno de los `meses` (las cuentas con más gasto primero). */
+export function gastosPorCuenta(gastos: PanelGasto[], meses: string[]) {
+  const filas = new Map<string, number[]>();
+  for (const g of gastos) {
+    const i = meses.indexOf(g.mes);
+    if (i < 0) continue;
+    const f = filas.get(g.cuenta) ?? meses.map(() => 0);
+    f[i] = redondear(f[i] + g.neto);
+    filas.set(g.cuenta, f);
+  }
+  return [...filas.entries()]
+    .map(([cuenta, valores]) => ({ cuenta, valores, total: redondear(valores.reduce((s, v) => s + v, 0)) }))
+    .sort((a, b) => b.total - a.total || a.cuenta.localeCompare(b.cuenta));
+}
 
 export type PanelFactura = {
   presupuestoId: string;
@@ -100,6 +127,23 @@ export const sinFechaEjecucion = (pptos: PanelPpto[]) => pptos.filter((p) => est
 
 const pct = (parte: number, total: number) => (total ? redondear((parte / total) * 100) : null);
 
+/**
+ * Lo real de un monto vendido: su parte del costo real, de los impuestos y de lo que falta facturar del presupuesto.
+ * Sin costo real, cuenta el presupuestado.
+ */
+function realDe(m: Movimiento) {
+  const { p } = m;
+  const parte = p.venta ? m.monto / p.venta : 0;
+  const costoPpto = p.venta - p.contribucion - p.impuestos;
+  const costo = parte * (p.costoReal ?? costoPpto);
+  return {
+    costo,
+    contribucion: m.monto - costo - parte * p.impuestos,
+    contribucionPpto: parte * p.contribucion,
+    sinFactura: parte * (p.costoReal == null ? costoPpto : (p.costoSinFactura ?? 0)),
+  };
+}
+
 export type Panel = ReturnType<typeof calcularPanel>;
 
 /**
@@ -116,10 +160,29 @@ export function calcularPanel(pptos: PanelPpto[], facturasTodas: PanelFactura[],
 
   // Margen de contribución de lo vendido en el mes (cada monto con el margen de su presupuesto).
   const contribucion = delMes.reduce((s, m) => s + (m.p.venta ? (m.monto * m.p.contribucion) / m.p.venta : 0), 0);
-  // Margen real: solo los presupuestos del mes que tienen costos reales cargados.
-  const conReal = [...new Map(delMes.filter((m) => m.p.costoReal != null).map((m) => [m.p.id, m.p])).values()];
-  const ventaConReal = conReal.reduce((s, p) => s + p.venta, 0);
-  const contribReal = conReal.reduce((s, p) => s + p.venta - (p.costoReal ?? 0) - p.impuestos, 0);
+  // Lo real: cada monto con el costo real de su presupuesto (si se facturó en partes, la parte que corresponde).
+  const reales = new Map<string, { p: PanelPpto; venta: number; costo: number; contribucion: number; contribucionPpto: number; sinFactura: number }>();
+  for (const m of delMes) {
+    const r = realDe(m);
+    const x = reales.get(m.p.id) ?? { p: m.p, venta: 0, costo: 0, contribucion: 0, contribucionPpto: 0, sinFactura: 0 };
+    x.venta += m.monto;
+    x.costo += r.costo;
+    x.contribucion += r.contribucion;
+    x.contribucionPpto += r.contribucionPpto;
+    x.sinFactura += r.sinFactura;
+    reales.set(m.p.id, x);
+  }
+  const porPpto = [...reales.values()].map((x) => ({
+    ...x,
+    venta: redondear(x.venta),
+    costo: redondear(x.costo),
+    contribucion: redondear(x.contribucion),
+    sinFactura: redondear(x.sinFactura),
+    margenPct: pct(x.contribucion, x.venta),
+    margenPptoPct: pct(x.contribucionPpto, x.venta),
+  }));
+  const costoReal = redondear(porPpto.reduce((s, x) => s + x.costo, 0));
+  const contribReal = redondear(porPpto.reduce((s, x) => s + x.contribucion, 0));
 
   // Pendientes: foto de hoy (no dependen del mes elegido).
   // Solo lo aprobado (no los cancelados, rechazados ni los desaprobados para editarlos).
@@ -145,14 +208,18 @@ export function calcularPanel(pptos: PanelPpto[], facturasTodas: PanelFactura[],
   const aprobados = decididos.filter((p) => estaCongelado(p.estado)).length;
 
   // Por cliente: lo vendido en el mes y lo pendiente.
-  const clientes = new Map<string, { cliente: string; venta: number; aFacturar: number; aCobrar: number }>();
+  const clientes = new Map<string, { cliente: string; venta: number; contribucion: number; aFacturar: number; aCobrar: number }>();
   const fila = (c: string | null) => {
     const k = c ?? "Sin cliente";
-    if (!clientes.has(k)) clientes.set(k, { cliente: k, venta: 0, aFacturar: 0, aCobrar: 0 });
+    if (!clientes.has(k)) clientes.set(k, { cliente: k, venta: 0, contribucion: 0, aFacturar: 0, aCobrar: 0 });
     return clientes.get(k)!;
   };
   const porId = new Map(pptos.map((p) => [p.id, p]));
-  for (const m of delMes) fila(m.p.cliente).venta += m.monto;
+  for (const m of delMes) {
+    const c = fila(m.p.cliente);
+    c.venta += m.monto;
+    c.contribucion += realDe(m).contribucion;
+  }
   for (const f of aFacturar) fila(porId.get(f.presupuestoId)?.cliente ?? null).aFacturar += f.importe;
   for (const f of aCobrar) fila(porId.get(f.presupuestoId)?.cliente ?? null).aCobrar += f.importe;
 
@@ -162,7 +229,12 @@ export function calcularPanel(pptos: PanelPpto[], facturasTodas: PanelFactura[],
     variacionPct: ventaAnterior ? redondear(((venta - ventaAnterior) / ventaAnterior) * 100) : null,
     cantidad: new Set(delMes.map((m) => m.p.id)).size,
     margenPct: pct(contribucion, venta),
-    margenRealPct: pct(contribReal, ventaConReal),
+    margenRealPct: pct(contribReal, venta),
+    costoReal,
+    contribucionReal: contribReal,
+    sinFactura: redondear(porPpto.reduce((s, x) => s + x.sinFactura, 0)),
+    /** Rentabilidad de cada presupuesto del mes: los que peor salieron primero. */
+    porPresupuesto: porPpto.sort((a, b) => (a.margenPct ?? 0) - (b.margenPct ?? 0)),
     aFacturar: suma(aFacturar),
     cantAFacturar: new Set(aFacturar.map((f) => f.presupuestoId)).size,
     aCobrar: suma(aCobrar),
@@ -171,7 +243,12 @@ export function calcularPanel(pptos: PanelPpto[], facturasTodas: PanelFactura[],
     sinRespuesta: sinRespuesta.length,
     sinRespuestaVenta: redondear(sinRespuesta.reduce((s, e) => s + e.p.venta, 0)),
     tasa: { aprobados, total: decididos.length, pct: pct(aprobados, decididos.length) },
-    serie: ultimosMeses(mes, 12).filter((m) => m >= PRIMER_MES).map((m) => ({ mes: m, monto: redondear(movs.filter((x) => x.mes === m).reduce((s, x) => s + x.monto, 0)) })),
+    serie: ultimosMeses(mes, 12)
+      .filter((m) => m >= PRIMER_MES)
+      .map((m) => {
+        const delM = movs.filter((x) => x.mes === m);
+        return { mes: m, monto: redondear(delM.reduce((s, x) => s + x.monto, 0)), contribucion: redondear(delM.reduce((s, x) => s + realDe(x).contribucion, 0)) };
+      }),
     porCliente: [...clientes.values()]
       .filter((c) => c.venta || c.aFacturar || c.aCobrar)
       .sort((a, b) => b.venta - a.venta || b.aFacturar - a.aFacturar),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcularPendientes, colorCobranza, type PendFactura, type PendPpto } from "./pendientes";
+import { calcularPendientes, colorCobranza, type PendCompra, type PendFactura, type PendPpto } from "./pendientes";
 
 const HOY = "2026-12-16";
 const ppto = (x: Partial<PendPpto>): PendPpto => ({
@@ -122,5 +122,27 @@ describe("documentos sin terminar", () => {
     expect(r.documentos.map((x) => [x.p.id, x.dias])).toEqual([["b", 10], ["a", 2]]);
     expect(r.totales.documentos).toBe(2);
     expect(r.total).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("compras en pendientes", () => {
+  const compra = (x: Partial<PendCompra>): PendCompra => ({ id: "c", proveedor: "Imprenta", numero: "A 1", fecha: "2026-12-01", total: 100, items: 2, sinAsignar: 0, cuotas: [], ...x });
+  it("muestra las compras con ítems sin asignar y las cuotas vencidas o por vencer en 7 días", () => {
+    const r = calcularPendientes([], [], "2026-12-18", [
+      compra({ id: "a", sinAsignar: 1 }),
+      compra({
+        id: "b",
+        cuotas: [
+          { id: "q1", numero: 1, vencimiento: "2026-12-16", importe: 50, pagada: false },
+          { id: "q2", numero: 2, vencimiento: "2026-12-25", importe: 30, pagada: false },
+          { id: "q3", numero: 3, vencimiento: "2026-12-26", importe: 20, pagada: false },
+          { id: "q4", numero: 4, vencimiento: "2026-12-10", importe: 99, pagada: true },
+        ],
+      }),
+    ]);
+    expect(r.comprasSinAsignar.map((c) => c.id)).toEqual(["a"]);
+    expect(r.pagos.map((x) => [x.q.id, x.dias])).toEqual([["q1", -2], ["q2", 7]]);
+    expect(r.totales.pagosImporte).toBe(80);
+    expect(r.total).toBe(3);
   });
 });

@@ -13,6 +13,7 @@ import {
   guardarUsuario,
 } from "@/app/actions";
 import { CampoPesosForm } from "@/components/campo-pesos-form";
+import { BotonSigma, CuentasSigma, ProbarSigma } from "@/components/configuracion-sigma";
 import { decimal, pesos } from "@/lib/formato";
 import { ETIQUETA_MODO, MODOS_RUBRO } from "@/lib/presupuesto-calc";
 import { FormAccion } from "@/components/form-accion";
@@ -36,7 +37,7 @@ const Activo = ({ valor }: { valor: boolean }) => (
 
 async function Contenido() {
   const supabase = await createClient();
-  const [{ data: par }, { data: impuestos }, { data: rubros }, { data: areas }, { data: responsables }, { data: tramos }, { data: usuarios }] = await Promise.all([
+  const [{ data: par }, { data: impuestos }, { data: rubros }, { data: areas }, { data: responsables }, { data: tramos }, { data: usuarios }, cuentas, provSigma] = await Promise.all([
     supabase.from("parametros").select("*").maybeSingle(),
     supabase.from("impuestos_venta").select("*").order("orden"),
     supabase.from("rubros").select("*").order("orden"),
@@ -44,7 +45,10 @@ async function Contenido() {
     supabase.from("responsables").select("*").order("nombre"),
     supabase.from("markup_tramos").select("*"),
     supabase.from("usuarios").select("*").order("email"),
+    supabase.from("cuentas_sigma").select("id, codigo, cuenta, subcuenta, nombre, area_id, activo").order("codigo").order("subcuenta", { nullsFirst: true }),
+    supabase.from("proveedores_sigma").select("sigma_id", { count: "exact", head: true }),
   ]);
+  const sigmaConectado = !!process.env.SIGMA_TOKEN && !!process.env.SIGMA_ID_CLIENTE;
   // De la A a la Z (sin importar tildes ni mayúsculas, OTROS al final).
   ordenarPorNombre<{ nombre?: string | null; email?: string | null }>(rubros, areas, responsables, usuarios);
   // Tramos ordenados por tope (el "sin tope" al final), agrupados por área.
@@ -61,6 +65,20 @@ async function Contenido() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
+      <section className="card space-y-3 lg:col-span-2">
+        <h2 className="font-medium">Conexión con Sigma</h2>
+        {sigmaConectado ? (
+          <p className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
+            ✅ <b>Sigma conectado</b> · cuenta {process.env.SIGMA_ID_CLIENTE}
+          </p>
+        ) : (
+          <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            ⚠ <b>Sigma no está conectado.</b> Falta cargar <code>SIGMA_ID_CLIENTE</code> y <code>SIGMA_TOKEN</code> en Vercel (Settings → Environment Variables) y hacer Redeploy.
+          </p>
+        )}
+        {sigmaConectado && <ProbarSigma />}
+      </section>
+
       <section className="card space-y-3">
         <h2 className="font-medium">Parámetros</h2>
         <FormAccion action={guardarParametros} boton="Guardar parámetros" className="grid gap-3 sm:grid-cols-2">
@@ -256,6 +274,30 @@ async function Contenido() {
             </p>
           )}
         </div>
+      </section>
+
+      <section className="card space-y-3 lg:col-span-2">
+        <div>
+          <h2 className="font-medium">Cuentas y proveedores de Sigma (para Compras)</h2>
+          <p className="text-sm text-zinc-500">
+            Los que aparecen en los desplegables de Compras. Se traen de Sigma: las cuentas que usaron en facturas de proveedores del último año y los
+            proveedores de los últimos 2 años. Traerlos de nuevo actualiza los nombres y suma los nuevos (no borra nada ni cambia las áreas).
+          </p>
+        </div>
+        {cuentas.error ? (
+          <p className="text-sm text-zinc-500">Falta correr el SQL de Compras en Supabase.</p>
+        ) : (
+          <>
+            {sigmaConectado && (
+              <div className="flex flex-wrap gap-x-8 gap-y-2 rounded-md bg-zinc-50 p-3">
+                <BotonSigma accion="cuentas" texto="Traer cuentas de Sigma" cargando="Trayendo cuentas…" />
+                <BotonSigma accion="proveedores" texto="Traer proveedores de Sigma" cargando="Trayendo proveedores…" />
+                <span className="self-center text-sm text-zinc-500">{provSigma.count ?? 0} proveedores de Sigma cargados</span>
+              </div>
+            )}
+            <CuentasSigma cuentas={cuentas.data ?? []} areas={(areas ?? []).map((a) => ({ id: a.id, nombre: a.nombre }))} />
+          </>
+        )}
       </section>
 
       <section className="card space-y-1 lg:col-span-2">

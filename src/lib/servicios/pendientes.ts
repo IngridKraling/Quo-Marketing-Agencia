@@ -1,7 +1,8 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { estaCongelado, lineaDesdeFila, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
-import { calcularPendientes, type PendFactura, type PendPpto } from "@/lib/pendientes";
+import { calcularPendientes, type PendCompra, type PendFactura, type PendPpto } from "@/lib/pendientes";
+import { itemSinAsignar, signo, totalesCompra, type CuentaSigma } from "@/lib/compras";
 import { parametros, tramos } from "@/lib/servicios/datos";
 import { hoy } from "@/lib/formato";
 
@@ -23,12 +24,18 @@ export async function datosPendientes(conVenta = true) {
   const campos =
     "id, codigo, titulo, marca, estado, area_id, markup_tramo_fijo, aprobado_at, fecha_envio, fecha_evento, fecha_certificacion, clientes(nombre), presupuesto_facturas(*)" +
     (conVenta ? ", presupuesto_lineas(*)" : ", presupuesto_lineas(orden_publicidad)");
-  const [{ data, error }, params, listaTramos, docs] = await Promise.all([
+  const [{ data, error }, params, listaTramos, docs, compras, cuentas, ag] = await Promise.all([
     supabase.from("presupuestos").select(campos).is("eliminado_at", null),
     conVenta ? parametros() : Promise.resolve(null),
     conVenta ? tramos() : Promise.resolve(null),
     // Documentos para el cliente sin terminar (si todavía no se corrió el SQL, no hay).
     supabase.from("documentos_cliente").select("presupuesto_id, updated_at").eq("terminado", false),
+    // Compras (si todavía no se corrió su SQL, no hay).
+    supabase
+      .from("facturas_compra")
+      .select("id, proveedor_nombre, tipo, numero, fecha, facturas_compra_items(cuenta_id, presupuesto_id, neto, imp), facturas_compra_cuotas(id, numero, vencimiento, importe, pagada)"),
+    supabase.from("cuentas_sigma").select("id, codigo, cuenta, subcuenta, nombre, area_id"),
+    supabase.from("areas").select("id").eq("prefijo", "AG").maybeSingle(),
   ]);
   if (error) throw new Error(error.message);
   const docSinTerminar = new Map(((docs.error ? [] : docs.data) ?? []).map((d) => [d.presupuesto_id as string, dia(d.updated_at as string)]));
@@ -83,14 +90,31 @@ export async function datosPendientes(conVenta = true) {
       void aprobado;
       return { ...resto, importe: Math.round((f.importe + (extra.get(f.id) ?? 0)) * 100) / 100 };
     });
-  return { pptos, facturas, hoy: hoy() };
+  const mapaCuentas = new Map(((cuentas.error ? [] : cuentas.data) ?? []).map((c) => [c.id as string, c as CuentaSigma]));
+  const listaCompras: PendCompra[] = ((compras.error ? [] : compras.data) ?? []).map((c) => {
+    const items = c.facturas_compra_items as { cuenta_id: string | null; presupuesto_id: string | null; neto: number; imp: string }[];
+    return {
+      id: c.id,
+      proveedor: c.proveedor_nombre,
+      numero: `${c.tipo} ${c.numero}`,
+      fecha: c.fecha,
+      total: signo(c.tipo) * totalesCompra(items).total,
+      items: items.length,
+      sinAsignar: items.filter((i) => itemSinAsignar(i, mapaCuentas, ag.data?.id ?? null)).length,
+      cuotas: (c.facturas_compra_cuotas as { id: string; numero: number; vencimiento: string | null; importe: number; pagada: boolean }[]).map((q) => ({
+        ...q,
+        importe: Number(q.importe),
+      })),
+    };
+  });
+  return { pptos, facturas, compras: listaCompras, hoy: hoy() };
 }
 
 /** Cuántos pendientes hay (para el numerito del menú). */
 export async function contarPendientes() {
   try {
     const d = await datosPendientes(false);
-    return calcularPendientes(d.pptos, d.facturas, d.hoy).total;
+    return calcularPendientes(d.pptos, d.facturas, d.hoy, d.compras).total;
   } catch {
     return 0;
   }
