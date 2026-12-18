@@ -5,19 +5,17 @@ import { costoLinea, lineaDesdeFila } from "@/lib/presupuesto-calc";
 import { createClient } from "@/lib/supabase/server";
 import { alfabetico } from "@/lib/opciones";
 
-/** Lo que necesita el editor de una factura de compra: cuentas, áreas, presupuestos y proveedores (los de Sigma). */
+/** Lo que necesita el editor de una factura de compra: cuentas, áreas, presupuestos y proveedores (los del Catálogo, con su código de Sigma). */
 export async function datosCompras() {
   const supabase = await createClient();
-  const [cuentas, areas, presupuestos, proveedores, provSigma] = await Promise.all([
+  const [cuentas, areas, presupuestos, proveedores] = await Promise.all([
     supabase.from("cuentas_sigma").select("id, codigo, cuenta, subcuenta, nombre, area_id, activo").order("codigo").order("subcuenta", { nullsFirst: true }),
     supabase.from("areas").select("id, nombre, prefijo").order("orden"),
     supabase.from("presupuestos").select("id, codigo, titulo, area_id").is("eliminado_at", null).order("created_at", { ascending: false }),
-    supabase.from("proveedores").select("nombre").eq("activo", true),
-    supabase.from("proveedores_sigma").select("sigma_id, nombre"),
+    supabase.from("proveedores").select("*").eq("activo", true),
   ]);
-  // Los de Sigma (con su código); si todavía no se trajeron, los del catálogo.
-  const deSigma = (provSigma.error ? [] : (provSigma.data ?? [])).map((p) => ({ nombre: p.nombre as string, codigo: p.sigma_id as string | null }));
-  const lista = deSigma.length ? deSigma : (proveedores.data ?? []).map((p) => ({ nombre: p.nombre as string, codigo: null }));
+  // Los del Catálogo; los traídos de Sigma tienen su código (si todavía no se corrió el SQL, sin código).
+  const lista = (proveedores.data ?? []).map((p) => ({ nombre: p.nombre as string, codigo: (p.sigma_id as string | null | undefined) ?? null }));
   return {
     error: cuentas.error?.message ?? null,
     cuentas: (cuentas.data ?? []) as CuentaSigma[],

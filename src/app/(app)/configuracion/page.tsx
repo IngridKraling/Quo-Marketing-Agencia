@@ -46,7 +46,7 @@ async function Contenido() {
     supabase.from("markup_tramos").select("*"),
     supabase.from("usuarios").select("*").order("email"),
     supabase.from("cuentas_sigma").select("id, codigo, cuenta, subcuenta, nombre, area_id, activo").order("codigo").order("subcuenta", { nullsFirst: true }),
-    supabase.from("proveedores_sigma").select("sigma_id", { count: "exact", head: true }),
+    supabase.from("proveedores").select("id", { count: "exact", head: true }).not("sigma_id", "is", null),
   ]);
   const sigmaConectado = !!process.env.SIGMA_TOKEN && !!process.env.SIGMA_ID_CLIENTE;
   // De la A a la Z (sin importar tildes ni mayúsculas, OTROS al final).
@@ -281,7 +281,7 @@ async function Contenido() {
           <h2 className="font-medium">Cuentas y proveedores de Sigma (para Compras)</h2>
           <p className="text-sm text-zinc-500">
             Los que aparecen en los desplegables de Compras. Se traen de Sigma: las cuentas que usaron en facturas de proveedores del último año y los
-            proveedores de los últimos 2 años. Traerlos de nuevo actualiza los nombres y suma los nuevos (no borra nada ni cambia las áreas).
+            proveedores de los últimos 2 años (van al Catálogo; los cargados a mano con el mismo nombre se unen solos). Traerlos de nuevo actualiza los nombres y suma los nuevos (no borra nada ni cambia las áreas).
           </p>
         </div>
         {cuentas.error ? (
@@ -292,7 +292,7 @@ async function Contenido() {
               <div className="flex flex-wrap gap-x-8 gap-y-2 rounded-md bg-zinc-50 p-3">
                 <BotonSigma accion="cuentas" texto="Traer cuentas de Sigma" cargando="Trayendo cuentas…" />
                 <BotonSigma accion="proveedores" texto="Traer proveedores de Sigma" cargando="Trayendo proveedores…" />
-                <span className="self-center text-sm text-zinc-500">{provSigma.count ?? 0} proveedores de Sigma cargados</span>
+                <span className="self-center text-sm text-zinc-500">{provSigma.count ?? 0} proveedores de Sigma en el Catálogo</span>
               </div>
             )}
             <CuentasSigma cuentas={cuentas.data ?? []} areas={(areas ?? []).map((a) => ({ id: a.id, nombre: a.nombre }))} />
