@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import { EditorCompra } from "@/components/editor-compra";
 import { hoy } from "@/lib/formato";
-import { datosCompras } from "@/lib/servicios/compras";
+import { sumarDias } from "@/lib/compras";
+import { datosCompras, sigmaConectado } from "@/lib/servicios/compras";
 
 export default function Page() {
   return (
@@ -16,19 +17,22 @@ export default function Page() {
 
 async function Contenido() {
   const d = await datosCompras();
+  const dia = hoy();
   if (d.error) return <p className="card text-sm text-red-700">Falta correr el SQL de Compras en Supabase ({d.error}).</p>;
   return (
     <EditorCompra
       inicial={{
         proveedor_nombre: "",
-        tipo: "A",
+        empresa: "0001",
+        tipo: "FA",
         numero: "",
-        fecha: hoy(),
-        percepciones: 0,
+        fecha: dia,
         observaciones: null,
-        items: [{ cuenta_id: null, descripcion: "", neto: 0, iva_pct: 21, presupuesto_id: null, linea_id: null }],
-        cuotas: [{ numero: 1, vencimiento: null, importe: 0, pagada: false, fecha_pago: null }],
+        items: [{ cuenta_id: null, descripcion: "", neto: 0, imp: "G21", presupuesto_id: null, linea_id: null }],
+        cuotas: [{ numero: 1, plazo: 30, vencimiento: sumarDias(dia, 30), importe: 0, pagada: false, fecha_pago: null }],
       }}
+      sigma={{ estado: "sin_enviar", enviadaAt: null, respuesta: null }}
+      sigmaConectado={sigmaConectado()}
       cuentas={d.cuentas}
       areas={d.areas}
       presupuestos={d.presupuestos}

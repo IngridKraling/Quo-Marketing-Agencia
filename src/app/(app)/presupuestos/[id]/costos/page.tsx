@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { ETIQUETA_ESTADO, costoLinea, estaCongelado, lineaDesdeFila, numONull, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
 import { catalogo } from "@/lib/servicios/datos";
 import { fecha, hoy, pesos, PRIMER_DIA } from "@/lib/formato";
+import { signo } from "@/lib/compras";
 
 export default function Page({ params }: PageProps<"/presupuestos/[id]/costos">) {
   return (
@@ -40,7 +41,8 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   const s = (v: unknown) => (v == null ? null : String(v));
   const imputadas: CompraImputada[] = (compras.error ? [] : compras.data).map((c) => {
     const fc = c.facturas_compra as unknown as { id: string; proveedor_nombre: string; tipo: string; numero: string; fecha: string };
-    return { facturaId: fc.id, proveedor: fc.proveedor_nombre, numero: `${fc.tipo} ${fc.numero}`, fecha: fc.fecha, descripcion: c.descripcion, neto: Number(c.neto), lineaId: c.linea_id };
+    // Las notas de crédito restan.
+    return { facturaId: fc.id, proveedor: fc.proveedor_nombre, numero: `${fc.tipo} ${fc.numero}`, fecha: fc.fecha, descripcion: c.descripcion, neto: signo(fc.tipo) * Number(c.neto), lineaId: c.linea_id };
   }).sort((a, b) => a.fecha.localeCompare(b.fecha));
   const conFc = (ventas.data ?? []).filter((v) => v.fc_numero?.trim());
 

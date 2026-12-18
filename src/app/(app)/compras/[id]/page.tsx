@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { EditorCompra } from "@/components/editor-compra";
 import { createClient } from "@/lib/supabase/server";
-import { datosCompras, lineasDe } from "@/lib/servicios/compras";
+import { datosCompras, lineasDe, sigmaConectado } from "@/lib/servicios/compras";
 
 export default function Page({ params }: PageProps<"/compras/[id]">) {
   return (
@@ -33,23 +33,32 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
       inicial={{
         id: f.id,
         proveedor_nombre: f.proveedor_nombre,
+        empresa: f.empresa === "0003" ? "0003" : "0001",
         tipo: f.tipo,
         numero: f.numero,
         fecha: f.fecha,
-        percepciones: Number(f.percepciones),
         observaciones: f.observaciones,
         items: items.map((i) => ({
           cuenta_id: s(i.cuenta_id),
           descripcion: String(i.descripcion ?? ""),
           neto: Number(i.neto),
-          iva_pct: Number(i.iva_pct),
+          imp: String(i.imp ?? "G21"),
           presupuesto_id: s(i.presupuesto_id),
           linea_id: s(i.linea_id),
         })),
         cuotas: cuotas.length
-          ? cuotas.map((c) => ({ numero: Number(c.numero), vencimiento: s(c.vencimiento), importe: Number(c.importe), pagada: !!c.pagada, fecha_pago: s(c.fecha_pago) }))
-          : [{ numero: 1, vencimiento: null, importe: 0, pagada: false, fecha_pago: null }],
+          ? cuotas.map((c) => ({
+              numero: Number(c.numero),
+              plazo: c.plazo == null ? null : Number(c.plazo),
+              vencimiento: s(c.vencimiento),
+              importe: Number(c.importe),
+              pagada: !!c.pagada,
+              fecha_pago: s(c.fecha_pago),
+            }))
+          : [{ numero: 1, plazo: null, vencimiento: null, importe: 0, pagada: false, fecha_pago: null }],
       }}
+      sigma={{ estado: f.sigma_estado ?? "sin_enviar", enviadaAt: f.sigma_enviada_at ?? null, respuesta: f.sigma_respuesta ?? null }}
+      sigmaConectado={sigmaConectado()}
       cuentas={d.cuentas}
       areas={d.areas}
       presupuestos={d.presupuestos}

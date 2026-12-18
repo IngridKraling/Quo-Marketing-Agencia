@@ -1,35 +1,63 @@
 import { describe, expect, it } from "vitest";
-import { eerrPorRubro, estadoPago, itemSinAsignar, repartirCuotas, sumarMeses, textoCuenta, totalesCompra, type CuentaSigma } from "./compras";
+import {
+  eerrPorRubro,
+  estadoPago,
+  impPorDefecto,
+  itemSinAsignar,
+  lineasIva,
+  repartirCuotas,
+  signo,
+  sumarDias,
+  sumarMeses,
+  textoCuenta,
+  tipoSigma,
+  totalesCompra,
+  type CuentaSigma,
+} from "./compras";
 
 describe("compras", () => {
-  it("suma neto, IVA, percepciones y total", () => {
-    expect(totalesCompra([{ neto: 120000, iva_pct: 21 }, { neto: 95000, iva_pct: 21 }, { neto: 18000, iva_pct: 10.5 }], 4660)).toEqual({
-      neto: 233000, iva: 47040, percepciones: 4660, total: 284700,
-    });
-    expect(textoCuenta({ cuenta: "CMV BTL", subcuenta: 19, nombre: "GRAFICA" })).toBe("CMV BTL · 19 GRAFICA");
+  it("suma subtotal, IVA, percepciones y total (como Sigma)", () => {
+    const items = [{ neto: 120000, imp: "G21" }, { neto: 95000, imp: "G21" }, { neto: 18000, imp: "G10" }, { neto: 4660, imp: "PIB" }, { neto: 1000, imp: "EXE" }];
+    expect(totalesCompra(items)).toEqual({ neto: 234000, iva: 47040, percepciones: 4660, total: 285700 });
+    expect(lineasIva(items)).toEqual([{ imp: "I21", monto: 45150 }, { imp: "I10", monto: 1890 }]);
+    expect(textoCuenta({ codigo: 70007, subcuenta: 1, nombre: "PLAN DE MEDIOS" })).toBe("70007-1 PLAN DE MEDIOS");
+    expect(textoCuenta({ codigo: 8007, subcuenta: null, nombre: "PERCEPCIONES DE I.V.A." })).toBe("8007 PERCEPCIONES DE I.V.A.");
   });
 
-  it("reparte en cuotas mensuales", () => {
+  it("entiende los comprobantes de Sigma", () => {
+    expect([tipoSigma("FA"), tipoSigma("CB"), tipoSigma("DC")]).toEqual(["F", "C", "D"]);
+    expect([signo("FA"), signo("CA"), signo("DA")]).toEqual([1, -1, 1]);
+    expect([impPorDefecto("FA"), impPorDefecto("FB"), impPorDefecto("CC"), impPorDefecto("CA")]).toEqual(["G21", "EXE", "EXE", "G21"]);
+  });
+
+  it("reparte en cuotas a 30, 60, 90 días", () => {
     expect(sumarMeses("2027-01-31", 1)).toBe("2027-02-28");
-    expect(sumarMeses("2026-12-10", 2)).toBe("2027-02-10");
-    const c = repartirCuotas(100, 3, "2027-01-10");
-    expect(c.map((x) => [x.numero, x.vencimiento, x.importe])).toEqual([[1, "2027-01-10", 33.33], [2, "2027-02-10", 33.33], [3, "2027-03-10", 33.34]]);
+    expect(sumarDias("2026-12-18", 30)).toBe("2027-01-17");
+    const c = repartirCuotas(100, 3, "2026-12-18");
+    expect(c.map((x) => [x.numero, x.plazo, x.vencimiento, x.importe])).toEqual([
+      [1, 30, "2027-01-17", 33.33],
+      [2, 60, "2027-02-16", 33.33],
+      [3, 90, "2027-03-18", 33.34],
+    ]);
     expect(repartirCuotas(50, 0, null)).toHaveLength(1);
   });
 
   it("dice qué ítems están sin asignar", () => {
     const cuentas = new Map<string, CuentaSigma>([
-      ["btl", { id: "btl", cuenta: "CMV BTL", subcuenta: 19, nombre: "GRAFICA", area_id: "a-btl" }],
-      ["ag", { id: "ag", cuenta: "CMV AGENCIA", subcuenta: 1, nombre: "BIDONES", area_id: "a-ag" }],
+      ["btl", { id: "btl", codigo: 70005, cuenta: "CMV BTL", subcuenta: 19, nombre: "GRAFICA", area_id: "a-btl" }],
+      ["ag", { id: "ag", codigo: 70002, cuenta: "CMV AGENCIA", subcuenta: 1, nombre: "BIDONES", area_id: "a-ag" }],
+      ["perc", { id: "perc", codigo: 8013, cuenta: "PERCEPCIONES", subcuenta: 901, nombre: "CAPITAL FEDERAL", area_id: null }],
     ]);
     expect(itemSinAsignar({ cuenta_id: null, presupuesto_id: "p" }, cuentas, "a-ag")).toBe(true);
     expect(itemSinAsignar({ cuenta_id: "btl", presupuesto_id: null }, cuentas, "a-ag")).toBe(true);
     expect(itemSinAsignar({ cuenta_id: "btl", presupuesto_id: "p" }, cuentas, "a-ag")).toBe(false);
     expect(itemSinAsignar({ cuenta_id: "ag", presupuesto_id: null }, cuentas, "a-ag")).toBe(false);
+    expect(itemSinAsignar({ cuenta_id: "perc", presupuesto_id: null }, cuentas, "a-ag")).toBe(false);
+    expect(itemSinAsignar({ cuenta_id: null, presupuesto_id: null, imp: "PIB" }, cuentas, "a-ag")).toBe(false);
   });
 
   it("calcula el estado del pago", () => {
-    const cuota = (v: string | null, pagada = false) => ({ numero: 1, vencimiento: v, importe: 1, pagada, fecha_pago: null });
+    const cuota = (v: string | null, pagada = false) => ({ numero: 1, plazo: null, vencimiento: v, importe: 1, pagada, fecha_pago: null });
     expect(estadoPago([cuota("2026-12-01", true)], "2026-12-17").tipo).toBe("pagada");
     expect(estadoPago([cuota("2026-12-10")], "2026-12-17")).toMatchObject({ tipo: "vencida", dias: -7 });
     expect(estadoPago([cuota("2026-12-20")], "2026-12-17")).toMatchObject({ tipo: "por_vencer", dias: 3 });

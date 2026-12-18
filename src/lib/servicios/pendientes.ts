@@ -2,7 +2,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { estaCongelado, lineaDesdeFila, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
 import { calcularPendientes, type PendCompra, type PendFactura, type PendPpto } from "@/lib/pendientes";
-import { itemSinAsignar, totalesCompra, type CuentaSigma } from "@/lib/compras";
+import { itemSinAsignar, signo, totalesCompra, type CuentaSigma } from "@/lib/compras";
 import { parametros, tramos } from "@/lib/servicios/datos";
 import { hoy } from "@/lib/formato";
 
@@ -33,8 +33,8 @@ export async function datosPendientes(conVenta = true) {
     // Compras (si todavía no se corrió su SQL, no hay).
     supabase
       .from("facturas_compra")
-      .select("id, proveedor_nombre, tipo, numero, fecha, percepciones, facturas_compra_items(cuenta_id, presupuesto_id, neto, iva_pct), facturas_compra_cuotas(id, numero, vencimiento, importe, pagada)"),
-    supabase.from("cuentas_sigma").select("id, cuenta, subcuenta, nombre, area_id"),
+      .select("id, proveedor_nombre, tipo, numero, fecha, facturas_compra_items(cuenta_id, presupuesto_id, neto, imp), facturas_compra_cuotas(id, numero, vencimiento, importe, pagada)"),
+    supabase.from("cuentas_sigma").select("id, codigo, cuenta, subcuenta, nombre, area_id"),
     supabase.from("areas").select("id").eq("prefijo", "AG").maybeSingle(),
   ]);
   if (error) throw new Error(error.message);
@@ -92,13 +92,13 @@ export async function datosPendientes(conVenta = true) {
     });
   const mapaCuentas = new Map(((cuentas.error ? [] : cuentas.data) ?? []).map((c) => [c.id as string, c as CuentaSigma]));
   const listaCompras: PendCompra[] = ((compras.error ? [] : compras.data) ?? []).map((c) => {
-    const items = c.facturas_compra_items as { cuenta_id: string | null; presupuesto_id: string | null; neto: number; iva_pct: number }[];
+    const items = c.facturas_compra_items as { cuenta_id: string | null; presupuesto_id: string | null; neto: number; imp: string }[];
     return {
       id: c.id,
       proveedor: c.proveedor_nombre,
       numero: `${c.tipo} ${c.numero}`,
       fecha: c.fecha,
-      total: totalesCompra(items, Number(c.percepciones)).total,
+      total: signo(c.tipo) * totalesCompra(items).total,
       items: items.length,
       sinAsignar: items.filter((i) => itemSinAsignar(i, mapaCuentas, ag.data?.id ?? null)).length,
       cuotas: (c.facturas_compra_cuotas as { id: string; numero: number; vencimiento: string | null; importe: number; pagada: boolean }[]).map((q) => ({

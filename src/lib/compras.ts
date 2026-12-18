@@ -1,30 +1,123 @@
 /**
- * Compras: facturas de compra imputadas ítem por ítem a presupuestos (o a Agencia). Funciones puras.
+ * Compras: facturas de compra cargadas como en Sigma (una fila por cuenta) e imputadas a presupuestos (o a Agencia).
+ * Funciones puras.
  */
 import { diasEntre } from "@/lib/formato";
 
-export type CuentaSigma = { id: string; cuenta: string; subcuenta: number; nombre: string; area_id: string | null; activo?: boolean };
+export type CuentaSigma = {
+  id: string;
+  codigo: number;
+  cuenta: string;
+  subcuenta: number | null;
+  nombre: string;
+  area_id: string | null;
+  activo?: boolean;
+};
 export type ItemCompra = {
   id?: string;
   cuenta_id: string | null;
   descripcion: string;
   neto: number;
-  iva_pct: number;
+  imp: string;
   presupuesto_id: string | null;
   linea_id: string | null;
 };
-export type CuotaCompra = { id?: string; numero: number; vencimiento: string | null; importe: number; pagada: boolean; fecha_pago: string | null };
+export type CuotaCompra = {
+  id?: string;
+  numero: number;
+  plazo: number | null;
+  vencimiento: string | null;
+  importe: number;
+  pagada: boolean;
+  fecha_pago: string | null;
+};
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** "CMV BTL · 19 GRAFICA". */
-export const textoCuenta = (c: Pick<CuentaSigma, "cuenta" | "subcuenta" | "nombre">) => `${c.cuenta} · ${c.subcuenta} ${c.nombre}`;
+/* ---------- Como en Sigma ---------- */
 
-/** Neto, IVA y total de una factura (el total suma percepciones y otros impuestos). */
-export function totalesCompra(items: Pick<ItemCompra, "neto" | "iva_pct">[], percepciones = 0) {
-  const neto = r2(items.reduce((s, i) => s + (Number(i.neto) || 0), 0));
-  const iva = r2(items.reduce((s, i) => s + ((Number(i.neto) || 0) * (Number(i.iva_pct) || 0)) / 100, 0));
-  return { neto, iva, percepciones: r2(percepciones || 0), total: r2(neto + iva + (percepciones || 0)) };
+/** Empresas de Sigma en las que se cargan compras (siempre en la sucursal 0001). */
+export const EMPRESAS = [
+  { id: "0001", nombre: "Quo Marketing S.R.L." },
+  { id: "0003", nombre: "PRESUPUESTO QUO" },
+] as const;
+export const SUCURSAL = "0001";
+export const CATEGORIA = "01";
+
+/** Códigos de comprobante de compras de Sigma (probados contra ImportCompras). */
+export const COMPROBANTES = [
+  { id: "FA", nombre: "Factura A" },
+  { id: "FB", nombre: "Factura B" },
+  { id: "FC", nombre: "Factura C" },
+  { id: "CA", nombre: "Nota de crédito A" },
+  { id: "CB", nombre: "Nota de crédito B" },
+  { id: "CC", nombre: "Nota de crédito C" },
+  { id: "DA", nombre: "Nota de débito A" },
+  { id: "DB", nombre: "Nota de débito B" },
+  { id: "DC", nombre: "Nota de débito C" },
+] as const;
+export const nombreComprobante = (tipo: string) => COMPROBANTES.find((c) => c.id === tipo)?.nombre ?? tipo;
+/** F (factura), C (nota de crédito) o D (nota de débito). */
+export const tipoSigma = (tipo: string) => (tipo[0] === "C" ? "C" : tipo[0] === "D" ? "D" : "F");
+/** Las notas de crédito restan (costo y total). */
+export const signo = (tipo: string) => (tipoSigma(tipo) === "C" ? -1 : 1);
+/** Las facturas B y C no discriminan IVA: van como exentas. */
+export const impPorDefecto = (tipo: string) => (tipo.endsWith("A") ? "G21" : "EXE");
+
+/** Tipos de impuesto de Sigma (columna "Imp."). Los G* y EXE son costo; los P* son percepciones. */
+export const IMPS = [
+  { id: "G21", nombre: "G21 · 21%", iva: 21, ivaImp: "I21" },
+  { id: "G10", nombre: "G10 · 10,5%", iva: 10.5, ivaImp: "I10" },
+  { id: "G27", nombre: "G27 · 27%", iva: 27, ivaImp: "I27" },
+  { id: "EXE", nombre: "EXE · sin IVA", iva: 0, ivaImp: null },
+  { id: "PIB", nombre: "PIB · perc. IIBB", iva: 0, ivaImp: null },
+  { id: "PIV", nombre: "PIV · perc. IVA", iva: 0, ivaImp: null },
+] as const;
+export const esPercepcion = (imp: string) => imp.startsWith("P");
+const datosImp = (imp: string) => IMPS.find((x) => x.id === imp);
+/** Cuenta de crédito fiscal IVA (compras): la arma la app según el Imp. de cada fila. */
+export const CUENTA_IVA = 8008;
+
+/** Imp. que corresponde a una cuenta: percepciones de IIBB (8013) e IVA (8007); el resto, null (lo decide la factura). */
+export const impDeCuenta = (codigo: number) => (codigo === 8013 ? "PIB" : codigo === 8007 ? "PIV" : null);
+
+/** "70007-1" o "8007" (sin subcuenta). */
+export const codigoCuenta = (c: Pick<CuentaSigma, "codigo" | "subcuenta">) => (c.subcuenta == null ? String(c.codigo) : `${c.codigo}-${c.subcuenta}`);
+/** "70007-1 PLAN DE MEDIOS". */
+export const textoCuenta = (c: Pick<CuentaSigma, "codigo" | "subcuenta" | "nombre">) => `${codigoCuenta(c)} ${c.nombre}`;
+
+/** Subtotal (lo que es costo), IVA, percepciones y total de una factura, en positivo. */
+export function totalesCompra(items: Pick<ItemCompra, "neto" | "imp">[]) {
+  let neto = 0;
+  let iva = 0;
+  let percepciones = 0;
+  for (const i of items) {
+    const monto = Number(i.neto) || 0;
+    if (esPercepcion(i.imp)) percepciones += monto;
+    else {
+      neto += monto;
+      iva += (monto * (datosImp(i.imp)?.iva ?? 0)) / 100;
+    }
+  }
+  return { neto: r2(neto), iva: r2(iva), percepciones: r2(percepciones), total: r2(neto + iva + percepciones) };
+}
+
+/** Líneas de IVA (cuenta 8008) que arma la app: una por alícuota. */
+export function lineasIva(items: Pick<ItemCompra, "neto" | "imp">[]) {
+  const porImp = new Map<string, number>();
+  for (const i of items) {
+    const d = datosImp(i.imp);
+    if (!d?.ivaImp || !d.iva) continue;
+    porImp.set(d.ivaImp, (porImp.get(d.ivaImp) ?? 0) + ((Number(i.neto) || 0) * d.iva) / 100);
+  }
+  return [...porImp].map(([imp, monto]) => ({ imp, monto: r2(monto) })).filter((l) => l.monto);
+}
+
+/** Suma días a una fecha AAAA-MM-DD. */
+export function sumarDias(iso: string, dias: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
 }
 
 /** Suma meses a una fecha AAAA-MM-DD (si el día no existe, el último del mes: 31/01 + 1 → 28/02). */
@@ -37,25 +130,37 @@ export function sumarMeses(iso: string, meses: number): string {
   return `${anio}-${String(mes + 1).padStart(2, "0")}-${String(Math.min(d, ultimo)).padStart(2, "0")}`;
 }
 
-/** Reparte el total en n cuotas iguales, una por mes desde el primer vencimiento (los centavos que sobran van a la última). */
-export function repartirCuotas(total: number, n: number, primerVencimiento: string | null): CuotaCompra[] {
+/**
+ * Reparte el total en n cuotas iguales a 30, 60, 90… días de la fecha de la factura (como Sigma). Los centavos que
+ * sobran van a la última.
+ */
+export function repartirCuotas(total: number, n: number, fecha: string | null): CuotaCompra[] {
   const cant = Math.max(1, Math.floor(n) || 1);
   const parte = Math.floor((total / cant) * 100) / 100;
   return Array.from({ length: cant }, (_, i) => ({
     numero: i + 1,
-    vencimiento: primerVencimiento ? sumarMeses(primerVencimiento, i) : null,
+    plazo: 30 * (i + 1),
+    vencimiento: fecha ? sumarDias(fecha, 30 * (i + 1)) : null,
     importe: i === cant - 1 ? r2(total - parte * (cant - 1)) : parte,
     pagada: false,
     fecha_pago: null,
   }));
 }
 
-/** Un ítem está sin asignar si no tiene cuenta, o si su cuenta no es de Agencia y no tiene presupuesto. */
-export function itemSinAsignar(i: Pick<ItemCompra, "cuenta_id" | "presupuesto_id">, cuentas: Map<string, CuentaSigma>, areaAgencia: string | null): boolean {
+/**
+ * Un ítem está sin asignar si no tiene cuenta, o si su cuenta es de un área que no es Agencia y no tiene presupuesto.
+ * Las percepciones y las cuentas sin área (impuestos) nunca.
+ */
+export function itemSinAsignar(
+  i: Pick<ItemCompra, "cuenta_id" | "presupuesto_id"> & { imp?: string },
+  cuentas: Map<string, CuentaSigma>,
+  areaAgencia: string | null,
+): boolean {
+  if (i.imp && esPercepcion(i.imp)) return false;
   if (!i.cuenta_id) return true;
   const c = cuentas.get(i.cuenta_id);
   if (!c) return true;
-  return c.area_id !== areaAgencia && !i.presupuesto_id;
+  return !!c.area_id && c.area_id !== areaAgencia && !i.presupuesto_id;
 }
 
 export const DIAS_POR_VENCER = 7;

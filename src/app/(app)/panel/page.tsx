@@ -3,7 +3,7 @@ import { PanelVista } from "@/components/panel-vista";
 import { createClient } from "@/lib/supabase/server";
 import { calcularLinea, conTramo, costoLinea, lineaDesdeFila, paramsDeArea, redondear, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
 import type { PanelFactura, PanelGasto, PanelPpto } from "@/lib/panel";
-import { eerrPorRubro } from "@/lib/compras";
+import { eerrPorRubro, esPercepcion, signo, textoCuenta } from "@/lib/compras";
 import { parametros, tramos } from "@/lib/servicios/datos";
 import { hoy } from "@/lib/formato";
 import { ordenarPorNombre } from "@/lib/opciones";
@@ -35,15 +35,18 @@ async function Datos() {
     parametros(),
     tramos(),
     // Compras: si todavía no se corrió su SQL, el Panel sigue andando (sin costos reales ni gastos de Agencia).
-    supabase.from("facturas_compra_items").select("presupuesto_id, linea_id, neto, cuenta_id, facturas_compra(fecha)"),
-    supabase.from("cuentas_sigma").select("id, subcuenta, nombre, area_id"),
+    supabase.from("facturas_compra_items").select("presupuesto_id, linea_id, neto, imp, cuenta_id, facturas_compra(fecha, tipo)"),
+    supabase.from("cuentas_sigma").select("id, codigo, subcuenta, nombre, area_id"),
   ]);
   // De la A a la Z (sin importar tildes ni mayúsculas, OTROS al final).
   ordenarPorNombre<{ nombre?: string | null; email?: string | null }>(areas);
   if (error) return <p className="text-red-700">{error.message}</p>;
 
   // Los totales de cada presupuesto se calculan acá; filtrar por mes, área y cliente se hace en el navegador.
-  const items = compras.error ? [] : (compras.data ?? []);
+  // Solo lo que es costo (las percepciones no); las notas de crédito restan.
+  const items = (compras.error ? [] : (compras.data ?? []))
+    .filter((i) => !esPercepcion(String(i.imp ?? "")))
+    .map((i) => ({ ...i, neto: signo((i.facturas_compra as unknown as { tipo: string }).tipo) * Number(i.neto) }));
   const itemsDe = new Map<string, { neto: number; linea_id: string | null }[]>();
   for (const i of items) {
     if (!i.presupuesto_id) continue;
@@ -56,7 +59,7 @@ async function Datos() {
     .filter((i) => !i.presupuesto_id && i.cuenta_id && cuentaDe.get(i.cuenta_id)?.area_id === agencia)
     .map((i) => {
       const c = cuentaDe.get(i.cuenta_id!)!;
-      return { mes: String((i.facturas_compra as unknown as { fecha: string }).fecha).slice(0, 7), cuenta: `${c.subcuenta} ${c.nombre}`, neto: Number(i.neto) };
+      return { mes: String((i.facturas_compra as unknown as { fecha: string }).fecha).slice(0, 7), cuenta: textoCuenta({ codigo: Number(c.codigo), subcuenta: c.subcuenta == null ? null : Number(c.subcuenta), nombre: c.nombre }), neto: Number(i.neto) };
     });
 
   const nombreRubro = new Map((listaRubros ?? []).map((r) => [r.id as string, r.nombre as string]));
