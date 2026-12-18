@@ -21,18 +21,23 @@ export function EstadoResultados({
   compras,
   ventaPresupuestada,
   ventaReal,
+  impuestosPresupuestados,
 }: {
   rubros: { id: string; nombre: string }[];
   lineas: { id: string; rubroId: string | null; concepto: string; costo: number }[];
   compras: CompraImputada[];
   ventaPresupuestada: number;
   ventaReal: number | null;
+  /** Impuestos sobre la venta (Ingresos Brutos, etc.) del presupuesto: en lo real, en proporción a lo facturado. */
+  impuestosPresupuestados: number;
 }) {
   const e = eerrPorRubro(lineas, compras.map((c) => ({ neto: c.neto, linea_id: c.lineaId })));
   const nombre = new Map(rubros.map((r) => [r.id, r.nombre]));
   const venta = ventaReal ?? ventaPresupuestada;
-  const contribP = ventaPresupuestada - e.costoPresupuestado;
-  const contribR = venta - e.costoReal;
+  const impP = impuestosPresupuestados;
+  const impR = ventaPresupuestada ? (impP * venta) / ventaPresupuestada : 0;
+  const contribP = ventaPresupuestada - e.costoPresupuestado - impP;
+  const contribR = venta - e.costoReal - impR;
   const margen = (c: number, v: number) => (v ? (c / v) * 100 : 0);
   const concepto = new Map(lineas.map((l) => [l.id, l.concepto]));
 
@@ -86,6 +91,14 @@ export function EstadoResultados({
             <td className="td text-right">{pesos(e.costoReal)}</td>
             <td className="td text-right">{dif(e.costoReal - e.costoPresupuestado, true)}</td>
           </tr>
+          {impP > 0 && (
+            <tr>
+              <td className="td">Impuestos <span className="text-zinc-400">(sobre la venta)</span></td>
+              <td className="td text-right">{pesos(impP)}</td>
+              <td className="td text-right">{pesos(impR)}</td>
+              <td className="td text-right">{dif(impR - impP, true)}</td>
+            </tr>
+          )}
           <tr className="font-semibold">
             <td className="td">Contribución</td>
             <td className="td text-right">{pesos(contribP)}</td>

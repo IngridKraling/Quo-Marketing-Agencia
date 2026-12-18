@@ -1,8 +1,9 @@
 import { Suspense } from "react";
 import { PanelVista } from "@/components/panel-vista";
 import { createClient } from "@/lib/supabase/server";
-import { calcularLinea, conTramo, costoReal, lineaDesdeFila, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
-import type { PanelFactura, PanelPpto } from "@/lib/panel";
+import { calcularLinea, conTramo, costoLinea, lineaDesdeFila, paramsDeArea, redondear, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
+import type { PanelFactura, PanelGasto, PanelPpto } from "@/lib/panel";
+import { eerrPorRubro } from "@/lib/compras";
 import { parametros, tramos } from "@/lib/servicios/datos";
 import { hoy } from "@/lib/formato";
 import { ordenarPorNombre } from "@/lib/opciones";
@@ -21,7 +22,7 @@ const dia = (iso: string | null) => (iso ? diaAR.format(new Date(iso)) : null);
 
 async function Datos() {
   const supabase = await createClient();
-  const [{ data: pres, error }, { data: facts }, { data: areas }, { data: listaRubros }, params, listaTramos] = await Promise.all([
+  const [{ data: pres, error }, { data: facts }, { data: areas }, { data: listaRubros }, params, listaTramos, compras, cuentas] = await Promise.all([
     supabase
       .from("presupuestos")
       .select(
@@ -33,15 +34,34 @@ async function Datos() {
     supabase.from("rubros").select("id, nombre"),
     parametros(),
     tramos(),
+    // Compras: si todavía no se corrió su SQL, el Panel sigue andando (sin costos reales ni gastos de Agencia).
+    supabase.from("facturas_compra_items").select("presupuesto_id, linea_id, neto, cuenta_id, facturas_compra(fecha)"),
+    supabase.from("cuentas_sigma").select("id, subcuenta, nombre, area_id"),
   ]);
   // De la A a la Z (sin importar tildes ni mayúsculas, OTROS al final).
   ordenarPorNombre<{ nombre?: string | null; email?: string | null }>(areas);
   if (error) return <p className="text-red-700">{error.message}</p>;
 
   // Los totales de cada presupuesto se calculan acá; filtrar por mes, área y cliente se hace en el navegador.
+  const items = compras.error ? [] : (compras.data ?? []);
+  const itemsDe = new Map<string, { neto: number; linea_id: string | null }[]>();
+  for (const i of items) {
+    if (!i.presupuesto_id) continue;
+    itemsDe.set(i.presupuesto_id, [...(itemsDe.get(i.presupuesto_id) ?? []), { neto: Number(i.neto), linea_id: i.linea_id }]);
+  }
+  // Gastos generales de Agencia: compras con cuenta de Agencia que no son de ningún presupuesto.
+  const agencia = (areas ?? []).find((a) => a.nombre.trim().toLowerCase() === "agencia")?.id;
+  const cuentaDe = new Map((cuentas.error ? [] : (cuentas.data ?? [])).map((c) => [c.id as string, c]));
+  const gastos: PanelGasto[] = items
+    .filter((i) => !i.presupuesto_id && i.cuenta_id && cuentaDe.get(i.cuenta_id)?.area_id === agencia)
+    .map((i) => {
+      const c = cuentaDe.get(i.cuenta_id!)!;
+      return { mes: String((i.facturas_compra as unknown as { fecha: string }).fecha).slice(0, 7), cuenta: `${c.subcuenta} ${c.nombre}`, neto: Number(i.neto) };
+    });
+
   const nombreRubro = new Map((listaRubros ?? []).map((r) => [r.id as string, r.nombre as string]));
   const pptos: PanelPpto[] = (pres ?? []).map((p) => {
-    const filas = p.presupuesto_lineas as (Parameters<typeof lineaDesdeFila>[0] & { proveedor?: string | null })[];
+    const filas = p.presupuesto_lineas as (Parameters<typeof lineaDesdeFila>[0] & { id: string; proveedor?: string | null })[];
     const lineas = filas.map(lineaDesdeFila);
     const paramsArea = paramsDeArea(params, listaTramos, p.area_id, p.markup_tramo_fijo);
     const r = resumenPresupuesto(lineas, [], paramsArea);
@@ -62,7 +82,11 @@ async function Datos() {
       y.costo += c.costo;
       porProveedor.set(prov, y);
     });
-    const reales = lineas.map(costoReal).filter((x): x is number => x != null);
+    // Costo real: lo de las facturas de compra; las líneas sin factura cuentan con lo presupuestado.
+    const eerr = eerrPorRubro(
+      filas.flatMap((f, i) => (lineas[i].presupuestada === false ? [] : [{ id: f.id, rubroId: null, concepto: "", costo: costoLinea(lineas[i]) }])),
+      itemsDe.get(p.id) ?? [],
+    );
     return {
       id: p.id,
       codigo: p.codigo,
@@ -74,7 +98,8 @@ async function Datos() {
       venta: r.venta,
       contribucion: r.contribucion,
       impuestos: r.impuestos,
-      costoReal: reales.length ? reales.reduce((s, x) => s + x, 0) : null,
+      costoReal: eerr.costoReal,
+      costoSinFactura: redondear(eerr.costoReal - eerr.conFactura),
       fechaElaboracion: p.fecha_elaboracion,
       aprobadoAt: dia(p.aprobado_at),
       fechaEvento: p.fecha_evento,
@@ -94,5 +119,5 @@ async function Datos() {
     fechaCobro: f.fecha_cobro ? String(f.fecha_cobro).slice(0, 10) : null,
   }));
 
-  return <PanelVista pptos={pptos} facturas={facturas} areas={(areas ?? []).map((a) => ({ id: a.id, nombre: a.nombre, color: a.color as string | null, activo: a.activo !== false }))} hoy={hoy()} />;
+  return <PanelVista pptos={pptos} facturas={facturas} areas={(areas ?? []).map((a) => ({ id: a.id, nombre: a.nombre, color: a.color as string | null, activo: a.activo !== false }))} hoy={hoy()} gastos={gastos} />;
 }

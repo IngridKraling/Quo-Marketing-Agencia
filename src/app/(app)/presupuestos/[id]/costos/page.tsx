@@ -67,6 +67,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
           compras={imputadas}
           ventaPresupuestada={resumen.venta}
           ventaReal={conFc.length ? conFc.reduce((t, v) => t + Number(v.importe_neto), 0) : null}
+          impuestosPresupuestados={resumen.impuestos}
         />
       )}
 

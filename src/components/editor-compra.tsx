@@ -95,8 +95,8 @@ export function EditorCompra({
     const c = cuentaId ? cuentaPorId.get(cuentaId) : null;
     const it = f.items[i];
     const p = presupuestos.find((x) => x.id === it.presupuesto_id);
-    // Cuenta de Agencia: gasto general. Cuenta de otra área: el presupuesto elegido tiene que ser de esa área.
-    const sacar = !!c && (c.area_id === areaAgencia || (!!p && !!c.area_id && p.area_id !== c.area_id));
+    // El presupuesto elegido tiene que ser del área de la cuenta (con una cuenta de Agencia, sin presupuesto = gasto general).
+    const sacar = !!c && !!p && !!c.area_id && p.area_id !== c.area_id;
     cambiarItem(i, { cuenta_id: cuentaId, ...(sacar ? { presupuesto_id: null, linea_id: null } : {}) });
   }
 
@@ -206,23 +206,21 @@ export function EditorCompra({
                 </label>
                 <label className="block min-w-0">
                   <Rotulo>Pertenece a</Rotulo>
-                  {esAgencia ? (
-                    <span className="input block bg-zinc-100 text-zinc-600">🏢 Agencia</span>
-                  ) : (
-                    <select className={`input ${!it.presupuesto_id ? "border-amber-400" : ""}`} value={it.presupuesto_id ?? ""} onChange={(e) => elegirPresupuesto(i, e.target.value || null)}>
-                      <option value="">— Elegí el presupuesto —</option>
-                      {opciones.map((p) => (
-                        <option key={p.id} value={p.id}>{p.codigo ?? "s/código"} · {p.titulo}</option>
-                      ))}
-                    </select>
-                  )}
+                  <select
+                    className={`input ${!it.presupuesto_id && !esAgencia ? "border-amber-400" : ""}`}
+                    value={it.presupuesto_id ?? ""}
+                    onChange={(e) => elegirPresupuesto(i, e.target.value || null)}
+                  >
+                    <option value="">{esAgencia ? "🏢 Agencia · gasto general" : "— Elegí el presupuesto —"}</option>
+                    {opciones.map((p) => (
+                      <option key={p.id} value={p.id}>{p.codigo ?? "s/código"} · {p.titulo}</option>
+                    ))}
+                  </select>
                 </label>
                 <label className="block min-w-0">
                   <Rotulo>Línea del presupuesto</Rotulo>
-                  {esAgencia ? (
-                    <span className="block py-1.5 text-sm text-zinc-400">— (gasto general)</span>
-                  ) : !it.presupuesto_id ? (
-                    <span className="block py-1.5 text-sm text-zinc-400">—</span>
+                  {!it.presupuesto_id ? (
+                    <span className="block py-1.5 text-sm text-zinc-400">{esAgencia ? "— (gasto general)" : "—"}</span>
                   ) : !ls ? (
                     <span className="block py-1.5 text-sm text-zinc-400">Cargando…</span>
                   ) : (
