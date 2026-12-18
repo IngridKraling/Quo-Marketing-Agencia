@@ -12,5 +12,5 @@ export default function Page() {
 
 async function Datos() {
   const d = await datosPendientes();
-  return <PendientesVista pptos={d.pptos} facturas={d.facturas} hoy={d.hoy} />;
+  return <PendientesVista pptos={d.pptos} facturas={d.facturas} compras={d.compras} hoy={d.hoy} />;
 }

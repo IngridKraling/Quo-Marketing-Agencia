@@ -20,7 +20,7 @@ import {
 } from "@/lib/presupuesto-calc";
 import { catalogo, parametros, tramos } from "@/lib/servicios/datos";
 import { construirImportFactura, configFacturacionDesdeEnv } from "@/lib/sigma/factura";
-import { SigmaError, sigmaRequest } from "@/lib/sigma/client";
+import { SigmaError, sigmaExportAll, sigmaRequest } from "@/lib/sigma/client";
 import { sincronizarClientesSigma } from "@/lib/servicios/sync";
 import { aLinea } from "@/lib/lineas";
 import { hoy } from "@/lib/formato";
@@ -1457,4 +1457,52 @@ export async function lineasParaCompra(presupuestoId: string): Promise<{ id: str
   return (data ?? [])
     .filter((l) => l.presupuestada !== false)
     .map((l) => ({ id: l.id as string, concepto: String(l.concepto ?? ""), costo: costoLinea(lineaDesdeFila(l)) }));
+}
+
+/** Marca una cuota de una factura de compra como pagada hoy (desde Pendientes). */
+export async function marcarCuotaPagada(id: string): Promise<Resultado> {
+  const supabase = await db();
+  const { error: e } = await supabase.from("facturas_compra_cuotas").update({ pagada: true, fecha_pago: hoy() }).eq("id", id);
+  if (e) return error(e.message);
+  revalidatePath("/", "layout");
+  return { ok: true, mensaje: "Cuota marcada como pagada" };
+}
+
+/** Alta o edición de una cuenta de Sigma (las del desplegable de Compras). */
+export async function guardarCuentaSigma(_: Resultado, form: FormData): Promise<Resultado> {
+  const parsed = z
+    .object({
+      id: z.string().uuid().optional(),
+      cuenta: z.string().trim().min(1, "Falta la cuenta").transform((s) => s.toUpperCase()),
+      subcuenta: z.coerce.number().int("El N° tiene que ser un número entero").min(0),
+      nombre: z.string().trim().min(1, "Falta el nombre").transform((s) => s.toUpperCase()),
+      area_id: uuidOpc,
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) return error(parsed.error.issues[0]?.message ?? "Revisá los datos");
+  const { id, ...fila } = parsed.data;
+  const supabase = await db();
+  let orden: number | undefined;
+  if (!id) {
+    const { data } = await supabase.from("cuentas_sigma").select("orden").order("orden", { ascending: false }).limit(1).maybeSingle();
+    orden = Number(data?.orden ?? 0) + 1;
+  }
+  const datos = { ...fila, activo: activoDe(form), ...(orden != null ? { orden } : {}) };
+  const { error: e } = id ? await supabase.from("cuentas_sigma").update(datos).eq("id", id) : await supabase.from("cuentas_sigma").insert(datos);
+  if (e) return error(e.code === "23505" ? "Ya existe esa cuenta con ese N°" : e.message);
+  revalidatePath("/configuracion");
+  revalidatePath("/compras", "layout");
+  return { ok: true, mensaje: id ? "Cuenta guardada" : "Cuenta agregada" };
+}
+
+/** Prueba la conexión con Sigma pidiendo la lista de clientes. */
+export async function probarSigma(): Promise<Resultado> {
+  await db();
+  try {
+    const clientes = await sigmaExportAll<unknown>("ExportClientes");
+    return { ok: true, mensaje: `Sigma respondió bien (${clientes.length} clientes).` };
+  } catch (e) {
+    if (e instanceof SigmaError && (e.status === 401 || e.status === 403)) return error("Sigma rechazó el token: pedí uno nuevo a soporte de Sigma.");
+    return error(`No se pudo conectar con Sigma: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }

@@ -58,7 +58,22 @@ export const colorCobranza = (dias: number) => (dias >= 45 ? "rojo" : dias >= 30
 
 export type Alerta = "normal" | "ambar" | "rojo";
 
-export function calcularPendientes(pptos: PendPpto[], facturas: PendFactura[], hoy: string) {
+/** Factura de compra para Pendientes: cuántos ítems le faltan asignar y sus cuotas. */
+export type PendCompra = {
+  id: string;
+  proveedor: string;
+  numero: string;
+  fecha: string;
+  total: number;
+  items: number;
+  sinAsignar: number;
+  cuotas: { id: string; numero: number; vencimiento: string | null; importe: number; pagada: boolean }[];
+};
+
+/** Cuotas a proveedores que se muestran: las vencidas y las que vencen en esta cantidad de días. */
+export const DIAS_PAGO = 7;
+
+export function calcularPendientes(pptos: PendPpto[], facturas: PendFactura[], hoy: string, compras: PendCompra[] = []) {
   const porId = new Map(pptos.map((p) => [p.id, p]));
 
   // ---- Para facturar (solo aprobados, filas sin FC) ----
@@ -128,6 +143,17 @@ export function calcularPendientes(pptos: PendPpto[], facturas: PendFactura[], h
     .map((p) => ({ p, dias: Math.max(0, diasEntre(p.documentoSinTerminar!, hoy)) }))
     .sort((a, b) => b.dias - a.dias);
 
+  // ---- Compras: ítems sin asignar (olvidos) y cuotas a pagar ----
+  const comprasSinAsignar = compras.filter((c) => c.sinAsignar > 0).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const pagos = compras
+    .flatMap((c) =>
+      c.cuotas
+        .filter((q) => !q.pagada && q.vencimiento)
+        .map((q) => ({ c, q, dias: diasEntre(hoy, q.vencimiento!) }))
+        .filter((x) => x.dias <= DIAS_PAGO),
+    )
+    .sort((a, b) => a.dias - b.dias);
+
   const suma = (xs: { f: PendFactura }[]) => xs.reduce((s, x) => s + x.f.importe, 0);
   return {
     pedirOC,
@@ -138,6 +164,8 @@ export function calcularPendientes(pptos: PendPpto[], facturas: PendFactura[], h
     sinEnviar,
     cobranzas,
     documentos,
+    comprasSinAsignar,
+    pagos,
     totales: {
       paraFacturar: pedirOC.length + esperandoOC.length + facturar.length,
       paraFacturarImporte: suma([...pedirOC, ...esperandoOC, ...facturar]),
@@ -149,8 +177,12 @@ export function calcularPendientes(pptos: PendPpto[], facturas: PendFactura[], h
       cobranzas: cobranzas.length,
       cobranzasImporte: suma(cobranzas),
       documentos: documentos.length,
+      comprasSinAsignar: comprasSinAsignar.length,
+      pagos: pagos.length,
+      pagosImporte: Math.round(pagos.reduce((s, x) => s + x.q.importe, 0) * 100) / 100,
     },
-    total: pedirOC.length + esperandoOC.length + facturar.length + sinRespuesta.length + noEjecutados.length + sinEnviar.length + cobranzas.length + documentos.length,
+    total: pedirOC.length + esperandoOC.length + facturar.length + sinRespuesta.length + noEjecutados.length + sinEnviar.length + cobranzas.length + documentos.length +
+      comprasSinAsignar.length + pagos.length,
   };
 }
 

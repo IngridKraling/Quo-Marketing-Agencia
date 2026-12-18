@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useState, useTransition, type ReactNode } from "react";
-import { cambiarEstado, marcarCobrada, marcarFcEnviada, registrarPedidoOC } from "@/app/actions";
+import { cambiarEstado, marcarCobrada, marcarCuotaPagada, marcarFcEnviada, registrarPedidoOC } from "@/app/actions";
 import { fecha, pesos } from "@/lib/formato";
 import { alfabetico } from "@/lib/opciones";
-import { calcularPendientes, type Alerta, type PendFactura, type PendPpto } from "@/lib/pendientes";
+import { DIAS_PAGO, calcularPendientes, type Alerta, type PendCompra, type PendFactura, type PendPpto } from "@/lib/pendientes";
 
 const CHIP: Record<string, string> = {
   rojo: "bg-red-100 text-red-800",
@@ -77,12 +77,12 @@ function porMarca<T extends { p: PendPpto | null }>(items: T[]): [string, T[]][]
 }
 
 /** Pestaña Pendientes: lo que hay que hacer, con un botón para resolver cada cosa. */
-export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; facturas: PendFactura[]; hoy: string }) {
+export function PendientesVista({ pptos, facturas, compras = [], hoy }: { pptos: PendPpto[]; facturas: PendFactura[]; compras?: PendCompra[]; hoy: string }) {
   const router = useRouter();
   const [pendiente, startTransition] = useTransition();
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   const [cobrando, setCobrando] = useState<{ id: string; fecha: string } | null>(null);
-  const r = calcularPendientes(pptos, facturas, hoy);
+  const r = calcularPendientes(pptos, facturas, hoy, compras);
 
   const ejecutar = (fn: () => Promise<{ ok: boolean; mensaje: string } | null>) =>
     startTransition(async () => {
@@ -104,7 +104,7 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
         <p className={`rounded-md px-3 py-2 text-sm ${aviso.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`} role="status">{aviso.texto}</p>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid gap-3 sm:grid-cols-4 2xl:grid-cols-8">
         {[
           { lbl: "Para facturar", n: r.totales.paraFacturar, sub: pesos(r.totales.paraFacturarImporte), href: "#facturar" },
           { lbl: "Sin respuesta", n: r.totales.sinRespuesta, sub: `${pesos(r.totales.sinRespuestaVenta)} en juego`, href: "#sin-respuesta" },
@@ -112,6 +112,8 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
           { lbl: "FC sin enviar", n: r.totales.sinEnviar, sub: pesos(r.totales.sinEnviarImporte), href: "#sin-enviar" },
           { lbl: "Cobranzas", n: r.totales.cobranzas, sub: `${pesos(r.totales.cobranzasImporte)} sin cobrar`, href: "#cobranzas" },
           { lbl: "Documentos sin terminar", n: r.totales.documentos, sub: "para el cliente, sin descargar", href: "#documentos" },
+          { lbl: "Compras sin asignar", n: r.totales.comprasSinAsignar, sub: "ítems sin cuenta o sin presupuesto", href: "#compras" },
+          { lbl: "Pagos a proveedores", n: r.totales.pagos, sub: `${pesos(r.totales.pagosImporte)} vencidas o por vencer`, href: "#pagos" },
         ].map((t) => (
           <a key={t.lbl} href={t.href} className="card block hover:border-zinc-400">
             <p className="text-xs text-zinc-500">{t.lbl}</p>
@@ -306,6 +308,51 @@ export function PendientesVista({ pptos, facturas, hoy }: { pptos: PendPpto[]; f
             ))}
           </tbody></table></div>
         </Seccion>
+      </div>
+
+      {/* ---------- Compras ---------- */}
+      <div className="grid gap-4 xl:grid-cols-2">
+        <div id="compras" className="min-w-0">
+          <Seccion
+            titulo="Compras sin asignar"
+            cuenta={r.totales.comprasSinAsignar}
+            color="ambar"
+            desc="Facturas de compra con algún ítem sin cuenta de Sigma, o con una cuenta de un área sin presupuesto. Los gastos de Agencia (alquiler, bidones…) no aparecen acá."
+          >
+            <div className="overflow-x-auto"><table className="w-full"><tbody>
+              {r.comprasSinAsignar.map((c) => (
+                <Fila key={c.id}>
+                  <Td>
+                    <b>{c.proveedor}</b> <span className="text-xs text-zinc-500">{c.numero}</span>
+                    <span className="block text-xs text-zinc-500">{dd(c.fecha)} · {c.sinAsignar} de {c.items} {c.items === 1 ? "ítem" : "ítems"} sin asignar</span>
+                  </Td>
+                  <Td className="text-right tabular-nums">{pesos(c.total)}</Td>
+                  <Td className="text-right"><Link href={`/compras/${c.id}`} className="btn whitespace-nowrap px-2.5 py-1 text-xs">Asignar →</Link></Td>
+                </Fila>
+              ))}
+            </tbody></table></div>
+          </Seccion>
+        </div>
+        <div id="pagos" className="min-w-0">
+          <Seccion titulo="Pagos a proveedores" cuenta={r.totales.pagos} color="rojo" desc={`Cuotas de facturas de compra vencidas o que vencen en los próximos ${DIAS_PAGO} días.`}>
+            <div className="overflow-x-auto"><table className="w-full"><tbody>
+              {r.pagos.map(({ c, q, dias }) => (
+                <Fila key={q.id}>
+                  <Td>
+                    <Link href={`/compras/${c.id}`} className="font-medium hover:underline">{c.proveedor}</Link> <span className="text-xs text-zinc-500">{c.numero}</span>
+                    <span className="block text-xs text-zinc-500">cuota {q.numero} de {c.cuotas.length}</span>
+                  </Td>
+                  <Td className="text-center">
+                    {dias < 0 ? <Chip color="rojo">vencida {hace(-dias)}</Chip> : <Chip color="ambar">{dias === 0 ? "vence hoy" : `vence en ${dias} ${dias === 1 ? "día" : "días"}`}</Chip>}
+                  </Td>
+                  <Td className="text-right tabular-nums">{pesos(q.importe)}</Td>
+                  <Td className="text-right">{boton("✓ Pagada", () => ejecutar(() => marcarCuotaPagada(q.id)))}</Td>
+                </Fila>
+              ))}
+            </tbody></table></div>
+            <p className="mt-1 text-xs text-zinc-500">&quot;Pagada&quot; la marca con la fecha de hoy (se puede cambiar en la factura).</p>
+          </Seccion>
+        </div>
       </div>
     </div>
   );
