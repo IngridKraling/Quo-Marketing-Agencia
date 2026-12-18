@@ -249,7 +249,7 @@ export function TablaMedidas({
                     {l.proveedor && !enLista && <option value={l.proveedor}>{l.proveedor}</option>}
                     {proveedores.delRubro.map((x) => <option key={x} value={x}>{x}</option>)}
                     {proveedores.sinAsignar.length > 0 && (
-                      <optgroup label={proveedores.delRubro.length ? "Otros (sin rubro asignado)" : "Proveedores"}>
+                      <optgroup label={proveedores.delRubro.length ? "Otros" : "Proveedores"}>
                         {proveedores.sinAsignar.map((x) => <option key={x} value={x}>{x}</option>)}
                       </optgroup>
                     )}

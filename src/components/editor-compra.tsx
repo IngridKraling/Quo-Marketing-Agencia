@@ -32,6 +32,8 @@ export type EstadoSigma = { estado: "sin_enviar" | "enviada" | "error"; enviadaA
 export type FacturaCompraDatos = {
   id?: string;
   proveedor_nombre: string;
+  /** Código en Sigma, solo si el proveedor todavía no está en la lista. */
+  proveedor_sigma?: string | null;
   empresa: "0001" | "0003";
   tipo: string;
   numero: string;
@@ -144,7 +146,7 @@ export function EditorCompra({
   function guardar(mandar: boolean) {
     setMensaje(null);
     startTransition(async () => {
-      const r = await guardarFacturaCompra({ ...f, observaciones: f.observaciones ?? "" });
+      const r = await guardarFacturaCompra({ ...f, observaciones: f.observaciones ?? "", proveedor_sigma: proveedor?.codigo ? null : (f.proveedor_sigma ?? null) });
       if (!r.ok || !r.id) return setMensaje({ ok: false, texto: r.mensaje });
       if (mandar) {
         const e = await enviarCompraSigma(r.id);
@@ -179,10 +181,11 @@ export function EditorCompra({
               {EMPRESAS.map((x) => <option key={x.id} value={x.id}>{x.id} · {x.nombre}</option>)}
             </select>
           </label>
-          <label className="text-sm">
-            Proveedor
+          <div className="text-sm">
+            <label htmlFor="proveedor-compra">Proveedor</label>
             <input
-              className={`input mt-1 ${f.proveedor_nombre && !proveedor?.codigo ? "border-amber-400" : ""}`}
+              id="proveedor-compra"
+              className={`input mt-1 ${f.proveedor_nombre && !proveedor?.codigo && !f.proveedor_sigma ? "border-amber-400" : ""}`}
               list="proveedores-compra"
               disabled={enviada}
               value={f.proveedor_nombre}
@@ -195,9 +198,19 @@ export function EditorCompra({
             {proveedor?.codigo ? (
               <span className="mt-0.5 block text-xs text-zinc-500">Código Sigma {proveedor.codigo}</span>
             ) : f.proveedor_nombre ? (
-              <span className="mt-0.5 block text-xs text-amber-700">No está en la lista de Sigma: no se va a poder mandar.</span>
+              <span className="mt-1 flex flex-wrap items-center gap-1 text-xs text-amber-800">
+                No está en la lista de Sigma. Código en Sigma:
+                <input
+                  aria-label="Código del proveedor en Sigma"
+                  className="input w-24 py-0.5 text-xs"
+                  disabled={enviada}
+                  value={f.proveedor_sigma ?? ""}
+                  onChange={(e) => cambiar({ proveedor_sigma: e.target.value || null })}
+                  placeholder="00031"
+                />
+              </span>
             ) : null}
-          </label>
+          </div>
           <label className="text-sm">
             Comprobante
             <select className="input mt-1" disabled={enviada} value={f.tipo} onChange={(e) => cambiarTipo(e.target.value)}>

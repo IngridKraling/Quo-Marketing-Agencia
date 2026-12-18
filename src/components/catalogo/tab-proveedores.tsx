@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { guardarMedioProveedor, guardarProveedor, quitarMedioProveedor } from "@/app/actions";
+import { guardarMedioProveedor, guardarProveedor, quitarMedioProveedor, sincronizarProveedores, unirProveedor } from "@/app/actions";
 import { FormAccion } from "@/components/form-accion";
 import { coincide, urlCatalogo, type Estado } from "@/lib/catalogo";
 import { TIPOS_SOPORTE, type ClaseMedio } from "@/lib/medios-proveedor";
@@ -9,7 +9,7 @@ import { Buscador } from "./buscador";
 import { Campo, ChipCheck, Lapiz, ListaYPanel, Panel, tdClase, thClase } from "./comun";
 
 export type Medio = { id: string; proveedor_id: string; clase: ClaseMedio; nombre: string; tipo: string | null; provincia: string | null; medida: string | null };
-type Proveedor = { id: string; nombre: string; activo: boolean; proveedor_rubros: { rubro_id: string }[] | null };
+type Proveedor = { id: string; nombre: string; activo: boolean; sigma_id?: string | null; cuit?: string | null; proveedor_rubros: { rubro_id: string }[] | null };
 type Rubro = { id: string; nombre: string; area_id: string | null; modo: string | null };
 type Area = { id: string; nombre: string };
 
@@ -29,6 +29,7 @@ export async function TabProveedores({ estado }: { estado: Estado }) {
       areas={(areas ?? []) as Area[]}
       // Si la tabla todavía no existe (falta correr el SQL), la pantalla sigue andando sin las listas.
       medios={((medios.error ? [] : medios.data) ?? []) as Medio[]}
+      sigma={!!process.env.SIGMA_TOKEN}
     />
   );
 }
@@ -40,12 +41,14 @@ export function VistaProveedores({
   rubros,
   areas,
   medios,
+  sigma = false,
 }: {
   estado: Estado;
   proveedores: Proveedor[];
   rubros: Rubro[];
   areas: Area[];
   medios: Medio[];
+  sigma?: boolean;
 }) {
   ordenarPorNombre<{ nombre?: string | null; email?: string | null }>(proveedores, areas);
   const rubrosEmisoras = new Set(rubros.filter((r) => r.modo === "salidas").map((r) => r.id));
@@ -59,8 +62,10 @@ export function VistaProveedores({
 
   // Activos primero, después los inactivos (en gris).
   const visibles = proveedores
-    .filter((p) => coincide(estado.q, p.nombre, ...marcadosDe(p).map((id) => nombreRubro.get(id))))
+    .filter((p) => coincide(estado.q, p.nombre, p.sigma_id, p.cuit, ...marcadosDe(p).map((id) => nombreRubro.get(id))))
     .sort((a, b) => Number(b.activo) - Number(a.activo));
+  const deSigma = proveedores.filter((p) => p.sigma_id);
+  const hayDeSigma = deSigma.length > 0;
   const editando = estado.editar === "nuevo" ? null : proveedores.find((p) => p.id === estado.editar);
   const abierto = estado.editar === "nuevo" || !!editando;
 
@@ -92,6 +97,27 @@ export function VistaProveedores({
         </Campo>
         {editando && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="activo" defaultChecked={editando.activo} /> Activo</label>}
       </FormAccion>
+      {editando?.sigma_id && (
+        <p className="mt-3 text-xs text-zinc-500">
+          Viene de Sigma: código {editando.sigma_id}
+          {editando.cuit ? ` · CUIT ${editando.cuit}` : ""}
+        </p>
+      )}
+      {editando && !editando.sigma_id && hayDeSigma && (
+        <div className="mt-4 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+          <p className="text-sm font-medium">Este proveedor no está en Sigma</p>
+          <p className="text-xs text-zinc-600">
+            Si es el mismo que uno de Sigma con otro nombre, unilos: se le pasan los rubros, emisoras, carteles y compras, y este se borra.
+          </p>
+          <FormAccion key={`unir-${editando.id}`} action={unirProveedor} boton="Unir" variante="sec" className="space-y-2">
+            <input type="hidden" name="id" value={editando.id} />
+            <input name="sigma" list="proveedores-sigma" required placeholder="Buscar el proveedor de Sigma…" className="input" aria-label="Proveedor de Sigma" />
+            <datalist id="proveedores-sigma">
+              {deSigma.map((p) => <option key={p.id} value={p.nombre} />)}
+            </datalist>
+          </FormAccion>
+        </div>
+      )}
       {editando && marcadosDe(editando).some((r) => rubrosEmisoras.has(r)) && <Medios p={editando} clase="emisora" lista={mediosDe(editando.id, "emisora")} />}
       {editando && marcadosDe(editando).some((r) => rubrosSoportes.has(r)) && <Medios p={editando} clase="soporte" lista={mediosDe(editando.id, "soporte")} />}
     </Panel>
@@ -101,9 +127,12 @@ export function VistaProveedores({
     <ListaYPanel panel={panel}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Buscador placeholder="Buscar proveedor o rubro…" />
-        <Link href={urlCatalogo(estado, { editar: "nuevo" })} scroll={false} className="btn ml-auto">
-          + Nuevo proveedor
-        </Link>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {sigma && <FormAccion action={sincronizarProveedores} boton="Sincronizar desde Sigma" variante="sec" />}
+          <Link href={urlCatalogo(estado, { editar: "nuevo" })} scroll={false} className="btn">
+            + Nuevo proveedor
+          </Link>
+        </div>
       </div>
       <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
         <table className="w-full text-sm">
@@ -126,6 +155,11 @@ export function VistaProveedores({
                   <td className={tdClase}>
                     <Link href={href} scroll={false} className="hover:underline">{p.nombre}</Link>
                     {!p.activo && <span className="ml-2 text-xs">(inactivo)</span>}
+                    {p.sigma_id ? (
+                      <span className="ml-2 text-xs text-zinc-400">{p.sigma_id}</span>
+                    ) : (
+                      hayDeSigma && <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">No está en Sigma</span>
+                    )}
                   </td>
                   <td className={tdClase}>
                     <div className="flex flex-wrap items-center gap-1">

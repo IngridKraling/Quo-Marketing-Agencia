@@ -47,6 +47,8 @@ export function ProveedorAprobado({
     setPos(null);
     if ((v ?? null) !== (valor ?? null)) onElegir(v);
   };
+  // Escribiendo en «Otro proveedor…» se achica la lista (vienen cientos de Sigma).
+  const filtrar = (lista: string[]) => (otro.trim() ? lista.filter((n) => n.toLowerCase().includes(otro.trim().toLowerCase())) : lista);
   const opcion = (n: string) => (
     <button
       key={n}
@@ -82,23 +84,23 @@ export function ProveedorAprobado({
               className="fixed z-50 max-h-80 overflow-y-auto rounded-md border border-zinc-200 bg-white py-1 shadow-lg"
               style={{ top: pos.top, left: pos.left, width: pos.ancho }}
             >
-              {delRubro.map(opcion)}
-              {sinAsignar.length > 0 && (
-                <>
-                  {delRubro.length > 0 && <p className="border-t border-zinc-100 px-3 pb-1 pt-2 text-[11px] uppercase tracking-wide text-zinc-400">Otros</p>}
-                  {sinAsignar.map(opcion)}
-                </>
-              )}
               <form
-                className="flex gap-1 border-t border-zinc-100 px-2 pt-2"
+                className="sticky top-0 flex gap-1 border-b border-zinc-100 bg-white px-2 pb-2 pt-1"
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (otro.trim()) elegir(otro.trim());
                 }}
               >
-                <input className="input text-sm" placeholder="Otro proveedor…" value={otro} onChange={(e) => setOtro(e.target.value)} aria-label="Otro proveedor" />
+                <input autoFocus className="input text-sm" placeholder="Buscar u otro proveedor…" value={otro} onChange={(e) => setOtro(e.target.value)} aria-label="Otro proveedor" />
                 <button className="btn-sec px-2 text-sm" disabled={!otro.trim()}>OK</button>
               </form>
+              {filtrar(delRubro).map(opcion)}
+              {filtrar(sinAsignar).length > 0 && (
+                <>
+                  {filtrar(delRubro).length > 0 && <p className="border-t border-zinc-100 px-3 pb-1 pt-2 text-[11px] uppercase tracking-wide text-zinc-400">Otros</p>}
+                  {filtrar(sinAsignar).map(opcion)}
+                </>
+              )}
             </div>
           </>,
           document.body,

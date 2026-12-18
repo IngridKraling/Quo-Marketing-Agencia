@@ -57,12 +57,10 @@ describe("proveedoresParaRubro", () => {
     { nombre: "Sonido SA", rubroIds: ["tecnica"] },
     { nombre: "Nuevo", rubroIds: [] },
   ];
-  it("primero los del rubro y aparte los sin asignar; los de otros rubros no", () => {
-    expect(proveedoresParaRubro(provs, "carteles")).toEqual({ delRubro: ["MG Grafica", "Publisite"], sinAsignar: ["Nuevo"] });
-    expect(proveedoresParaRubro(provs, "toldos")).toEqual({ delRubro: [], sinAsignar: ["Nuevo"] });
-  });
-  it("si no queda ninguno, ofrece todos", () => {
-    expect(proveedoresParaRubro(provs.slice(0, 3), "toldos").sinAsignar).toEqual(["MG Grafica", "Publisite", "Sonido SA"]);
+  it("primero los del rubro y aparte todos los demás", () => {
+    expect(proveedoresParaRubro(provs, "carteles")).toEqual({ delRubro: ["MG Grafica", "Publisite"], sinAsignar: ["Nuevo", "Sonido SA"] });
+    expect(proveedoresParaRubro(provs, "toldos")).toEqual({ delRubro: [], sinAsignar: ["MG Grafica", "Nuevo", "Publisite", "Sonido SA"] });
+    expect(proveedoresParaRubro(provs, null).delRubro).toEqual([]);
   });
 });
 
