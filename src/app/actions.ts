@@ -21,12 +21,12 @@ import {
 import { catalogo, parametros, tramos } from "@/lib/servicios/datos";
 import { construirImportFactura, configFacturacionDesdeEnv } from "@/lib/sigma/factura";
 import { SigmaError, sigmaExportAll, sigmaRequest } from "@/lib/sigma/client";
-import { sincronizarClientesSigma } from "@/lib/servicios/sync";
+import { sincronizarClientesSigma, sincronizarProveedoresSigma } from "@/lib/servicios/sync";
 import { aLinea } from "@/lib/lineas";
 import { hoy } from "@/lib/formato";
 import { codigoAgregado } from "@/lib/agregados";
 import { COMPROBANTES, EMPRESAS, esPercepcion, IMPS, sumarMeses } from "@/lib/compras";
-import { cuentasDeMovimientos, cuerpoImportCompras, proveedoresDeFacturas, type FacturaCompraSigma, type MovimientoSigma } from "@/lib/compras-sigma";
+import { cuentasDeMovimientos, cuerpoImportCompras, type MovimientoSigma } from "@/lib/compras-sigma";
 
 export type Resultado = { ok: boolean; mensaje: string } | null;
 
@@ -1380,6 +1380,8 @@ const fechaOpc = z.preprocess((v) => (v === "" ? null : v), z.string().regex(/^\
 const facturaCompraSchema = z.object({
   id: z.string().uuid().optional(),
   proveedor_nombre: z.string().trim().min(1, "Falta el proveedor"),
+  // Código en Sigma de un proveedor que todavía no está en la lista (si está, se toma de ahí).
+  proveedor_sigma: textoOpc.optional(),
   empresa: z.enum(["0001", "0003"]),
   tipo: z.enum(COMPROBANTES.map((c) => c.id) as [string, ...string[]]),
   numero: z.string().trim().min(1, "Falta el número de factura").max(20, "El número tiene más de 20 caracteres"),
@@ -1446,15 +1448,12 @@ export async function guardarFacturaCompra(input: FacturaCompraInput): Promise<{
     }
   }
 
-  // El proveedor se elige de la lista de Sigma (código) y se vincula con el del catálogo si tiene el mismo nombre.
-  const [prov, provSigma] = await Promise.all([
-    supabase.from("proveedores").select("id").ilike("nombre", nombreExacto(f.proveedor_nombre)).limit(1).maybeSingle(),
-    supabase.from("proveedores_sigma").select("sigma_id").ilike("nombre", nombreExacto(f.proveedor_nombre)).limit(1).maybeSingle(),
-  ]);
+  // El proveedor se elige del Catálogo (los de Sigma tienen su código); si no está, se puede poner el código a mano.
+  const prov = await supabase.from("proveedores").select("id, sigma_id").ilike("nombre", nombreExacto(f.proveedor_nombre)).limit(1).maybeSingle();
   const datos = {
     ...f,
     proveedor_id: prov.data?.id ?? null,
-    proveedor_sigma: (provSigma.data?.sigma_id as string | undefined) ?? null,
+    proveedor_sigma: (prov.data?.sigma_id as string | null | undefined) ?? f.proveedor_sigma ?? null,
     updated_at: new Date().toISOString(),
   };
 
@@ -1655,22 +1654,56 @@ export async function traerCuentasSigma(): Promise<Resultado> {
   }
 }
 
-/** Trae de Sigma los proveedores de las facturas de compra de los últimos 2 años (código, nombre y CUIT). */
+/** Mensaje de la sincronización de proveedores. */
+function mensajeProveedores(r: Awaited<ReturnType<typeof sincronizarProveedoresSigma>>) {
+  const unidos = r.unidos ? ` ${r.unidos} de los que ya tenían se unieron con el de Sigma.` : "";
+  const sinUnir = r.sinUnir.length ? ` Sin unir (unilos a mano con ✏️): ${r.sinUnir.join(", ")}.` : "";
+  return `${r.traidos} proveedores traídos de Sigma.${unidos}${sinUnir}`;
+}
+
+/** Trae de Sigma los proveedores al Catálogo (desde Configuración). */
 export async function traerProveedoresSigma(): Promise<Resultado> {
   const supabase = await db();
   try {
-    const hta = hoy();
-    const dde = sumarMeses(hta, -24);
-    const fcs = await sigmaRequest<FacturaCompraSigma[]>("ExportFacturasCompra", { query: { dde, hta, empresa: EMPRESAS.map((x) => x.id).join(",") } });
-    const provs = proveedoresDeFacturas(fcs ?? []).map((p) => ({ ...p, actualizado_at: new Date().toISOString() }));
-    for (let i = 0; i < provs.length; i += 500) {
-      const { error: e } = await supabase.from("proveedores_sigma").upsert(provs.slice(i, i + 500), { onConflict: "sigma_id" });
-      if (e) return error(e.message);
-    }
-    revalidatePath("/configuracion");
-    revalidatePath("/compras", "layout");
-    return { ok: true, mensaje: `${provs.length} proveedores traídos de Sigma.` };
+    const r = await sincronizarProveedoresSigma(supabase);
+    revalidatePath("/", "layout");
+    return { ok: true, mensaje: mensajeProveedores(r) };
   } catch (err) {
     return error(`No se pudo traer de Sigma: ${err instanceof Error ? err.message : String(err)}`);
   }
+}
+
+/** Lo mismo, desde Catálogo › Proveedores. */
+export async function sincronizarProveedores(): Promise<Resultado> {
+  return traerProveedoresSigma();
+}
+
+/**
+ * Une un proveedor cargado a mano con el de Sigma: le pasa sus rubros, emisoras y carteles, sus conceptos y sus
+ * compras, y lo borra.
+ */
+export async function unirProveedor(_: Resultado, form: FormData): Promise<Resultado> {
+  const parsed = z.object({ id: z.string().uuid(), sigma: z.string().trim().min(1, "Elegí el proveedor de Sigma") }).safeParse(Object.fromEntries(form));
+  if (!parsed.success) return error(parsed.error.issues[0]?.message ?? "Revisá los datos");
+  const supabase = await db();
+  const { data: destino } = await supabase.from("proveedores").select("id, nombre").not("sigma_id", "is", null).ilike("nombre", nombreExacto(parsed.data.sigma)).limit(1).maybeSingle();
+  if (!destino) return error("No encontré ese proveedor de Sigma: elegilo de la lista.");
+  const viejo = parsed.data.id;
+  if (destino.id === viejo) return error("Es el mismo proveedor.");
+
+  const rubros = await supabase.from("proveedor_rubros").select("rubro_id").eq("proveedor_id", viejo);
+  if (rubros.data?.length) {
+    const r = await supabase
+      .from("proveedor_rubros")
+      .upsert(rubros.data.map((x) => ({ proveedor_id: destino.id, rubro_id: x.rubro_id })), { onConflict: "proveedor_id,rubro_id", ignoreDuplicates: true });
+    if (r.error) return error(r.error.message);
+  }
+  for (const tabla of ["proveedor_medios", "conceptos", "facturas_compra"]) {
+    const r = await supabase.from(tabla).update({ proveedor_id: destino.id }).eq("proveedor_id", viejo);
+    if (r.error && r.error.code !== "42P01") return error(r.error.message);
+  }
+  const d = await supabase.from("proveedores").delete().eq("id", viejo);
+  if (d.error) return error(d.error.message);
+  revalidatePath("/", "layout");
+  return { ok: true, mensaje: `Unido con ${destino.nombre}` };
 }

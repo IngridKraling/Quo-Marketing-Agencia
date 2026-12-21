@@ -33,6 +33,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
       inicial={{
         id: f.id,
         proveedor_nombre: f.proveedor_nombre,
+        proveedor_sigma: f.proveedor_sigma,
         empresa: f.empresa === "0003" ? "0003" : "0001",
         tipo: f.tipo,
         numero: f.numero,

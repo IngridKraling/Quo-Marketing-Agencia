@@ -41,14 +41,12 @@ export const conceptosParaArea = <C extends { areas_ocultas?: string[] }>(concep
 export type ProveedorRubros = { nombre: string; rubroIds: string[] };
 
 /**
- * Proveedores para una línea de un rubro: primero los asignados a ese rubro (A → Z) y después, aparte,
- * los que todavía no tienen ningún rubro asignado. Los asignados solo a otros rubros no aparecen.
- * Si así no queda ninguno, se ofrecen todos (para no dejar la lista vacía).
+ * Proveedores para una línea de un rubro: primero los asignados a ese rubro (A → Z) y después, aparte, todos
+ * los demás (A → Z), así escribiendo se encuentra cualquiera de los que vienen de Sigma.
  */
 export function proveedoresParaRubro(proveedores: ProveedorRubros[], rubroId: string | null): { delRubro: string[]; sinAsignar: string[] } {
   const nombres = (lista: ProveedorRubros[]) => lista.map((p) => p.nombre).sort(alfabetico);
   const delRubro = nombres(proveedores.filter((p) => !!rubroId && p.rubroIds.includes(rubroId)));
-  const sinAsignar = nombres(proveedores.filter((p) => !p.rubroIds.length));
-  if (!delRubro.length && !sinAsignar.length) return { delRubro, sinAsignar: nombres(proveedores) };
-  return { delRubro, sinAsignar };
+  const enRubro = new Set(delRubro);
+  return { delRubro, sinAsignar: nombres(proveedores.filter((p) => !enRubro.has(p.nombre))) };
 }
