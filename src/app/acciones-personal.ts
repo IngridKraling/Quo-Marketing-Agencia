@@ -32,6 +32,7 @@ import {
   type Sede,
   type TurnoConnecteam,
 } from "@/lib/personal";
+import { errorCostosCerrados } from "@/lib/servicios/costos-cerrados";
 import { createClient } from "@/lib/supabase/server";
 
 async function db() {
@@ -204,6 +205,12 @@ export async function guardarTrabajos(periodoId: string, trabajos: TrabajoInput[
   if ((per.facturas_compra as unknown as { sigma_estado: string } | null)?.sigma_estado === "enviada")
     return error("La factura de este período ya está enviada a Sigma: no se puede cambiar.");
   const viejos = await supabase.from("personal_trabajos").select("presupuesto_id").eq("periodo_id", periodoId);
+  const cerrado = await errorCostosCerrados(
+    supabase,
+    parsed.data.map((t) => t.presupuesto_id),
+    (viejos.data ?? []).map((t) => t.presupuesto_id as string | null),
+  );
+  if (cerrado) return error(cerrado);
   const filas = parsed.data
     .filter((t) => t.horas > 0 || t.detalle)
     .map((t, i) => {

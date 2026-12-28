@@ -27,6 +27,7 @@ import { hoy } from "@/lib/formato";
 import { codigoAgregado } from "@/lib/agregados";
 import { COMPROBANTES, EMPRESAS, esPercepcion, IMPS, sumarMeses } from "@/lib/compras";
 import { cuentasDeMovimientos, cuerpoImportCompras, type MovimientoSigma } from "@/lib/compras-sigma";
+import { errorCostosCerrados } from "@/lib/servicios/costos-cerrados";
 
 export type Resultado = { ok: boolean; mensaje: string } | null;
 
@@ -1459,6 +1460,12 @@ export async function guardarFacturaCompra(input: FacturaCompraInput): Promise<{
   };
 
   const anteriores = f.id ? await supabase.from("facturas_compra_items").select("presupuesto_id").eq("factura_id", f.id) : null;
+  const cerrado = await errorCostosCerrados(
+    supabase,
+    items.map((i) => i.presupuesto_id),
+    (anteriores?.data ?? []).map((i) => i.presupuesto_id as string | null),
+  );
+  if (cerrado) return error(cerrado);
   const r = f.id
     ? await supabase.from("facturas_compra").update(datos).eq("id", f.id).select("id").single()
     : await supabase.from("facturas_compra").insert(datos).select("id").single();
@@ -1708,4 +1715,22 @@ export async function unirProveedor(_: Resultado, form: FormData): Promise<Resul
   if (d.error) return error(d.error.message);
   revalidatePath("/", "layout");
   return { ok: true, mensaje: `Unido con ${destino.nombre}` };
+}
+
+/* ======================= Cerrar costos ======================= */
+
+/** Cierra (o reabre) los costos de un presupuesto aprobado: cerrado, ya no se le imputan compras ni horas. */
+export async function cambiarCostosCerrados(id: string, cerrar: boolean): Promise<Resultado> {
+  if (!z.string().uuid().safeParse(id).success) return error("Presupuesto inválido");
+  const supabase = await db();
+  const { data: p, error: e } = await supabase.from("presupuestos").select("estado").eq("id", id).single();
+  if (e || !p) return error(e?.message ?? "No existe el presupuesto");
+  if (cerrar && !estaCongelado(p.estado as Estado)) return error("Los costos se cierran cuando el presupuesto está aprobado.");
+  const r = await supabase.from("presupuestos").update({ costos_cerrados_at: cerrar ? new Date().toISOString() : null }).eq("id", id);
+  if (r.error) return error(/costos_cerrados_at/.test(r.error.message) ? "Falta correr el SQL de «Cerrar costos» en Supabase." : r.error.message);
+  revalidatePath(`/presupuestos/${id}/costos`);
+  revalidatePath("/presupuestos");
+  revalidatePath("/compras", "layout");
+  revalidatePath("/personal");
+  return { ok: true, mensaje: cerrar ? "Costos cerrados" : "Costos reabiertos" };
 }

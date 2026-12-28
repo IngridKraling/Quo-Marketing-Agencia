@@ -25,7 +25,7 @@ import {
 } from "@/lib/compras";
 import { fecha as fechaCorta, pesos, PRIMER_DIA } from "@/lib/formato";
 
-export type PresupuestoCompra = { id: string; codigo: string | null; titulo: string; area_id: string | null };
+export type PresupuestoCompra = { id: string; codigo: string | null; titulo: string; area_id: string | null; costos_cerrados_at?: string | null };
 export type LineaCompra = { id: string; concepto: string; costo: number };
 export type ProveedorCompra = { nombre: string; codigo: string | null };
 export type EstadoSigma = { estado: "sin_enviar" | "enviada" | "error"; enviadaAt: string | null; respuesta: string | null };
@@ -248,7 +248,7 @@ export function EditorCompra({
               const cuenta = it.cuenta_id ? cuentaPorId.get(it.cuenta_id) : undefined;
               const percepcion = esPercepcion(it.imp);
               const esAgencia = !!cuenta && cuenta.area_id === areaAgencia;
-              const opciones = presupuestos.filter((p) => !cuenta?.area_id || p.area_id === cuenta.area_id || p.id === it.presupuesto_id);
+              const opciones = presupuestos.filter((p) => p.id === it.presupuesto_id || (!p.costos_cerrados_at && (!cuenta?.area_id || p.area_id === cuenta.area_id)));
               const ls = it.presupuesto_id ? lineas[it.presupuesto_id] : undefined;
               return (
                 <div key={i} className={`grid items-end gap-2 border-b border-zinc-100 px-2 py-2 sm:grid-cols-2 ${cols} lg:items-center`}>

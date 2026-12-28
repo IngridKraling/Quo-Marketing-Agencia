@@ -38,6 +38,8 @@ export type FilaPresupuesto = {
   fechaEvento: string | null;
   /** Fecha en que pasó a Enviado. */
   fechaEnvio: string | null;
+  /** Ya no se le imputan costos (Compras, Personal). */
+  costosCerrados?: boolean;
   /** Trade: fecha de certificación (se muestra en la columna Evento). */
   fechaCertificacion: string | null;
   costo: number;
@@ -418,6 +420,7 @@ export function TablaPresupuestos({
                           {aprobado && <option value="desaprobar" className="bg-white text-zinc-900">Desaprobar (volver a Enviado)</option>}
                         </select>
                         {p.version > 1 && <span className="ml-1 text-xs text-zinc-500">v{p.version}</span>}
+                        {p.costosCerrados && <span className="ml-1 text-xs text-zinc-500" title="Costos cerrados: ya no se le imputan compras ni horas">🔒 costos cerrados</span>}
                         {actual === "enviado" && p.fechaEnvio && (() => {
                           const dias = diasEntre(p.fechaEnvio, hoy());
                           const sinRespuesta = dias >= DIAS_SIN_RESPUESTA;

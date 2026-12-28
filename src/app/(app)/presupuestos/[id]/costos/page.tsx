@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { eliminarFactura, registrarFactura } from "@/app/actions";
+import { CerrarCostos } from "@/components/cerrar-costos";
 import { EditorCostos, type FilaCosto } from "@/components/editor-costos";
 import { EstadoResultados, type CompraImputada } from "@/components/estado-resultados";
 import { FormAccion } from "@/components/form-accion";
@@ -27,7 +28,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
   const [{ data: p }, cat, { data: facturas }, compras, ventas, personal] = await Promise.all([
-    supabase.from("presupuestos").select("id, codigo, titulo, estado, version, area_id, markup_tramo_fijo, presupuesto_lineas(*)").eq("id", id).maybeSingle(),
+    supabase.from("presupuestos").select("*, presupuesto_lineas(*)").eq("id", id).maybeSingle(),
     catalogo(),
     supabase.from("facturacion").select("*").eq("presupuesto_id", id).order("fecha"),
     // Si todavía no se corrió el SQL de Compras, no hay estado de resultados (no rompe la página).
@@ -53,11 +54,27 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-xl font-semibold">Costos reales · {p.codigo}</h1>
+          <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
+            Costos reales · {p.codigo}
+            {p.costos_cerrados_at && <span className="rounded-full bg-zinc-900 px-2 py-0.5 text-xs font-medium text-white">🔒 Costos cerrados</span>}
+          </h1>
           <p className="text-sm text-zinc-500">{p.titulo} · {ETIQUETA_ESTADO[p.estado as Estado]} · versión {p.version}</p>
         </div>
-        <Link className="btn-sec" href={`/presupuestos/${id}`}>Volver al presupuesto</Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {estaCongelado(p.estado as Estado) && "costos_cerrados_at" in p && <CerrarCostos id={id} codigo={p.codigo} cerrado={!!p.costos_cerrados_at} />}
+          <Link className="btn-sec" href={`/presupuestos/${id}`}>Volver al presupuesto</Link>
+        </div>
       </div>
+
+      {p.costos_cerrados_at ? (
+        <p className="rounded-md bg-zinc-100 px-3 py-2 text-sm text-zinc-700">
+          🔒 Costos cerrados el {fecha(String(p.costos_cerrados_at).slice(0, 10))}. No se le pueden cargar más costos. Si llegó una factura tarde, tocá «Reabrir costos».
+        </p>
+      ) : (
+        estaCongelado(p.estado as Estado) && (
+          <p className="text-sm text-zinc-500">Cuando ya estén cargadas todas las facturas, cerrá los costos: el presupuesto deja de aparecer para imputar en Compras y Personal.</p>
+        )
+      )}
 
       {!estaCongelado(p.estado as Estado) && (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
