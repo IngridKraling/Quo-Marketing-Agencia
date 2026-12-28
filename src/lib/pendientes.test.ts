@@ -146,3 +146,17 @@ describe("compras en pendientes", () => {
     expect(r.total).toBe(3);
   });
 });
+
+describe("costos sin cerrar", () => {
+  it("avisa los aprobados con evento hace más de 30 días y sin cerrar", () => {
+    const pptos = [
+      ppto({ id: "viejo", fechaEvento: "2026-11-01" }),
+      ppto({ id: "cerrado", fechaEvento: "2026-11-01", costosCerrados: true }),
+      ppto({ id: "reciente", fechaEvento: "2026-12-01" }),
+      ppto({ id: "borrador", estado: "borrador", fechaEvento: "2026-10-01" }),
+      ppto({ id: "facturado", estado: "facturado", fechaEvento: "2026-10-01" }),
+    ];
+    const r = calcularPendientes(pptos, [], HOY);
+    expect(r.costosSinCerrar.map((x) => x.p.id)).toEqual(["facturado", "viejo"]);
+  });
+});
