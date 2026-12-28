@@ -129,6 +129,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
             horas: numONull(f.horas),
             dias: numONull(f.dias),
             cotizacion_total: numONull(f.cotizacion_total as string | null),
+            venta_fija: !!f.venta_fija,
             real_igual: !!f.real_igual,
             real_precio: numONull(f.real_precio),
             real_cantidad: numONull(f.real_cantidad),

@@ -147,7 +147,9 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
     aplicar: setP,
   });
   // Parámetros del área del presupuesto, con el markup por tramo resuelto según el costo total (Trade).
-  const params = conTramo(p.lineas.map(aLinea), paramsDeArea(cat.parametros, cat.tramos, p.area_id, markupTramoFijo));
+  const ventaFija = new Set(cat.rubros.filter((r) => r.modo === "venta").map((r) => r.id));
+  const aLineaV = (l: Parameters<typeof aLinea>[0]) => ({ ...aLinea(l), ventaFija: !!l.rubro_id && ventaFija.has(l.rubro_id) });
+  const params = conTramo(p.lineas.map(aLineaV), paramsDeArea(cat.parametros, cat.tramos, p.area_id, markupTramoFijo));
 
   const conceptoPorNombre = useMemo(() => new Map(cat.conceptos.map((c) => [c.nombre.toLowerCase(), c])), [cat.conceptos]);
   const conceptoPorId = useMemo(() => new Map(cat.conceptos.map((c) => [c.id, c])), [cat.conceptos]);
@@ -231,7 +233,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
     .filter((r): r is (typeof cat.rubros)[number] => !!r);
   // El resumen por rubro respeta ese mismo orden.
   const rubrosOrdenados = [...rubrosConLineas, ...cat.rubros.filter((r) => !rubrosConLineas.includes(r))];
-  const resumen = resumenPresupuesto(p.lineas.map(aLinea), rubrosOrdenados, params);
+  const resumen = resumenPresupuesto(p.lineas.map(aLineaV), rubrosOrdenados, params);
   const ordenes = p.lineas.filter((l) => l.orden_publicidad);
   // Presupuesto que es solo una orden de publicidad (las demás líneas, si hay, están vacías): el Resumen toma el
   // formato del de la orden, sin markup por tramo ni resumen por rubro.
@@ -846,14 +848,15 @@ function SeccionRubro({
   const ordenes = todas.filter((l) => l.orden_publicidad);
   const lineas = todas.filter((l) => !l.orden_publicidad);
   const principal = ordenes.find((l) => l.id === ordenPrincipal);
-  const calcTodas = todas.map((l) => calcularLinea(aLinea(l), params));
-  const calc = lineas.map((l) => calcularLinea(aLinea(l), params));
+  const aLineaV = (l: Parameters<typeof aLinea>[0]) => ({ ...aLinea(l), ventaFija: modo === "venta" });
+  const calcTodas = todas.map((l) => calcularLinea(aLineaV(l), params));
+  const calc = lineas.map((l) => calcularLinea(aLineaV(l), params));
   const costo = calcTodas.reduce((s, r) => s + r.costo, 0);
   const venta = calcTodas.reduce((s, r) => s + r.venta, 0);
   const rubroDnd = arrastre && rubroId ? arrastre.elemento("rubro", rubroId, "rubros") : null;
   // Columnas de la tabla según cómo se cotiza el rubro.
   const col = {
-    precio: modo === "periodo" ? "Costo unit. / mes" : modo === "salidas" ? "Costo por salida" : "Precio unit.",
+    precio: modo === "periodo" ? "Costo unit. / mes" : modo === "salidas" ? "Costo por salida" : modo === "venta" ? "Precio de venta" : "Precio unit.",
     cantidad: modo === "salidas" ? "Salidas" : modo === "periodo" ? "Cantidad" : "Cant.",
     horas: modo === "estandar",
     dias: modo === "salidas" ? null : modo === "periodo" ? "Meses" : "Días",

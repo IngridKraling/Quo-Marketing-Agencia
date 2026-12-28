@@ -28,6 +28,8 @@ export type FilaCosto = RealInput & {
   /** Línea por medida (Trade): el costo presupuestado es la cotización total. */
   cotizacion_total?: number | null;
   rubro_id?: string | null;
+  /** Rubro de precio de venta fijo: sin costo presupuestado. */
+  venta_fija?: boolean;
 };
 
 const FUENTES = [
@@ -58,6 +60,7 @@ const aLinea = (f: FilaCosto): Linea => ({
   markup: null,
   markupConcepto: null,
   presupuestada: f.presupuestada,
+  ventaFija: !!f.venta_fija,
   real: { igual: f.real_igual, precio: f.real_precio, cantidad: f.real_cantidad, horas: f.real_horas, dias: f.real_dias, monto: f.real_monto },
 });
 

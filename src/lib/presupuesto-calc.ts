@@ -122,6 +122,8 @@ export type Linea = {
   cotizacionTotal?: number | null;
   /** false = gasto no presupuestado: no suma costo ni venta, solo costo real. */
   presupuestada?: boolean;
+  /** Rubro «precio de venta fijo»: el precio es de venta, sin costo presupuestado (el costo real son las horas y compras imputadas). */
+  ventaFija?: boolean;
   real?: Real;
 };
 
@@ -130,7 +132,7 @@ const uno = (v: number | null | undefined) => (v == null ? 1 : v);
 const pct = (parte: number, total: number) => (total === 0 ? 0 : redondear((parte / total) * 100));
 
 export function costoLinea(l: Linea): number {
-  if (l.presupuestada === false) return 0;
+  if (l.presupuestada === false || l.ventaFija) return 0;
   if (l.cotizacionTotal != null) return redondear(l.cotizacionTotal);
   if (l.precioUnitario == null) return 0;
   return redondear(l.precioUnitario * uno(l.cantidad) * uno(l.horas) * uno(l.dias));
@@ -158,7 +160,12 @@ export type Resultado = { costo: number; venta: number; impuestos: number; contr
 export function calcularLinea(l: Linea, p: Parametros): Resultado & { markup: number } {
   const costo = costoLinea(l);
   const markup = markupAplicado(l, p);
-  const venta = l.presupuestada === false ? 0 : redondear(costo * markup);
+  const venta =
+    l.presupuestada === false
+      ? 0
+      : l.ventaFija
+        ? redondear((l.precioUnitario ?? 0) * uno(l.cantidad) * uno(l.horas) * uno(l.dias))
+        : redondear(costo * markup);
   const impuestos = redondear((venta * p.impuestosPct) / 100);
   const contribucion = redondear(venta - costo - impuestos);
   return { costo, markup, venta, impuestos, contribucion, margenPct: pct(contribucion, venta) };
@@ -180,8 +187,9 @@ function sumar(rs: Resultado[]): Resultado {
  *   periodo   costo por unidad por mes × cantidad × meses (Vía pública)
  *   salidas   costo por salida × salidas (Plan de medios)
  *   unidad    cantidad y costo unitario o total, con comparación por proveedor (Merchandising)
+ *   venta     precio de venta fijo × cantidad, sin costo presupuestado (Activaciones estándar)
  */
-export const MODOS_RUBRO = ["estandar", "medida", "periodo", "salidas", "unidad"] as const;
+export const MODOS_RUBRO = ["estandar", "medida", "periodo", "salidas", "unidad", "venta"] as const;
 export type ModoRubro = (typeof MODOS_RUBRO)[number];
 export const ETIQUETA_MODO: Record<ModoRubro, string> = {
   estandar: "Precio × cant. × horas × días",
@@ -189,6 +197,7 @@ export const ETIQUETA_MODO: Record<ModoRubro, string> = {
   periodo: "Por mes (cant. × meses)",
   salidas: "Por salidas",
   unidad: "Por unidad (costo unit. o total)",
+  venta: "Precio de venta fijo (sin costo)",
 };
 
 export type RubroInfo = {
@@ -268,6 +277,7 @@ export function costoReal(l: Linea): number | null {
   const r = l.real;
   if (!r) return null;
   if (r.monto != null) return r.monto;
+  if (l.ventaFija) return 0; // su costo real son las compras y horas imputadas al presupuesto
   if (r.igual) return l.presupuestada === false ? null : costoLinea(l);
   // Línea por medida: el "precio real" es la cotización total real.
   if (l.cotizacionTotal != null) return r.precio;
@@ -337,6 +347,7 @@ export type FilaLinea = {
   real_horas?: Num;
   real_dias?: Num;
   real_monto?: Num;
+  venta_fija?: boolean | null;
 };
 
 export const lineaDesdeFila = (f: FilaLinea): Linea => ({
@@ -349,6 +360,7 @@ export const lineaDesdeFila = (f: FilaLinea): Linea => ({
   markupConcepto: numONull(f.markup_concepto),
   cotizacionTotal: numONull(f.cotizacion_total),
   presupuestada: f.presupuestada,
+  ventaFija: !!f.venta_fija,
   real: {
     igual: !!f.real_igual,
     precio: numONull(f.real_precio),

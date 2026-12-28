@@ -1,6 +1,5 @@
 "use client";
 
-import { ActivacionesEstandar, type PanelActivacion } from "@/components/panel-activaciones";
 import { colorDeArea } from "@/lib/colores-area";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -33,16 +32,12 @@ export function PanelVista({
   areas,
   hoy,
   gastos = [],
-  activaciones = [],
-  ventaActivaciones = false,
 }: {
   pptos: PanelPpto[];
   facturas: PanelFactura[];
   areas: Area[];
   hoy: string;
   gastos?: PanelGasto[];
-  activaciones?: PanelActivacion[];
-  ventaActivaciones?: boolean;
 }) {
   // Del mes actual hacia atrás, hasta enero 2026 (antes no hay datos).
   const meses = useMemo(() => {
@@ -320,10 +315,6 @@ export function PanelVista({
       </div>
 
       <PorPresupuesto panel={panel} mes={mes} />
-
-      {(!area || /btl/i.test(nombreArea ?? "")) && (
-        <ActivacionesEstandar filas={cliente ? activaciones.filter((a) => a.cliente === cliente) : activaciones} mes={mes} ventaConectada={ventaActivaciones} />
-      )}
 
       <Nivel2 d={panel2} mes={mes} />
     </div>
