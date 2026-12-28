@@ -224,6 +224,36 @@ const ChipPago = ({ pagado, importe }: { pagado: boolean; importe: number }) =>
     <span className="whitespace-nowrap rounded-md border border-orange-200 bg-orange-50 px-2 py-0.5 font-semibold text-orange-800">A pagar {pesos(importe)}</span>
   );
 
+/* ======================= Copiar datos de pago ======================= */
+
+/** Texto para pegar en WhatsApp o en el banco: quién, qué período, horas, monto y a dónde transferir. */
+export function textoPago(nombre: string, periodo: string, horas: number, importe: number, banco?: { cbu: string | null; alias: string | null; titular: string | null; cuil: string | null }) {
+  const cuenta = [banco?.cbu && `CBU ${banco.cbu}`, banco?.alias && `Alias ${banco.alias}`, banco?.titular && `Titular: ${banco.titular}`, banco?.cuil && `CUIL ${banco.cuil}`].filter(Boolean).join(" · ");
+  return `${nombre} · ${periodo} · ${textoHoras(horas)} · ${pesos(importe)}${cuenta ? `\n${cuenta}` : "\n(sin datos bancarios cargados)"}`;
+}
+
+function CopiarPago({ texto }: { texto: string }) {
+  const [ok, setOk] = useState(false);
+  return (
+    <button
+      type="button"
+      className="rounded border border-zinc-200 px-1.5 text-xs text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900"
+      title={texto}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(texto);
+          setOk(true);
+          setTimeout(() => setOk(false), 1500);
+        } catch {
+          /* sin permiso para copiar */
+        }
+      }}
+    >
+      {ok ? "✓ Copiado" : "📋 Copiar"}
+    </button>
+  );
+}
+
 /* ======================= Una semana / quincena ======================= */
 
 type Fila = { key: number; persona_id: string; detalle: string; horas: string; presupuesto: string; cliente: string };
@@ -537,7 +567,12 @@ export function Periodo({
                 <tbody>
                   {e.porPersona.filter((p) => !p.fijo).map((p) => (
                     <tr key={p.id}>
-                      <td className="td py-1">{p.nombre}</td>
+                      <td className="td py-1">
+                        <span className="flex items-center gap-2">
+                          {p.nombre}
+                          <CopiarPago texto={textoPago(p.nombre, periodo.titulo, p.horas, p.importe, periodo.personas.find((x) => x.id === p.id)?.banco)} />
+                        </span>
+                      </td>
                       <td className="td py-1 text-right">{textoHoras(p.horas)}</td>
                       <td className="td py-1 text-right">{pesos(p.precio)}</td>
                       <td className="td py-1 text-right">

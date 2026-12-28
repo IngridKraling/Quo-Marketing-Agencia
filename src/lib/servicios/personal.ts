@@ -24,11 +24,12 @@ export type PeriodoVista = {
   desde: string;
   hasta: string;
   titulo: string;
-  personas: (PersonaPeriodo & { turnos: TurnoVista[] })[];
+  personas: (PersonaPeriodo & { turnos: TurnoVista[]; banco?: DatosBanco })[];
   trabajos: TrabajoVista[];
   factura: FacturaVista | null;
   cerrado: boolean;
 };
+export type DatosBanco = { cbu: string | null; alias: string | null; titular: string | null; cuil: string | null };
 export type FijoVista = { id: string; nombre: string; precio: number; fijas: number | null; trabajadas: number; pago: PersonaPeriodo["pago"] };
 export type OpcionPresupuesto = { id: string; codigo: string; titulo: string };
 export type DatosLiquidacion = {
@@ -45,6 +46,11 @@ export type DatosLiquidacion = {
   fijos: FijoVista[];
   /** Factura de horas extras de los fijos del mes. */
   facturaFijos: FacturaVista | null;
+};
+
+const datosBanco = (p: unknown): DatosBanco => {
+  const x = p as Partial<DatosBanco>;
+  return { cbu: x.cbu ?? null, alias: x.alias ?? null, titular: x.titular ?? null, cuil: x.cuil ?? null };
 };
 
 function facturaDe(x: unknown): FacturaVista | null {
@@ -65,7 +71,7 @@ export async function datosLiquidacion(clase: Exclude<Clase, "fijos">, sede: Sed
   const inicio = `${mes}-01`;
   const fin = sumarDias(`${mes}-28`, 4).slice(0, 7) + "-01"; // primer día del mes siguiente
   const [pers, pers2, presu, clis] = await Promise.all([
-    supabase.from("personal").select("id, nombre, tipo, sede, precio_hora, horas_fijas, connecteam, activo").order("nombre"),
+    supabase.from("personal").select("id, nombre, tipo, sede, precio_hora, horas_fijas, connecteam, activo, cbu, alias, titular, cuil").order("nombre"),
     supabase
       .from("personal_periodos")
       .select("*, facturas_compra(id, numero, tipo, sigma_estado, sigma_respuesta, facturas_compra_items(neto))")
@@ -134,6 +140,7 @@ export async function datosLiquidacion(clase: Exclude<Clase, "fijos">, sede: Sed
           nombre: p.nombre,
           precio: precioDe(p),
           fijo: p.tipo === "fijo",
+          banco: datosBanco(p),
           fichadas: clase === "ayudantes" ? redondearHoras(ts.reduce((s, t) => s + t.horas, 0)) : null,
           turnos: ts,
           pago: pago ? { fecha: pago.fecha, con: pago.con, importe: pago.importe } : null,
