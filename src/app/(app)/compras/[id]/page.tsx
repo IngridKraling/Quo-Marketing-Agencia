@@ -46,6 +46,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
           imp: String(i.imp ?? "G21"),
           presupuesto_id: s(i.presupuesto_id),
           linea_id: s(i.linea_id),
+          destino: s(i.destino) as "activaciones" | "agencia" | null,
         })),
         cuotas: cuotas.length
           ? cuotas.map((c) => ({

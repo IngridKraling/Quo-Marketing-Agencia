@@ -33,7 +33,7 @@ export async function datosPendientes(conVenta = true) {
     // Compras (si todavía no se corrió su SQL, no hay).
     supabase
       .from("facturas_compra")
-      .select("id, proveedor_nombre, tipo, numero, fecha, facturas_compra_items(cuenta_id, presupuesto_id, neto, imp), facturas_compra_cuotas(id, numero, vencimiento, importe, pagada)"),
+      .select("id, proveedor_nombre, tipo, numero, fecha, facturas_compra_items(cuenta_id, presupuesto_id, neto, imp, destino), facturas_compra_cuotas(id, numero, vencimiento, importe, pagada)"),
     supabase.from("cuentas_sigma").select("id, codigo, cuenta, subcuenta, nombre, area_id"),
     supabase.from("areas").select("id").eq("prefijo", "AG").maybeSingle(),
   ]);
@@ -92,7 +92,7 @@ export async function datosPendientes(conVenta = true) {
     });
   const mapaCuentas = new Map(((cuentas.error ? [] : cuentas.data) ?? []).map((c) => [c.id as string, c as CuentaSigma]));
   const listaCompras: PendCompra[] = ((compras.error ? [] : compras.data) ?? []).map((c) => {
-    const items = c.facturas_compra_items as { cuenta_id: string | null; presupuesto_id: string | null; neto: number; imp: string }[];
+    const items = c.facturas_compra_items as { cuenta_id: string | null; presupuesto_id: string | null; neto: number; imp: string; destino: string | null }[];
     return {
       id: c.id,
       proveedor: c.proveedor_nombre,

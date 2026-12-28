@@ -35,7 +35,7 @@ async function Datos() {
     parametros(),
     tramos(),
     // Compras: si todavía no se corrió su SQL, el Panel sigue andando (sin costos reales ni gastos de Agencia).
-    supabase.from("facturas_compra_items").select("presupuesto_id, linea_id, neto, imp, cuenta_id, facturas_compra(fecha, tipo)"),
+    supabase.from("facturas_compra_items").select("presupuesto_id, linea_id, neto, imp, cuenta_id, destino, facturas_compra(fecha, tipo)"),
     supabase.from("cuentas_sigma").select("id, codigo, subcuenta, nombre, area_id"),
   ]);
   // De la A a la Z (sin importar tildes ni mayúsculas, OTROS al final).
@@ -55,9 +55,11 @@ async function Datos() {
   // Gastos generales de Agencia: compras con cuenta de Agencia que no son de ningún presupuesto.
   const agencia = (areas ?? []).find((a) => a.nombre.trim().toLowerCase() === "agencia")?.id;
   const cuentaDe = new Map((cuentas.error ? [] : (cuentas.data ?? [])).map((c) => [c.id as string, c]));
+  // El personal imputado a «Agencia (interno)» también es gasto general (aunque la cuenta sea la de la liquidación).
   const gastos: PanelGasto[] = items
-    .filter((i) => !i.presupuesto_id && i.cuenta_id && cuentaDe.get(i.cuenta_id)?.area_id === agencia)
+    .filter((i) => !i.presupuesto_id && (i.destino === "agencia" || (!i.destino && i.cuenta_id && cuentaDe.get(i.cuenta_id)?.area_id === agencia)))
     .map((i) => {
+      if (i.destino === "agencia" || !i.cuenta_id) return { mes: String((i.facturas_compra as unknown as { fecha: string }).fecha).slice(0, 7), cuenta: "Personal · Agencia (interno)", neto: Number(i.neto) };
       const c = cuentaDe.get(i.cuenta_id!)!;
       return { mes: String((i.facturas_compra as unknown as { fecha: string }).fecha).slice(0, 7), cuenta: textoCuenta({ codigo: Number(c.codigo), subcuenta: c.subcuenta == null ? null : Number(c.subcuenta), nombre: c.nombre }), neto: Number(i.neto) };
     });
