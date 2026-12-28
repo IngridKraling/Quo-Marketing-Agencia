@@ -115,7 +115,7 @@ function UnNombre({ nombre, horas, personas, sede }: { nombre: string; horas: nu
       <span>
         <b>«{nombre}»</b> <span className="text-zinc-600">({textoHoras(horas)})</span> es
       </span>
-      <select className="input w-56" value={eleccion} onChange={(e) => setEleccion(e.target.value)} aria-label={`Quién es ${nombre}`}>
+      <select className="input py-0.5 w-56" value={eleccion} onChange={(e) => setEleccion(e.target.value)} aria-label={`Quién es ${nombre}`}>
         <option value="">— Elegir —</option>
         <option value="nueva">+ Es una persona nueva…</option>
         {personas.map((p) => (
@@ -124,12 +124,12 @@ function UnNombre({ nombre, horas, personas, sede }: { nombre: string; horas: nu
       </select>
       {eleccion === "nueva" && (
         <>
-          <input className="input w-52" value={nuevo.nombre} onChange={(e) => setNuevo({ ...nuevo, nombre: e.target.value })} aria-label="Nombre y apellido" placeholder="Nombre y apellido" />
-          <select className="input w-32" value={nuevo.tipo} onChange={(e) => setNuevo({ ...nuevo, tipo: e.target.value as "ayudante" | "fijo" })} aria-label="Tipo">
+          <input className="input py-0.5 w-52" value={nuevo.nombre} onChange={(e) => setNuevo({ ...nuevo, nombre: e.target.value })} aria-label="Nombre y apellido" placeholder="Nombre y apellido" />
+          <select className="input py-0.5 w-32" value={nuevo.tipo} onChange={(e) => setNuevo({ ...nuevo, tipo: e.target.value as "ayudante" | "fijo" })} aria-label="Tipo">
             <option value="ayudante">Ayudante</option>
             <option value="fijo">Fijo</option>
           </select>
-          <select className="input w-32" value={nuevo.sede} onChange={(e) => setNuevo({ ...nuevo, sede: e.target.value as Sede })} aria-label="Sede">
+          <select className="input py-0.5 w-32" value={nuevo.sede} onChange={(e) => setNuevo({ ...nuevo, sede: e.target.value as Sede })} aria-label="Sede">
             {SEDES.map((s) => (
               <option key={s.id} value={s.id}>{s.nombre}</option>
             ))}
@@ -183,18 +183,18 @@ function FormPago({ titulo, onGuardar, onCancelar }: { titulo: string; onGuardar
       <p className="text-sm font-semibold">{titulo}</p>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <label className="flex items-center gap-1">
-          Fecha <input type="date" className="input w-40" value={fecha} onChange={(e) => setFecha(e.target.value)} />
+          Fecha <input type="date" className="input py-0.5 w-40" value={fecha} onChange={(e) => setFecha(e.target.value)} />
         </label>
         <label className="flex items-center gap-1">
           Pagado con
-          <select className="input w-64" value={con} onChange={(e) => setCon(e.target.value)}>
+          <select className="input py-0.5 w-64" value={con} onChange={(e) => setCon(e.target.value)}>
             {CUENTAS_PAGO.map((c) => (
               <option key={c} value={c}>{c}</option>
             ))}
             <option value="otra">Otra…</option>
           </select>
         </label>
-        {con === "otra" && <input className="input w-56" value={otra} onChange={(e) => setOtra(e.target.value)} placeholder="Ej. EFECTIVO (CAJA)" aria-label="Con qué se pagó" />}
+        {con === "otra" && <input className="input py-0.5 w-56" value={otra} onChange={(e) => setOtra(e.target.value)} placeholder="Ej. EFECTIVO (CAJA)" aria-label="Con qué se pagó" />}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button
@@ -337,12 +337,12 @@ export function Periodo({
 
   const inputTrabajo = (f: Fila) => (
     <>
-      <td className="td">
-        <input className="input min-w-48" value={f.detalle} disabled={bloqueado} onChange={(ev) => set(f.key, { detalle: ev.target.value })} placeholder="Qué hizo" aria-label="Detalle" />
+      <td className="td py-1">
+        <input className="input py-0.5 min-w-48" value={f.detalle} disabled={bloqueado} onChange={(ev) => set(f.key, { detalle: ev.target.value })} placeholder="Qué hizo" aria-label="Detalle" />
       </td>
-      <td className="td w-24">
+      <td className="td py-1 w-24">
         <input
-          className={`input text-right ${Number.isFinite(leerHoras(f.horas || "0")) ? "" : "border-red-500"}`}
+          className={`input py-0.5 text-right ${Number.isFinite(leerHoras(f.horas || "0")) ? "" : "border-red-500"}`}
           inputMode="decimal"
           value={f.horas}
           disabled={bloqueado}
@@ -350,33 +350,35 @@ export function Periodo({
           aria-label="Horas"
         />
       </td>
-      <td className="td w-72">
-        <input
-          className={`input ${presuDe(f) === undefined ? "border-red-500" : ""}`}
-          list={listaId}
-          value={f.presupuesto}
-          disabled={bloqueado}
-          onChange={(ev) => set(f.key, { presupuesto: ev.target.value })}
-          onFocus={(ev) => ev.target.select()}
-          placeholder="Presupuesto, activaciones o agencia"
-          aria-label="Imputación"
-        />
-        {destinoDeTexto(f.presupuesto) === "activaciones" && (
-          <select
-            className={`input mt-1 ${f.cliente ? "border-blue-400 bg-blue-50" : "border-red-500"}`}
-            value={f.cliente}
+      <td className="td py-1 w-[30rem]">
+        <div className="flex gap-1">
+          <input
+            className={`input py-0.5 min-w-0 flex-1 ${presuDe(f) === undefined ? "border-red-500" : ""}`}
+            list={listaId}
+            value={f.presupuesto}
             disabled={bloqueado}
-            onChange={(ev) => set(f.key, { cliente: ev.target.value })}
-            aria-label="Cliente de la activación"
-          >
-            <option value="">— ¿De qué cliente? —</option>
-            {clientes.map((c) => (
-              <option key={c.id} value={c.id}>{c.nombre}</option>
-            ))}
-          </select>
-        )}
+            onChange={(ev) => set(f.key, { presupuesto: ev.target.value })}
+            onFocus={(ev) => ev.target.select()}
+            placeholder="Presupuesto, activaciones o agencia"
+            aria-label="Imputación"
+          />
+          {destinoDeTexto(f.presupuesto) === "activaciones" && (
+            <select
+              className={`input py-0.5 w-44 shrink-0 ${f.cliente ? "border-blue-400 bg-blue-50" : "border-red-500"}`}
+              value={f.cliente}
+              disabled={bloqueado}
+              onChange={(ev) => set(f.key, { cliente: ev.target.value })}
+              aria-label="Cliente de la activación"
+            >
+              <option value="">¿Qué cliente?</option>
+              {clientes.map((c) => (
+                <option key={c.id} value={c.id}>{c.nombre}</option>
+              ))}
+            </select>
+          )}
+        </div>
       </td>
-      <td className="td w-8 text-right">
+      <td className="td py-1 w-8 text-right">
         {!bloqueado && (
           <button type="button" className="text-zinc-400 hover:text-red-700" onClick={() => quitar(f.key)} aria-label="Quitar fila">✕</button>
         )}
@@ -406,7 +408,7 @@ export function Periodo({
       </button>
 
       {abierto && (
-        <div className="space-y-4 px-4 pb-4">
+        <div className="space-y-3 px-4 pb-4">
           {esAyudantes ? (
             <>
               {!periodo.personas.length && <p className="text-sm text-zinc-500">Nadie de esta sede fichó en esta semana.</p>}
@@ -414,7 +416,7 @@ export function Periodo({
                 const pv = periodo.personas.find((x) => x.id === p.id)!;
                 return (
                   <div key={p.id} className="overflow-hidden rounded-lg border border-zinc-200">
-                    <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 bg-zinc-50 px-3 py-2">
+                    <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 bg-zinc-50 px-3 py-1.5">
                       <b>{p.nombre}</b>
                       {p.fijo && <span className="rounded-full bg-zinc-200 px-2 py-0.5 text-xs">Fijo</span>}
                       <span className="text-sm text-zinc-900">
@@ -457,10 +459,10 @@ export function Periodo({
                       <table className="w-full">
                         <thead>
                           <tr>
-                            <th className="th">Detalle (qué hizo)</th>
-                            <th className="th">Horas</th>
-                            <th className="th">Imputación</th>
-                            <th className="th" />
+                            <th className="th py-1 py-1">Detalle (qué hizo)</th>
+                            <th className="th py-1 py-1">Horas</th>
+                            <th className="th py-1 py-1">Imputación</th>
+                            <th className="th py-1 py-1" />
                           </tr>
                         </thead>
                         <tbody>
@@ -471,7 +473,7 @@ export function Periodo({
                       </table>
                     </div>
                     {!bloqueado && (
-                      <button type="button" className="px-3 py-2 text-sm text-zinc-500 hover:text-zinc-900" onClick={() => agregar(p.id, p.falta > 0 ? textoNumero(p.falta) : "")}>
+                      <button type="button" className="px-3 py-1 text-sm text-zinc-500 hover:text-zinc-900" onClick={() => agregar(p.id, p.falta > 0 ? textoNumero(p.falta) : "")}>
                         + Agregar trabajo
                       </button>
                     )}
@@ -484,18 +486,18 @@ export function Periodo({
               <table className="w-full">
                 <thead>
                   <tr>
-                    <th className="th">Promotora</th>
-                    <th className="th">Evento / detalle</th>
-                    <th className="th">Horas</th>
-                    <th className="th">Imputación</th>
-                    <th className="th" />
+                    <th className="th py-1 py-1">Promotora</th>
+                    <th className="th py-1 py-1">Evento / detalle</th>
+                    <th className="th py-1 py-1">Horas</th>
+                    <th className="th py-1 py-1">Imputación</th>
+                    <th className="th py-1 py-1" />
                   </tr>
                 </thead>
                 <tbody>
                   {filas.map((f) => (
                     <tr key={f.key}>
-                      <td className="td w-56">
-                        <select className={`input ${f.persona_id ? "" : "border-red-500"}`} value={f.persona_id} disabled={bloqueado} onChange={(ev) => set(f.key, { persona_id: ev.target.value })} aria-label="Promotora">
+                      <td className="td py-1 w-56">
+                        <select className={`input py-0.5 ${f.persona_id ? "" : "border-red-500"}`} value={f.persona_id} disabled={bloqueado} onChange={(ev) => set(f.key, { persona_id: ev.target.value })} aria-label="Promotora">
                           <option value="">— Elegir —</option>
                           {personas.map((p) => (
                             <option key={p.id} value={p.id}>{p.nombre}</option>
@@ -509,7 +511,7 @@ export function Periodo({
                 </tbody>
               </table>
               {!bloqueado && (
-                <button type="button" className="px-3 py-2 text-sm text-zinc-500 hover:text-zinc-900" onClick={() => agregar("")}>
+                <button type="button" className="px-3 py-1 text-sm text-zinc-500 hover:text-zinc-900" onClick={() => agregar("")}>
                   + Agregar fila
                 </button>
               )}
@@ -533,24 +535,24 @@ export function Periodo({
               <table className="w-full">
                 <thead>
                   <tr>
-                    <th className="th">Persona</th>
-                    <th className="th text-right">Horas</th>
-                    <th className="th text-right">$/h</th>
-                    <th className="th text-right">A pagar</th>
-                    <th className="th">Pago</th>
-                    <th className="th">Pagado con</th>
+                    <th className="th py-1 py-1">Persona</th>
+                    <th className="th py-1 text-right">Horas</th>
+                    <th className="th py-1 text-right">$/h</th>
+                    <th className="th py-1 text-right">A pagar</th>
+                    <th className="th py-1 py-1">Pago</th>
+                    <th className="th py-1 py-1">Pagado con</th>
                   </tr>
                 </thead>
                 <tbody>
                   {e.porPersona.filter((p) => !p.fijo).map((p) => (
                     <tr key={p.id}>
-                      <td className="td">{p.nombre}</td>
-                      <td className="td text-right">{textoHoras(p.horas)}</td>
-                      <td className="td text-right">{pesos(p.precio)}</td>
-                      <td className="td text-right">
+                      <td className="td py-1">{p.nombre}</td>
+                      <td className="td py-1 text-right">{textoHoras(p.horas)}</td>
+                      <td className="td py-1 text-right">{pesos(p.precio)}</td>
+                      <td className="td py-1 text-right">
                         <span className={`rounded-md border px-2 py-0.5 font-semibold ${p.pagado ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-orange-200 bg-orange-50 text-orange-800"}`}>{pesos(p.importe)}</span>
                       </td>
-                      <td className="td whitespace-nowrap">
+                      <td className="td py-1 whitespace-nowrap">
                         {p.pagado ? (
                           <span className="flex items-center gap-2">
                             <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">Pagado {fechaCorta(p.pago?.fecha)}</span>
@@ -564,7 +566,7 @@ export function Periodo({
                           )
                         )}
                       </td>
-                      <td className="td">{p.pagado ? <b>{p.pago?.con}</b> : "—"}</td>
+                      <td className="td py-1">{p.pagado ? <b>{p.pago?.con}</b> : "—"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -600,14 +602,14 @@ export function Periodo({
                 <tbody>
                   {porPresu.map(([id, x]) => (
                     <tr key={id}>
-                      <td className="td">{textoImputacion(id)}</td>
-                      <td className="td text-right">{textoHoras(x.horas)}</td>
-                      <td className="td text-right">{pesos(x.importe)}</td>
+                      <td className="td py-1">{textoImputacion(id)}</td>
+                      <td className="td py-1 text-right">{textoHoras(x.horas)}</td>
+                      <td className="td py-1 text-right">{pesos(x.importe)}</td>
                     </tr>
                   ))}
                   {!porPresu.length && (
                     <tr>
-                      <td className="td text-zinc-400">Todavía no hay horas imputadas.</td>
+                      <td className="td py-1 text-zinc-400">Todavía no hay horas imputadas.</td>
                     </tr>
                   )}
                 </tbody>
@@ -616,14 +618,14 @@ export function Periodo({
 
             <div className="space-y-3 rounded-lg border border-zinc-200 p-3">
               {e.faltaPagar > 0 || e.total === 0 ? (
-                <div className="flex items-center gap-3 rounded-lg bg-orange-600 px-4 py-3 text-white">
+                <div className="flex items-center gap-3 rounded-lg bg-orange-600 px-4 py-2 text-white">
                   <span>Falta pagar {esAyudantes ? "de la semana" : "de la quincena"}</span>
-                  <b className="ml-auto text-2xl">{pesos(e.faltaPagar)}</b>
+                  <b className="ml-auto text-xl">{pesos(e.faltaPagar)}</b>
                 </div>
               ) : (
-                <div className="flex items-center gap-3 rounded-lg bg-emerald-600 px-4 py-3 text-white">
+                <div className="flex items-center gap-3 rounded-lg bg-emerald-600 px-4 py-2 text-white">
                   <span>✓ Total pagado</span>
-                  <b className="ml-auto text-2xl">{pesos(e.total)}</b>
+                  <b className="ml-auto text-xl">{pesos(e.total)}</b>
                 </div>
               )}
               {e.pagado > 0 && e.faltaPagar > 0 && (
@@ -673,12 +675,12 @@ export function Periodo({
                 {periodo.factura?.estado === "error" && periodo.factura.respuesta && <p className="text-xs text-red-700">Sigma dijo: {periodo.factura.respuesta}</p>}
                 {!enviada && (
                   <div className="flex flex-wrap items-center gap-2">
-                    <select className="input w-28" value={tipo} onChange={(ev) => setTipo(ev.target.value)} aria-label="Tipo de factura">
+                    <select className="input py-0.5 w-28" value={tipo} onChange={(ev) => setTipo(ev.target.value)} aria-label="Tipo de factura">
                       <option value="FA">Factura A</option>
                       <option value="FB">Factura B</option>
                       <option value="FC">Factura C</option>
                     </select>
-                    <select className="input w-40" value={imp} onChange={(ev) => setImp(ev.target.value as "EXE" | "NGR")} aria-label="IVA">
+                    <select className="input py-0.5 w-40" value={imp} onChange={(ev) => setImp(ev.target.value as "EXE" | "NGR")} aria-label="IVA">
                       <option value="EXE">EXE · exento</option>
                       <option value="NGR">NGR · no gravado</option>
                     </select>
@@ -738,13 +740,13 @@ export function Fijos({ fijos, sede, mes, factura, sigma }: { fijos: FijoVista[]
         <table className="w-full">
           <thead>
             <tr>
-              <th className="th">Persona</th>
-              <th className="th text-right">Horas fijas</th>
-              <th className="th text-right">Trabajadas</th>
-              <th className="th text-right">De más</th>
-              <th className="th text-right">$/h</th>
-              <th className="th text-right">A pagar</th>
-              <th className="th">Pago</th>
+              <th className="th py-1 py-1">Persona</th>
+              <th className="th py-1 text-right">Horas fijas</th>
+              <th className="th py-1 text-right">Trabajadas</th>
+              <th className="th py-1 text-right">De más</th>
+              <th className="th py-1 text-right">$/h</th>
+              <th className="th py-1 text-right">A pagar</th>
+              <th className="th py-1 py-1">Pago</th>
             </tr>
           </thead>
           <tbody>
@@ -754,10 +756,10 @@ export function Fijos({ fijos, sede, mes, factura, sigma }: { fijos: FijoVista[]
               const importe = pagado && f.pago?.importe != null ? f.pago.importe : Math.round(extra * f.precio * 100) / 100;
               return (
                 <tr key={f.id}>
-                  <td className="td">{f.nombre}</td>
-                  <td className="td w-28 text-right">
+                  <td className="td py-1">{f.nombre}</td>
+                  <td className="td py-1 w-28 text-right">
                     <input
-                      className="input text-right"
+                      className="input py-0.5 text-right"
                       inputMode="decimal"
                       defaultValue={f.fijas == null ? "" : textoNumero(f.fijas)}
                       placeholder="—"
@@ -766,13 +768,13 @@ export function Fijos({ fijos, sede, mes, factura, sigma }: { fijos: FijoVista[]
                       disabled={pendiente}
                     />
                   </td>
-                  <td className="td text-right">{textoHoras(f.trabajadas)}</td>
-                  <td className="td text-right">{f.fijas == null ? "—" : textoHoras(extra)}</td>
-                  <td className="td text-right">{pesos(f.precio)}</td>
-                  <td className="td text-right">
+                  <td className="td py-1 text-right">{textoHoras(f.trabajadas)}</td>
+                  <td className="td py-1 text-right">{f.fijas == null ? "—" : textoHoras(extra)}</td>
+                  <td className="td py-1 text-right">{pesos(f.precio)}</td>
+                  <td className="td py-1 text-right">
                     <span className={`rounded-md border px-2 py-0.5 font-semibold ${pagado ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-orange-200 bg-orange-50 text-orange-800"}`}>{pesos(importe)}</span>
                   </td>
-                  <td className="td whitespace-nowrap">
+                  <td className="td py-1 whitespace-nowrap">
                     {pagado ? (
                       <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">
                         Pagado {fechaCorta(f.pago?.fecha)} · {f.pago?.con}
@@ -824,12 +826,12 @@ export function Fijos({ fijos, sede, mes, factura, sigma }: { fijos: FijoVista[]
         {factura?.estado === "error" && factura.respuesta && <p className="text-xs text-red-700">Sigma dijo: {factura.respuesta}</p>}
         {!enviada && (
           <div className="flex flex-wrap items-center gap-2">
-            <select className="input w-28" value={tipo} onChange={(ev) => setTipo(ev.target.value)} aria-label="Tipo de factura">
+            <select className="input py-0.5 w-28" value={tipo} onChange={(ev) => setTipo(ev.target.value)} aria-label="Tipo de factura">
               <option value="FA">Factura A</option>
               <option value="FB">Factura B</option>
               <option value="FC">Factura C</option>
             </select>
-            <select className="input w-40" value={imp} onChange={(ev) => setImp(ev.target.value as "EXE" | "NGR")} aria-label="IVA">
+            <select className="input py-0.5 w-40" value={imp} onChange={(ev) => setImp(ev.target.value as "EXE" | "NGR")} aria-label="IVA">
               <option value="EXE">EXE · exento</option>
               <option value="NGR">NGR · no gravado</option>
             </select>
