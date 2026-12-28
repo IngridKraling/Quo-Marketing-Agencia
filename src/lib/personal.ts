@@ -49,6 +49,59 @@ export function nombreProlijo(nombre: string): string {
     .replace(/(^|[\s-])(\p{L})/gu, (_, sep: string, l: string) => sep + l.toLocaleUpperCase("es"));
 }
 
+/* ------------------- Datos bancarios con formato siempre igual ------------------- */
+
+const digitos = (s: string) => s.replace(/\D/g, "");
+
+/** CUIL: 20-12345678-9 (si son 11 números). Un DNI suelto queda en números. */
+export function formatoCuil(v: string | null | undefined): string | null {
+  const t = (v ?? "").trim();
+  if (!t) return null;
+  const d = digitos(t);
+  if (d.length === 11) return `${d.slice(0, 2)}-${d.slice(2, 10)}-${d.slice(10)}`;
+  return d.length >= 7 && d.length <= 8 ? d : t;
+}
+
+/** CBU / CVU: solo números. Si en la columna anotaron algo con letras (un alias), queda como está. */
+export function formatoCbu(v: string | null | undefined): string | null {
+  const t = (v ?? "").trim();
+  if (!t) return null;
+  return /[a-z]/i.test(t) ? t : digitos(t) || null;
+}
+
+/** Alias: en mayúsculas y sin espacios. */
+export function formatoAlias(v: string | null | undefined): string | null {
+  const t = (v ?? "").replace(/\s+/g, "").toLocaleUpperCase("es");
+  return t || null;
+}
+
+/** Características de 3 números (las demás, salvo 11, son de 4). */
+const CARACT_3 = new Set("220 221 223 230 236 237 249 260 261 263 264 266 280 291 294 297 298 299 341 342 343 345 348 351 353 358 362 364 370 376 379 380 381 383 385 387 388".split(" "));
+
+/** Teléfono: característica + número, sin 0, 15, 54 ni 9: «387 4123456». Si no se entiende, queda como está. */
+export function formatoTelefono(v: string | null | undefined): string | null {
+  const t = (v ?? "").trim();
+  if (!t) return null;
+  let d = digitos(t);
+  if (d.startsWith("54")) d = d.slice(2);
+  if (d.startsWith("9") && d.length === 11) d = d.slice(1);
+  if (d.startsWith("0")) d = d.slice(1);
+  // 0387 15 4123456 → 387 4123456
+  const largo = d.startsWith("11") ? 2 : CARACT_3.has(d.slice(0, 3)) ? 3 : 4;
+  if (d.length === 12 && d.slice(largo, largo + 2) === "15") d = d.slice(0, largo) + d.slice(largo + 2);
+  if (d.length !== 10) return t;
+  return `${d.slice(0, largo)} ${d.slice(largo)}`;
+}
+
+/** Los cuatro datos con su formato. */
+export const conFormato = <T extends { cuil?: string | null; cbu?: string | null; alias?: string | null; telefono?: string | null }>(p: T): T => ({
+  ...p,
+  ...("cuil" in p ? { cuil: formatoCuil(p.cuil) } : {}),
+  ...("cbu" in p ? { cbu: formatoCbu(p.cbu) } : {}),
+  ...("alias" in p ? { alias: formatoAlias(p.alias) } : {}),
+  ...("telefono" in p ? { telefono: formatoTelefono(p.telefono) } : {}),
+});
+
 /** Para comparar nombres: sin tildes, mayúsculas ni espacios de más. */
 export const claveNombre = (n: string) => palabras(n).join(" ");
 
@@ -230,7 +283,7 @@ export function personasDeExcel(hojas: Hoja[]): DatosPersona[] {
       const sueltas = fila.map((x, i) => (enc[i] ? null : x)).filter((x) => x != null && String(x).trim()).map((x) => String(x).trim());
       const salta = sueltas.some((x) => /^salta$/i.test(x));
       const cuil = fila[c.cuil];
-      res.push({
+      res.push(conFormato({
         nombre: nombreProlijo(nombre),
         tipo,
         sede: salta ? "salta" : "tucuman",
@@ -240,7 +293,7 @@ export function personasDeExcel(hojas: Hoja[]): DatosPersona[] {
         titular: txt(c.titular),
         telefono: txt(c.tel),
         nota: sueltas.filter((x) => !/^salta$/i.test(x)).join(" · ") || null,
-      });
+      }));
     }
   }
   return res;

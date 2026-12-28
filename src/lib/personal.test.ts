@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   claveImputacion,
+  formatoAlias,
+  formatoCbu,
+  formatoCuil,
+  formatoTelefono,
   deClaveImputacion,
   repartirExtras,
   estadoPeriodo,
@@ -103,8 +107,8 @@ describe("datos del personal", () => {
       { nombre: "Enero Tuc", filas: [["Semana"]] },
     ]);
     expect(p).toEqual([
-      { nombre: "Juan Pérez", tipo: "ayudante", sede: "tucuman", cuil: "20123456789", cbu: "0000003100000000000001", alias: "juan.mp", titular: null, telefono: null, nota: "cuenta con deuda" },
-      { nombre: "Ana Gómez", tipo: "promotora", sede: "salta", cuil: "27-1-3", cbu: null, alias: "ana", titular: null, telefono: null, nota: null },
+      { nombre: "Juan Pérez", tipo: "ayudante", sede: "tucuman", cuil: "20-12345678-9", cbu: "0000003100000000000001", alias: "JUAN.MP", titular: null, telefono: null, nota: "cuenta con deuda" },
+      { nombre: "Ana Gómez", tipo: "promotora", sede: "salta", cuil: "27-1-3", cbu: null, alias: "ANA", titular: null, telefono: null, nota: null },
     ]);
   });
 });
@@ -167,5 +171,29 @@ describe("fijos e imputación", () => {
     expect(e.total).toBe(0);
     expect(e.faltanImputar).toBe(0);
     expect(e.porPersona[0].importe).toBe(76448);
+  });
+});
+
+describe("formato de datos bancarios", () => {
+  it("CUIL con guiones", () => {
+    expect(formatoCuil("20123456789")).toBe("20-12345678-9");
+    expect(formatoCuil("20.12345678.9")).toBe("20-12345678-9");
+    expect(formatoCuil("12345678")).toBe("12345678");
+    expect(formatoCuil(" ")).toBeNull();
+  });
+  it("CBU solo números (un alias en la columna queda igual)", () => {
+    expect(formatoCbu("0110 1234 5678 9012 3456 78")).toBe("0110123456789012345678");
+    expect(formatoCbu("juan.perez.mp")).toBe("juan.perez.mp");
+  });
+  it("alias en mayúsculas", () => {
+    expect(formatoAlias(" juan.perez .mp ")).toBe("JUAN.PEREZ.MP");
+  });
+  it("teléfono: característica + número", () => {
+    expect(formatoTelefono("0387 15 4123456")).toBe("387 4123456");
+    expect(formatoTelefono("+54 9 381 412-3456")).toBe("381 4123456");
+    expect(formatoTelefono("3874123456")).toBe("387 4123456");
+    expect(formatoTelefono("11 1234-5678")).toBe("11 12345678");
+    expect(formatoTelefono("3868 421234")).toBe("3868 421234");
+    expect(formatoTelefono("4123456")).toBe("4123456");
   });
 });
