@@ -60,6 +60,8 @@ create table if not exists public.personal_trabajos (
   destino text check (destino in ('activaciones', 'agencia')),
   cliente_id uuid references public.clientes(id) on delete set null -- activaciones estándar: de qué cliente
 );
+-- Por si la tabla ya estaba creada (SQL corrido antes de sumar el cliente).
+alter table public.personal_trabajos add column if not exists cliente_id uuid references public.clientes(id) on delete set null;
 create index if not exists personal_trabajos_periodo_idx on public.personal_trabajos (periodo_id);
 create index if not exists personal_trabajos_presupuesto_idx on public.personal_trabajos (presupuesto_id);
 
