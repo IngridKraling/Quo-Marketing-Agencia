@@ -230,3 +230,13 @@ describe("markup por tramo fijo de la versión 1", () => {
     expect(conTramo([linea(5000)], paramsDeArea(base, tramos, "btl", 1.7)).markupTramo).toBeNull();
   });
 });
+
+describe("precio de venta fijo", () => {
+  it("vende precio × cantidad sin costo presupuestado", () => {
+    const l = { rubroId: "r", precioUnitario: 381511, cantidad: 3, horas: null, dias: null, markup: null, markupConcepto: null, ventaFija: true };
+    const p = { markupDefault: 1.4, impuestosPct: 0, margenMinimoPct: 0, tramos: [], markupTramo: null, markupTramoFijo: null };
+    const r = calcularLinea(l, p as never);
+    expect(r.costo).toBe(0);
+    expect(r.venta).toBe(1144533);
+  });
+});
