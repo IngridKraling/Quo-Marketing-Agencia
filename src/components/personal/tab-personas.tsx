@@ -5,7 +5,7 @@ import { Campo, ListaYPanel, Panel, tdClase, thClase } from "@/components/catalo
 import { FormAccion } from "@/components/form-accion";
 import { coincide } from "@/lib/catalogo";
 import { pesos } from "@/lib/formato";
-import { nombreSede, nombreTipo, precioDe, SEDES, TIPOS } from "@/lib/personal";
+import { conFormato, nombreSede, precioDe, SEDES, TIPOS } from "@/lib/personal";
 import { listaPersonal } from "@/lib/servicios/personal";
 import { Copiar, SubirDatos } from "./personas-cliente";
 
@@ -18,6 +18,7 @@ export async function TabPersonas({ editar, q, tipo }: { editar: string; q: stri
   };
   const visibles = personas
     .filter((p) => (!tipo || p.tipo === tipo) && coincide(q, p.nombre, p.cuil, p.cbu, p.alias, ...p.connecteam))
+    // Alfabético (los inactivos al final).
     .sort((a, b) => Number(b.activo) - Number(a.activo) || a.nombre.localeCompare(b.nombre, "es"));
   const editando = editar === "nuevo" ? null : personas.find((p) => p.id === editar);
   const abierto = editar === "nuevo" || !!editando;
@@ -103,56 +104,66 @@ export async function TabPersonas({ editar, q, tipo }: { editar: string; q: stri
           <Link href={url({ editar: "nuevo" })} scroll={false} className="btn">+ Nueva persona</Link>
         </div>
       </div>
-      <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
-        <table className="w-full text-sm">
-          <thead>
-            <tr>
-              <th className={thClase}>Nombre y apellido</th>
-              <th className={thClase}>Tipo</th>
-              <th className={thClase}>Sede</th>
-              <th className={`${thClase} text-right`}>$/h</th>
-              <th className={thClase}>CUIL</th>
-              <th className={thClase}>CBU / CVU</th>
-              <th className={thClase}>Alias</th>
-              <th className={thClase}>En Connecteam</th>
-              <th className={`${thClase} w-10`} />
-            </tr>
-          </thead>
-          <tbody>
-            {visibles.map((p) => {
-              const sel = p.id === editar;
-              const href = url({ editar: p.id });
-              return (
-                <tr key={p.id} className={`${sel ? "bg-blue-50" : "hover:bg-zinc-50"} ${p.activo ? "" : "text-zinc-400"}`}>
-                  <td className={tdClase}>
-                    <Link href={href} scroll={false} className="font-medium hover:underline">{p.nombre}</Link>
-                    {!p.activo && <span className="ml-2 text-xs">(inactivo)</span>}
-                    {p.activo && !p.cbu && !p.alias && <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">Falta CBU</span>}
-                    {p.titular && <span className="block text-xs text-zinc-500">Titular: {p.titular}</span>}
-                    {p.nota && <span className="block text-xs text-zinc-500">{p.nota}</span>}
-                  </td>
-                  <td className={tdClase}>{nombreTipo(p.tipo)}</td>
-                  <td className={tdClase}>{nombreSede(p.sede)}</td>
-                  <td className={`${tdClase} text-right`}>{pesos(precioDe(p))}</td>
-                  <td className={`${tdClase} whitespace-nowrap`}>{p.cuil ?? ""}</td>
-                  <td className={tdClase}>{p.cbu && <Copiar texto={p.cbu} />}</td>
-                  <td className={tdClase}>{p.alias && <Copiar texto={p.alias} />}</td>
-                  <td className={`${tdClase} text-xs text-zinc-500`}>{p.connecteam.join(", ") || "—"}</td>
-                  <td className={`${tdClase} text-right`}>
-                    <Link href={href} scroll={false} className="px-1 text-zinc-400 hover:text-zinc-900" aria-label="Editar">✎</Link>
-                  </td>
-                </tr>
-              );
-            })}
-            {!visibles.length && (
-              <tr>
-                <td colSpan={9} className="px-3 py-6 text-center text-zinc-500">
-                  {personas.length ? `No hay nadie${q ? ` con “${q}”` : ""}.` : "Todavía no hay nadie cargado. Subí el Excel de liquidación (hojas «Datos Ayudantes» y «Datos Promotoras») o agregalos a mano."}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+      {!visibles.length && (
+        <p className="card text-center text-sm text-zinc-500">
+          {personas.length ? `No hay nadie${q ? ` con “${q}”` : ""}.` : "Todavía no hay nadie cargado. Subí el Excel de liquidación (hojas «Datos Ayudantes» y «Datos Promotoras») o agregalos a mano."}
+        </p>
+      )}
+      <div className="space-y-4">
+        {TIPOS.map((t) => ({ t, lista: visibles.filter((p) => p.tipo === t.id) }))
+          .filter((g) => g.lista.length)
+          .map(({ t, lista }) => (
+            <section key={t.id}>
+              <h2 className="mb-1.5 text-base font-semibold">
+                {t.nombre}s <span className="text-sm font-normal text-zinc-500">({lista.length})</span>
+              </h2>
+              <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr>
+                      <th className={thClase}>Nombre y apellido</th>
+                      <th className={thClase}>Sede</th>
+                      <th className={`${thClase} text-right`}>$/h</th>
+                      <th className={thClase}>CUIL</th>
+                      <th className={thClase}>CBU / CVU</th>
+                      <th className={thClase}>Alias</th>
+                      <th className={thClase}>Teléfono</th>
+                      <th className={thClase}>En Connecteam</th>
+                      <th className={`${thClase} w-10`} />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lista.map((p) => {
+                      const sel = p.id === editar;
+                      const href = url({ editar: p.id });
+                      const f = conFormato({ cuil: p.cuil, cbu: p.cbu, alias: p.alias, telefono: p.telefono });
+                      return (
+                        <tr key={p.id} className={`${sel ? "bg-blue-50" : "hover:bg-zinc-50"} ${p.activo ? "" : "text-zinc-400"}`}>
+                          <td className={tdClase}>
+                            <Link href={href} scroll={false} className="font-medium hover:underline">{p.nombre}</Link>
+                            {!p.activo && <span className="ml-2 text-xs">(inactivo)</span>}
+                            {p.activo && !p.cbu && !p.alias && <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">Falta CBU</span>}
+                            {p.titular && <span className="block text-xs text-zinc-500">Titular: {p.titular}</span>}
+                            {p.nota && <span className="block text-xs text-zinc-500">{p.nota}</span>}
+                          </td>
+                          <td className={tdClase}>{nombreSede(p.sede)}</td>
+                          <td className={`${tdClase} text-right`}>{pesos(precioDe(p))}</td>
+                          <td className={`${tdClase} whitespace-nowrap`}>{f.cuil ?? ""}</td>
+                          <td className={tdClase}>{f.cbu && <Copiar texto={f.cbu} />}</td>
+                          <td className={tdClase}>{f.alias && <Copiar texto={f.alias} />}</td>
+                          <td className={`${tdClase} whitespace-nowrap`}>{f.telefono ?? ""}</td>
+                          <td className={`${tdClase} text-xs text-zinc-500`}>{p.connecteam.join(", ") || "—"}</td>
+                          <td className={`${tdClase} text-right`}>
+                            <Link href={href} scroll={false} className="px-1 text-zinc-400 hover:text-zinc-900" aria-label="Editar">✎</Link>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ))}
       </div>
     </ListaYPanel>
   );

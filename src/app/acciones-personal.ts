@@ -14,6 +14,7 @@ import {
   nombrePeriodo,
   nombreDestino,
   nombreMes,
+  conFormato,
   nombreProlijo,
   nombreSede,
   numeroLiquidacion,
@@ -505,7 +506,7 @@ export async function guardarPersona(_: Resultado, form: FormData): Promise<Resu
   if (!parsed.success) return error(parsed.error.issues[0]?.message ?? "Revisá los datos");
   const { id, connecteam, ...d } = parsed.data;
   const fila = {
-    ...d,
+    ...conFormato(d),
     nombre: nombreProlijo(d.nombre),
     connecteam: (connecteam ?? "").split(",").map((x) => x.trim()).filter(Boolean),
     activo: form.get("activo") != null ? true : !id,
@@ -556,8 +557,10 @@ export async function importarPersonas(datos: DatosPersona[]): Promise<Resultado
         if (!r.error) nuevas++;
         continue;
       }
-      // Solo completa lo que estaba vacío (no pisa lo que ya corrigieron en la app).
-      const cambios = Object.fromEntries((["cuil", "cbu", "alias", "titular", "telefono", "nota"] as const).filter((c) => !ya[c] && p[c]).map((c) => [c, p[c]]));
+      // Solo completa lo que estaba vacío (no pisa lo que ya corrigieron en la app), y le pone formato a lo que ya había.
+      const cambios: Record<string, string | null> = Object.fromEntries((["cuil", "cbu", "alias", "titular", "telefono", "nota"] as const).filter((c) => !ya[c] && p[c]).map((c) => [c, p[c]]));
+      const prolijo = conFormato({ cuil: ya.cuil as string | null, cbu: ya.cbu as string | null, alias: ya.alias as string | null, telefono: ya.telefono as string | null });
+      for (const [c, v] of Object.entries(prolijo)) if (ya[c as keyof typeof ya] && v !== ya[c as keyof typeof ya]) cambios[c] = v;
       if (Object.keys(cambios).length) {
         await supabase.from("personal").update({ ...cambios, updated_at: new Date().toISOString() }).eq("id", ya.id);
         completadas++;

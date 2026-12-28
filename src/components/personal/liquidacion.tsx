@@ -17,6 +17,7 @@ import {
 import type { Resultado } from "@/app/actions";
 import { fecha as fechaCorta, hoy, pesos } from "@/lib/formato";
 import {
+  conFormato,
   CUENTAS_PAGO,
   DESTINOS,
   estadoPeriodo,
@@ -227,6 +228,7 @@ const ChipPago = ({ pagado, importe }: { pagado: boolean; importe: number }) =>
 
 /** Texto para pegar en WhatsApp o en el banco: quién, qué período, horas, monto y a dónde transferir. */
 export function textoPago(nombre: string, periodo: string, horas: number, importe: number, banco?: { cbu: string | null; alias: string | null; titular: string | null; cuil: string | null }) {
+  if (banco) banco = { ...banco, ...conFormato({ cbu: banco.cbu, alias: banco.alias, cuil: banco.cuil }) };
   const cuenta = [banco?.cbu && `CBU ${banco.cbu}`, banco?.alias && `Alias ${banco.alias}`, banco?.titular && `Titular: ${banco.titular}`, banco?.cuil && `CUIL ${banco.cuil}`].filter(Boolean).join(" · ");
   return `${nombre} · ${periodo} · ${textoHoras(horas)} · ${pesos(importe)}${cuenta ? `\n${cuenta}` : "\n(sin datos bancarios cargados)"}`;
 }
@@ -275,8 +277,10 @@ export function Periodo({
   const esAyudantes = periodo.clase === "ayudantes";
   const textoPresu = useMemo(() => new Map(presupuestos.map((p) => [p.id, `${p.codigo} · ${p.titulo}`])), [presupuestos]);
   const idPresu = useMemo(() => new Map(presupuestos.map((p) => [`${p.codigo} · ${p.titulo}`, p.id])), [presupuestos]);
+  // Ordenadas por nombre de la persona (A → Z).
+  const nombreDe = (id: string) => periodo.personas.find((x) => x.id === id)?.nombre ?? "";
   const desdeServidor = () =>
-    periodo.trabajos.map((t, i) => ({
+    [...periodo.trabajos].sort((a, b) => nombreDe(a.persona_id).localeCompare(nombreDe(b.persona_id), "es")).map((t, i) => ({
       key: i,
       persona_id: t.persona_id,
       detalle: t.detalle,

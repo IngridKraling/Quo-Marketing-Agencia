@@ -183,6 +183,7 @@ export async function datosLiquidacion(clase: Exclude<Clase, "fijos">, sede: Sed
               pago: pago ? { fecha: pago.fecha, con: pago.con, importe: pago.importe } : null,
             };
           })
+          .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"))
       : [];
 
   const tipoPersona = clase === "ayudantes" ? "ayudante" : "promotora";
@@ -196,7 +197,7 @@ export async function datosLiquidacion(clase: Exclude<Clase, "fijos">, sede: Sed
     presupuestos: (presu.data ?? []).filter((p) => !p.costos_cerrados_at || (trab.data ?? []).some((t) => t.presupuesto_id === p.id)).map((p) => ({ id: p.id as string, codigo: (p.codigo as string | null) ?? "", titulo: (p.titulo as string | null) ?? "" })),
     clientes: (clis.data ?? []).map((c) => ({ id: c.id as string, nombre: c.nombre as string })),
     facturaFijos: facturaDe(mesFijos?.facturas_compra),
-    sinIdentificar: [...sinIdentificar.entries()].map(([nombre, horas]) => ({ nombre, horas: redondearHoras(horas) })),
+    sinIdentificar: [...sinIdentificar.entries()].map(([nombre, horas]) => ({ nombre, horas: redondearHoras(horas) })).sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
     fijos,
   };
 }

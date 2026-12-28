@@ -22,7 +22,7 @@ function finDeCampana(lineas: { orden_publicidad?: { hasta?: string } | null }[]
 export async function datosPendientes(conVenta = true) {
   const supabase = await createClient();
   const campos =
-    "id, codigo, titulo, marca, estado, area_id, markup_tramo_fijo, aprobado_at, fecha_envio, fecha_evento, fecha_certificacion, clientes(nombre), presupuesto_facturas(*)" +
+    "id, codigo, titulo, marca, estado, area_id, markup_tramo_fijo, aprobado_at, fecha_envio, fecha_evento, fecha_certificacion, costos_cerrados_at, clientes(nombre), presupuesto_facturas(*)" +
     (conVenta ? ", presupuesto_lineas(*)" : ", presupuesto_lineas(orden_publicidad)");
   const [{ data, error }, params, listaTramos, docs, compras, cuentas, ag] = await Promise.all([
     supabase.from("presupuestos").select(campos).is("eliminado_at", null),
@@ -57,6 +57,7 @@ export async function datosPendientes(conVenta = true) {
     fechaFin: finDeCampana(p.presupuesto_lineas as { orden_publicidad?: { hasta?: string } | null }[] | undefined),
     fechaCertificacion: p.fecha_certificacion as string | null,
     documentoSinTerminar: docSinTerminar.get(p.id) ?? null,
+    costosCerrados: !!p.costos_cerrados_at,
   }));
   const todas: (PendFactura & { sumadaA: string | null; aprobado: boolean })[] = filas.flatMap((p) =>
     p.presupuesto_facturas.map((f) => ({

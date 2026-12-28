@@ -6,7 +6,7 @@ import { Fragment, useState, useTransition, type ReactNode } from "react";
 import { cambiarEstado, marcarCobrada, marcarCuotaPagada, marcarFcEnviada, registrarPedidoOC } from "@/app/actions";
 import { fecha, pesos } from "@/lib/formato";
 import { alfabetico } from "@/lib/opciones";
-import { DIAS_PAGO, calcularPendientes, type Alerta, type PendCompra, type PendFactura, type PendPpto } from "@/lib/pendientes";
+import { DIAS_CERRAR_COSTOS, DIAS_PAGO, calcularPendientes, type Alerta, type PendCompra, type PendFactura, type PendPpto } from "@/lib/pendientes";
 
 const CHIP: Record<string, string> = {
   rojo: "bg-red-100 text-red-800",
@@ -104,7 +104,7 @@ export function PendientesVista({ pptos, facturas, compras = [], hoy }: { pptos:
         <p className={`rounded-md px-3 py-2 text-sm ${aviso.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`} role="status">{aviso.texto}</p>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-4 2xl:grid-cols-8">
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-9">
         {[
           { lbl: "Para facturar", n: r.totales.paraFacturar, sub: pesos(r.totales.paraFacturarImporte), href: "#facturar" },
           { lbl: "Sin respuesta", n: r.totales.sinRespuesta, sub: `${pesos(r.totales.sinRespuestaVenta)} en juego`, href: "#sin-respuesta" },
@@ -112,6 +112,7 @@ export function PendientesVista({ pptos, facturas, compras = [], hoy }: { pptos:
           { lbl: "FC sin enviar", n: r.totales.sinEnviar, sub: pesos(r.totales.sinEnviarImporte), href: "#sin-enviar" },
           { lbl: "Cobranzas", n: r.totales.cobranzas, sub: `${pesos(r.totales.cobranzasImporte)} sin cobrar`, href: "#cobranzas" },
           { lbl: "Documentos sin terminar", n: r.totales.documentos, sub: "para el cliente, sin descargar", href: "#documentos" },
+          { lbl: "Costos sin cerrar", n: r.totales.costosSinCerrar, sub: `evento hace más de ${DIAS_CERRAR_COSTOS} días`, href: "#costos-sin-cerrar" },
           { lbl: "Compras sin asignar", n: r.totales.comprasSinAsignar, sub: "ítems sin cuenta o sin presupuesto", href: "#compras" },
           { lbl: "Pagos a proveedores", n: r.totales.pagos, sub: `${pesos(r.totales.pagosImporte)} vencidas o por vencer`, href: "#pagos" },
         ].map((t) => (
@@ -226,6 +227,23 @@ export function PendientesVista({ pptos, facturas, compras = [], hoy }: { pptos:
                   {f
                     ? boton("Marcar finalizado", () => ejecutar(() => cambiarEstado(p.id, "finalizado")))
                     : <Link className="btn-sec whitespace-nowrap px-2.5 py-1 text-xs" href={`/presupuestos/${p.id}`}>Abrir</Link>}
+                </Td>
+              </Fila>
+            ))}
+          </tbody></table></div>
+        </Seccion>
+      </div>
+
+      {/* ---------- Costos sin cerrar ---------- */}
+      <div id="costos-sin-cerrar">
+        <Seccion titulo="Costos sin cerrar" cuenta={r.totales.costosSinCerrar} color="ambar" desc={`Presupuestos aprobados cuyo evento pasó hace más de ${DIAS_CERRAR_COSTOS} días: revisá que estén todas las facturas y cerrá los costos.`}>
+          <div className="overflow-x-auto"><table className="w-full"><tbody>
+            {r.costosSinCerrar.map(({ p, fecha: f, dias }) => (
+              <Fila key={p.id}>
+                <Td><Nombre p={p} /></Td>
+                <Td className="text-zinc-600">evento {fecha(f)} · {hace(dias)}</Td>
+                <Td className="text-right">
+                  <Link className="btn-sec whitespace-nowrap px-2.5 py-1 text-xs" href={`/presupuestos/${p.id}/costos`}>Ver costos</Link>
                 </Td>
               </Fila>
             ))}

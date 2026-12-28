@@ -7,6 +7,7 @@
  *   · FC sin enviar: facturas con FC N° que todavía no se le mandaron al cliente.
  *   · Cobranzas: facturas sin cobrar, de la más vieja a la más nueva.
  *   · Documentos sin terminar: documentos para el cliente editados que todavía no se descargaron.
+ *   · Costos sin cerrar: aprobados cuyo evento pasó hace más de 30 días y todavía no se cerraron los costos.
  */
 import { DIAS_SIN_RESPUESTA, diasEntre } from "@/lib/formato";
 import { estaCongelado, type Estado } from "@/lib/presupuesto-calc";
@@ -27,6 +28,8 @@ export type PendPpto = {
   fechaCertificacion: string | null;
   /** Documento para el cliente editado y todavía sin descargar: cuándo se tocó por última vez (AAAA-MM-DD). */
   documentoSinTerminar?: string | null;
+  /** Ya se apretó «Cerrar costos». */
+  costosCerrados?: boolean;
 };
 
 export type PendFactura = {
@@ -52,6 +55,7 @@ export const DIAS_VOLVER_A_PEDIR_OC = 7; // desde el último pedido: conviene vo
 export const DIAS_OC_DEMORADA = 15; // desde el primer pedido: el cliente se está demorando
 export const DIAS_EVENTO_PROXIMO = 7;
 export const DIAS_SIN_FECHA_EJECUCION = 30; // aprobados sin fecha de evento ni certificación
+export const DIAS_CERRAR_COSTOS = 30; // desde el evento: ya deberían haber llegado todas las facturas
 
 /** Color de la cobranza según los días: verde hasta 30, ámbar de 30 a 45, rojo desde 45. */
 export const colorCobranza = (dias: number) => (dias >= 45 ? "rojo" : dias >= 30 ? "ambar" : "verde");
@@ -143,6 +147,16 @@ export function calcularPendientes(pptos: PendPpto[], facturas: PendFactura[], h
     .map((p) => ({ p, dias: Math.max(0, diasEntre(p.documentoSinTerminar!, hoy)) }))
     .sort((a, b) => b.dias - a.dias);
 
+  // ---- Costos sin cerrar ----
+  const costosSinCerrar = pptos
+    .filter((p) => estaCongelado(p.estado) && !p.costosCerrados)
+    .map((p) => {
+      const fecha = p.fechaFin ?? p.fechaEvento ?? p.fechaCertificacion;
+      return { p, fecha, dias: fecha ? diasEntre(fecha, hoy) : null };
+    })
+    .filter((x): x is { p: PendPpto; fecha: string; dias: number } => x.dias != null && x.dias > DIAS_CERRAR_COSTOS)
+    .sort((a, b) => b.dias - a.dias);
+
   // ---- Compras: ítems sin asignar (olvidos) y cuotas a pagar ----
   const comprasSinAsignar = compras.filter((c) => c.sinAsignar > 0).sort((a, b) => a.fecha.localeCompare(b.fecha));
   const pagos = compras
@@ -164,6 +178,7 @@ export function calcularPendientes(pptos: PendPpto[], facturas: PendFactura[], h
     sinEnviar,
     cobranzas,
     documentos,
+    costosSinCerrar,
     comprasSinAsignar,
     pagos,
     totales: {
@@ -177,12 +192,13 @@ export function calcularPendientes(pptos: PendPpto[], facturas: PendFactura[], h
       cobranzas: cobranzas.length,
       cobranzasImporte: suma(cobranzas),
       documentos: documentos.length,
+      costosSinCerrar: costosSinCerrar.length,
       comprasSinAsignar: comprasSinAsignar.length,
       pagos: pagos.length,
       pagosImporte: Math.round(pagos.reduce((s, x) => s + x.q.importe, 0) * 100) / 100,
     },
     total: pedirOC.length + esperandoOC.length + facturar.length + sinRespuesta.length + noEjecutados.length + sinEnviar.length + cobranzas.length + documentos.length +
-      comprasSinAsignar.length + pagos.length,
+      costosSinCerrar.length + comprasSinAsignar.length + pagos.length,
   };
 }
 
