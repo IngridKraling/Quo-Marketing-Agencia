@@ -11,7 +11,7 @@ export async function datosCompras() {
   const [cuentas, areas, presupuestos, proveedores] = await Promise.all([
     supabase.from("cuentas_sigma").select("id, codigo, cuenta, subcuenta, nombre, area_id, activo").order("codigo").order("subcuenta", { nullsFirst: true }),
     supabase.from("areas").select("id, nombre, prefijo").order("orden"),
-    supabase.from("presupuestos").select("id, codigo, titulo, area_id").is("eliminado_at", null).order("created_at", { ascending: false }),
+    supabase.from("presupuestos").select("*").is("eliminado_at", null).order("created_at", { ascending: false }),
     supabase.from("proveedores").select("*").eq("activo", true),
   ]);
   // Los del Catálogo; los traídos de Sigma tienen su código (si todavía no se corrió el SQL, sin código).
@@ -20,7 +20,13 @@ export async function datosCompras() {
     error: cuentas.error?.message ?? null,
     cuentas: (cuentas.data ?? []) as CuentaSigma[],
     areas: (areas.data ?? []) as { id: string; nombre: string; prefijo: string }[],
-    presupuestos: (presupuestos.data ?? []) as PresupuestoCompra[],
+    presupuestos: (presupuestos.data ?? []).map((p) => ({
+      id: p.id,
+      codigo: p.codigo,
+      titulo: p.titulo,
+      area_id: p.area_id,
+      costos_cerrados_at: (p.costos_cerrados_at as string | null | undefined) ?? null,
+    })) as PresupuestoCompra[],
     proveedores: lista.sort((a, b) => alfabetico(a.nombre, b.nombre)),
   };
 }

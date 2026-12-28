@@ -48,6 +48,9 @@ async function Listado() {
   // Agregados (pedidos extra del cliente): antes de correr el SQL de agregados no hay columna y no se marca ninguno.
   const { data: agregados } = await supabase.from("presupuestos").select("id, agregado_de").not("agregado_de", "is", null);
   const originalDe = new Map((agregados ?? []).map((a) => [a.id as string, a.agregado_de as string]));
+  // Costos cerrados (antes de correr su SQL no hay columna y no se marca ninguno).
+  const { data: cerrados } = await supabase.from("presupuestos").select("id").not("costos_cerrados_at", "is", null);
+  const costosCerrados = new Set((cerrados ?? []).map((c) => c.id as string));
   // Aunque no haya ninguno guardado, la tabla se muestra: puede haber uno nuevo a medias (sin guardar).
 
   // Los totales se calculan acá; filtrar y ordenar se hace en el navegador, sin volver a consultar.
@@ -69,6 +72,7 @@ async function Listado() {
       fechaElaboracion: p.fecha_elaboracion,
       fechaEvento: p.fecha_evento,
       fechaEnvio: p.fecha_envio,
+      costosCerrados: costosCerrados.has(p.id),
       fechaCertificacion: p.fecha_certificacion,
       costo: r.costo,
       venta: r.venta,

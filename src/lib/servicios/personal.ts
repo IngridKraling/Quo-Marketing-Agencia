@@ -74,7 +74,7 @@ export async function datosLiquidacion(clase: Exclude<Clase, "fijos">, sede: Sed
       .gte("desde", inicio)
       .lt("desde", fin)
       .order("desde"),
-    supabase.from("presupuestos").select("id, codigo, titulo").is("eliminado_at", null).order("created_at", { ascending: false }),
+    supabase.from("presupuestos").select("*").is("eliminado_at", null).order("created_at", { ascending: false }),
     supabase.from("clientes").select("id, nombre").eq("activo", true).order("nombre"),
   ]);
   if (pers.error) return { ...vacio, error: pers.error.message };
@@ -185,7 +185,8 @@ export async function datosLiquidacion(clase: Exclude<Clase, "fijos">, sede: Sed
     faltan: esperados.filter((x) => !vistas.some((v) => v.desde === x.desde)).map((x) => ({ ...x, titulo: nombrePeriodo(clase, x.desde, x.hasta) })),
     personas: personas.filter((p) => p.activo && p.tipo === tipoPersona && p.sede === sede).map((p) => ({ id: p.id, nombre: p.nombre })),
     todas: personas.filter((p) => p.activo).map((p) => ({ id: p.id, nombre: p.nombre })),
-    presupuestos: (presu.data ?? []).map((p) => ({ id: p.id as string, codigo: (p.codigo as string | null) ?? "", titulo: (p.titulo as string | null) ?? "" })),
+    // Los de costos cerrados no se ofrecen (salvo que ya estén imputados en algún período del mes).
+    presupuestos: (presu.data ?? []).filter((p) => !p.costos_cerrados_at || (trab.data ?? []).some((t) => t.presupuesto_id === p.id)).map((p) => ({ id: p.id as string, codigo: (p.codigo as string | null) ?? "", titulo: (p.titulo as string | null) ?? "" })),
     clientes: (clis.data ?? []).map((c) => ({ id: c.id as string, nombre: c.nombre as string })),
     facturaFijos: facturaDe(mesFijos?.facturas_compra),
     sinIdentificar: [...sinIdentificar.entries()].map(([nombre, horas]) => ({ nombre, horas: redondearHoras(horas) })),
