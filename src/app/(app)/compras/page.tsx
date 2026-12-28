@@ -39,7 +39,7 @@ async function Listado({ searchParams }: { searchParams: Promise<Record<string, 
   const [{ data, error }, cuentas, ag] = await Promise.all([
     supabase
       .from("facturas_compra")
-      .select("id, proveedor_nombre, tipo, numero, fecha, sigma_estado, facturas_compra_items(cuenta_id, neto, imp, presupuesto_id, presupuestos(codigo)), facturas_compra_cuotas(*)")
+      .select("id, proveedor_nombre, tipo, numero, fecha, sigma_estado, facturas_compra_items(cuenta_id, neto, imp, presupuesto_id, destino, presupuestos(codigo)), facturas_compra_cuotas(*)")
       .order("fecha", { ascending: false })
       .order("created_at", { ascending: false }),
     supabase.from("cuentas_sigma").select("id, codigo, cuenta, subcuenta, nombre, area_id"),
@@ -50,7 +50,7 @@ async function Listado({ searchParams }: { searchParams: Promise<Record<string, 
   const mapa = new Map((cuentas.data as CuentaSigma[]).map((c) => [c.id, c]));
   const dia = hoy();
   const filas = (data ?? []).map((f) => {
-    const items = f.facturas_compra_items as unknown as { cuenta_id: string | null; neto: number; imp: string; presupuesto_id: string | null; presupuestos: { codigo: string | null } | null }[];
+    const items = f.facturas_compra_items as unknown as { cuenta_id: string | null; neto: number; imp: string; presupuesto_id: string | null; destino: string | null; presupuestos: { codigo: string | null } | null }[];
     const cuotas = (f.facturas_compra_cuotas as CuotaCompra[]).map((c) => ({ ...c, importe: Number(c.importe) }));
     return {
       ...f,

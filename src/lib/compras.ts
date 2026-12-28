@@ -21,6 +21,8 @@ export type ItemCompra = {
   imp: string;
   presupuesto_id: string | null;
   linea_id: string | null;
+  /** Personal sin presupuesto: «activaciones» (estándar) o «agencia». */
+  destino?: "activaciones" | "agencia" | null;
 };
 export type CuotaCompra = {
   id?: string;
@@ -70,6 +72,7 @@ export const IMPS = [
   { id: "G10", nombre: "G10 · 10,5%", iva: 10.5, ivaImp: "I10" },
   { id: "G27", nombre: "G27 · 27%", iva: 27, ivaImp: "I27" },
   { id: "EXE", nombre: "EXE · sin IVA", iva: 0, ivaImp: null },
+  { id: "NGR", nombre: "NGR · no gravado", iva: 0, ivaImp: null },
   { id: "PIB", nombre: "PIB · perc. IIBB", iva: 0, ivaImp: null },
   { id: "PIV", nombre: "PIV · perc. IVA", iva: 0, ivaImp: null },
 ] as const;
@@ -152,11 +155,13 @@ export function repartirCuotas(total: number, n: number, fecha: string | null): 
  * Las percepciones y las cuentas sin área (impuestos) nunca.
  */
 export function itemSinAsignar(
-  i: Pick<ItemCompra, "cuenta_id" | "presupuesto_id"> & { imp?: string },
+  i: Pick<ItemCompra, "cuenta_id" | "presupuesto_id"> & { imp?: string; destino?: string | null },
   cuentas: Map<string, CuentaSigma>,
   areaAgencia: string | null,
 ): boolean {
   if (i.imp && esPercepcion(i.imp)) return false;
+  // Personal imputado a activaciones estándar o a la agencia: tiene destino aunque no tenga presupuesto.
+  if (i.destino) return false;
   if (!i.cuenta_id) return true;
   const c = cuentas.get(i.cuenta_id);
   if (!c) return true;

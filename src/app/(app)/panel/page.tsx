@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { type PanelActivacion } from "@/components/panel-activaciones";
 import { PanelVista } from "@/components/panel-vista";
 import { createClient } from "@/lib/supabase/server";
 import { calcularLinea, conTramo, costoLinea, lineaDesdeFila, paramsDeArea, redondear, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
@@ -22,7 +23,7 @@ const dia = (iso: string | null) => (iso ? diaAR.format(new Date(iso)) : null);
 
 async function Datos() {
   const supabase = await createClient();
-  const [{ data: pres, error }, { data: facts }, { data: areas }, { data: listaRubros }, params, listaTramos, compras, cuentas] = await Promise.all([
+  const [{ data: pres, error }, { data: facts }, { data: areas }, { data: listaRubros }, params, listaTramos, compras, cuentas, activ, horasActiv] = await Promise.all([
     supabase
       .from("presupuestos")
       .select(
@@ -35,8 +36,11 @@ async function Datos() {
     parametros(),
     tramos(),
     // Compras: si todavía no se corrió su SQL, el Panel sigue andando (sin costos reales ni gastos de Agencia).
-    supabase.from("facturas_compra_items").select("presupuesto_id, linea_id, neto, imp, cuenta_id, facturas_compra(fecha, tipo)"),
+    supabase.from("facturas_compra_items").select("presupuesto_id, linea_id, neto, imp, cuenta_id, destino, facturas_compra(fecha, tipo)"),
     supabase.from("cuentas_sigma").select("id, codigo, subcuenta, nombre, area_id"),
+    // Activaciones estándar (Personal): costo por cliente; si falta el SQL de Personal, no se muestran.
+    supabase.from("facturas_compra_items").select("cliente_id, neto, clientes(nombre), facturas_compra(fecha, tipo)").eq("destino", "activaciones").not("cliente_id", "is", null),
+    supabase.from("personal_trabajos").select("cliente_id, horas, personal_periodos(hasta)").eq("destino", "activaciones").not("cliente_id", "is", null),
   ]);
   // De la A a la Z (sin importar tildes ni mayúsculas, OTROS al final).
   ordenarPorNombre<{ nombre?: string | null; email?: string | null }>(areas);
@@ -55,9 +59,11 @@ async function Datos() {
   // Gastos generales de Agencia: compras con cuenta de Agencia que no son de ningún presupuesto.
   const agencia = (areas ?? []).find((a) => a.nombre.trim().toLowerCase() === "agencia")?.id;
   const cuentaDe = new Map((cuentas.error ? [] : (cuentas.data ?? [])).map((c) => [c.id as string, c]));
+  // El personal imputado a «Agencia (interno)» también es gasto general (aunque la cuenta sea la de la liquidación).
   const gastos: PanelGasto[] = items
-    .filter((i) => !i.presupuesto_id && i.cuenta_id && cuentaDe.get(i.cuenta_id)?.area_id === agencia)
+    .filter((i) => !i.presupuesto_id && (i.destino === "agencia" || (!i.destino && i.cuenta_id && cuentaDe.get(i.cuenta_id)?.area_id === agencia)))
     .map((i) => {
+      if (i.destino === "agencia" || !i.cuenta_id) return { mes: String((i.facturas_compra as unknown as { fecha: string }).fecha).slice(0, 7), cuenta: "Personal · Agencia (interno)", neto: Number(i.neto) };
       const c = cuentaDe.get(i.cuenta_id!)!;
       return { mes: String((i.facturas_compra as unknown as { fecha: string }).fecha).slice(0, 7), cuenta: textoCuenta({ codigo: Number(c.codigo), subcuenta: c.subcuenta == null ? null : Number(c.subcuenta), nombre: c.nombre }), neto: Number(i.neto) };
     });
@@ -122,5 +128,31 @@ async function Datos() {
     fechaCobro: f.fecha_cobro ? String(f.fecha_cobro).slice(0, 10) : null,
   }));
 
-  return <PanelVista pptos={pptos} facturas={facturas} areas={(areas ?? []).map((a) => ({ id: a.id, nombre: a.nombre, color: a.color as string | null, activo: a.activo !== false }))} hoy={hoy()} gastos={gastos} />;
+  const activaciones = new Map<string, PanelActivacion>();
+  const fila = (mes: string, clienteId: string, cliente: string) => {
+    const k = `${mes}|${clienteId}`;
+    if (!activaciones.has(k)) activaciones.set(k, { mes, clienteId, cliente, horas: 0, costo: 0, venta: null });
+    return activaciones.get(k)!;
+  };
+  for (const i of activ.error ? [] : (activ.data ?? [])) {
+    const fc = i.facturas_compra as unknown as { fecha: string; tipo: string };
+    const x = fila(String(fc.fecha).slice(0, 7), i.cliente_id as string, (i.clientes as unknown as { nombre: string } | null)?.nombre ?? "Cliente");
+    x.costo = redondear(x.costo + signo(fc.tipo) * Number(i.neto));
+  }
+  for (const t of horasActiv.error ? [] : (horasActiv.data ?? [])) {
+    const mes = String((t.personal_periodos as unknown as { hasta: string }).hasta).slice(0, 7);
+    const x = activaciones.get(`${mes}|${t.cliente_id}`);
+    if (x) x.horas += Number(t.horas);
+  }
+
+  return (
+    <PanelVista
+      pptos={pptos}
+      facturas={facturas}
+      areas={(areas ?? []).map((a) => ({ id: a.id, nombre: a.nombre, color: a.color as string | null, activo: a.activo !== false }))}
+      hoy={hoy()}
+      gastos={gastos}
+      activaciones={[...activaciones.values()]}
+    />
+  );
 }

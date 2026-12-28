@@ -10,6 +10,8 @@ import { ETIQUETA_ESTADO, costoLinea, estaCongelado, lineaDesdeFila, numONull, p
 import { catalogo } from "@/lib/servicios/datos";
 import { fecha, hoy, pesos, PRIMER_DIA } from "@/lib/formato";
 import { signo } from "@/lib/compras";
+import { textoHoras } from "@/lib/personal";
+import { personalDePresupuesto } from "@/lib/servicios/personal";
 
 export default function Page({ params }: PageProps<"/presupuestos/[id]/costos">) {
   return (
@@ -24,13 +26,14 @@ type Fila = Parameters<typeof lineaDesdeFila>[0] & Record<string, unknown> & { i
 async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
-  const [{ data: p }, cat, { data: facturas }, compras, ventas] = await Promise.all([
+  const [{ data: p }, cat, { data: facturas }, compras, ventas, personal] = await Promise.all([
     supabase.from("presupuestos").select("id, codigo, titulo, estado, version, area_id, markup_tramo_fijo, presupuesto_lineas(*)").eq("id", id).maybeSingle(),
     catalogo(),
     supabase.from("facturacion").select("*").eq("presupuesto_id", id).order("fecha"),
     // Si todavía no se corrió el SQL de Compras, no hay estado de resultados (no rompe la página).
     supabase.from("facturas_compra_items").select("descripcion, neto, linea_id, facturas_compra(id, proveedor_nombre, tipo, numero, fecha)").eq("presupuesto_id", id),
     supabase.from("presupuesto_facturas").select("importe_neto, fc_numero").eq("presupuesto_id", id),
+    personalDePresupuesto(id),
   ]);
   if (!p) notFound();
 
@@ -60,6 +63,23 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
           Este presupuesto todavía no está aprobado: los costos reales se cargan normalmente después de aprobarlo.
         </p>
+      )}
+
+      {personal && (personal.ayudantes.horas > 0 || personal.promotoras.horas > 0) && (
+        <section className="card space-y-1 text-sm">
+          <h2 className="font-medium">Horas de personal imputadas</h2>
+          {(["ayudantes", "promotoras"] as const).map((c) =>
+            personal[c].horas > 0 ? (
+              <p key={c} className="flex justify-between gap-2">
+                <span className="capitalize">{c}</span>
+                <span>
+                  <b>{textoHoras(personal[c].horas)}</b> · {pesos(personal[c].costo)}
+                </span>
+              </p>
+            ) : null,
+          )}
+          <p className="text-xs text-zinc-500">Lo cargado en Personal. Pasa a los costos reales cuando se manda la factura de la semana o quincena a Sigma.</p>
+        </section>
       )}
 
       {!compras.error && (
