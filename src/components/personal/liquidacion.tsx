@@ -34,7 +34,6 @@ import type { FacturaVista, FijoVista, OpcionPresupuesto, PeriodoVista } from "@
 import { leerXlsx } from "@/lib/xlsx-leer";
 
 // Imputaciones sin presupuesto (en la lista, arriba de todo).
-const ACTIVACIONES = DESTINOS[0].nombre;
 const AGENCIA = DESTINOS[1].nombre;
 const destinoDeTexto = (t: string) => DESTINOS.find((d) => d.nombre === t)?.id ?? null;
 const DIAS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
@@ -380,7 +379,7 @@ export function Periodo({
             disabled={bloqueado}
             onChange={(ev) => set(f.key, { presupuesto: ev.target.value })}
             onFocus={(ev) => ev.target.select()}
-            placeholder="Presupuesto, activaciones o agencia"
+            placeholder="Presupuesto o Agencia (interno)"
             aria-label="Imputación"
           />
           {destinoDeTexto(f.presupuesto) === "activaciones" && (
@@ -410,7 +409,6 @@ export function Periodo({
   return (
     <section className="rounded-lg border border-zinc-400 bg-white">
       <datalist id={listaId}>
-        <option value={ACTIVACIONES} />
         <option value={AGENCIA} />
         {presupuestos.map((p) => (
           <option key={p.id} value={`${p.codigo} · ${p.titulo}`} />
