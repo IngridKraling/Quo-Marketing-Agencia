@@ -22,7 +22,6 @@ import {
   estadoPeriodo,
   nombreDestino,
   horasExtraFijo,
-  importesPorPresupuesto,
   nombreProlijo,
   proveedorHorasExtras,
   proveedorLiquidacion,
@@ -279,25 +278,17 @@ export function Periodo({
   const presuDe = (f: Fila) => (destinoDeTexto(f.presupuesto) ? null : (idPresu.get(f.presupuesto) ?? undefined));
   const clienteDe = (f: Fila) => (destinoDeTexto(f.presupuesto) === "activaciones" ? f.cliente || null : null);
   const validas = filas.map((f) => ({ persona_id: f.persona_id, horas: leerHoras(f.horas) || 0, presupuesto_id: presuDe(f) ?? null, destino: destinoDeTexto(f.presupuesto), cliente_id: clienteDe(f) }));
-  const nombreCliente = new Map(clientes.map((c) => [c.id, c.nombre]));
-  const textoImputacion = (k: string) => {
-    if (k === "agencia") return AGENCIA;
-    if (k.startsWith("activaciones|")) return `${ACTIVACIONES} · ${nombreCliente.get(k.slice(13)) ?? "sin cliente"}`;
-    return textoPresu.get(k) ?? "Presupuesto";
-  };
   const nombres = new Map([...personas, ...periodo.personas].map((p) => [p.id, p.nombre]));
   const personasPeriodo = esAyudantes
     ? periodo.personas
     : [...new Set(filas.map((f) => f.persona_id).filter(Boolean))].map(
         (id) => periodo.personas.find((p) => p.id === id) ?? { id, nombre: nombres.get(id) ?? "", precio: 0, fichadas: null, pago: null, turnos: [] },
       );
-  const precioDe = (id: string) => periodo.personas.find((p) => p.id === id)?.precio ?? 0;
   // Las promotoras nuevas en la quincena: el precio lo trae el servidor después de guardar; mientras, el general.
   const e = estadoPeriodo(
     personasPeriodo.map((p) => ({ ...p, precio: p.precio || 9300 })),
     validas,
   );
-  const porPresu = [...importesPorPresupuesto(validas, (id) => precioDe(id) || 9300).entries()].filter(([, x]) => x.horas > 0);
   const errores = filas.some((f) => presuDe(f) === undefined || (destinoDeTexto(f.presupuesto) === "activaciones" && !f.cliente) || !Number.isFinite(leerHoras(f.horas || "0")) || !f.persona_id);
 
   const set = (key: number, cambio: Partial<Fila>) => setFilas((fs) => fs.map((f) => (f.key === key ? { ...f, ...cambio } : f)));
@@ -596,27 +587,7 @@ export function Periodo({
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <div className="space-y-1">
-              <p className="text-sm text-zinc-500">Horas por imputación{e.porPersona.some((p) => p.fijo) && " (con los fijos, que van en la factura de horas extras del mes)"}</p>
-              <table className="w-full">
-                <tbody>
-                  {porPresu.map(([id, x]) => (
-                    <tr key={id}>
-                      <td className="td py-1">{textoImputacion(id)}</td>
-                      <td className="td py-1 text-right">{textoHoras(x.horas)}</td>
-                      <td className="td py-1 text-right">{pesos(x.importe)}</td>
-                    </tr>
-                  ))}
-                  {!porPresu.length && (
-                    <tr>
-                      <td className="td py-1 text-zinc-400">Todavía no hay horas imputadas.</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="space-y-3 rounded-lg border border-zinc-200 p-3">
+            <div className="space-y-3 rounded-lg border border-zinc-200 p-3 lg:col-start-2">
               {e.faltaPagar > 0 || e.total === 0 ? (
                 <div className="flex items-center gap-3 rounded-lg bg-orange-600 px-4 py-2 text-white">
                   <span>Falta pagar {esAyudantes ? "de la semana" : "de la quincena"}</span>
