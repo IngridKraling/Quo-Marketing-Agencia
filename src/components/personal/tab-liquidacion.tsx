@@ -42,7 +42,7 @@ export async function TabLiquidacion({ clase, mes, sede, abrir }: { clase: "ayud
       {d.sinIdentificar.length > 0 && <SinIdentificar nombres={d.sinIdentificar} personas={d.todas} sede={sede} />}
 
       {abiertos.map((p) => (
-        <Periodo key={p.id} periodo={p} personas={d.personas} presupuestos={d.presupuestos} sigma={sigmaConectado()} />
+        <Periodo key={p.id} periodo={p} personas={d.personas} presupuestos={d.presupuestos} clientes={d.clientes} sigma={sigmaConectado()} />
       ))}
 
       {d.faltan.map((f) => (
@@ -59,7 +59,7 @@ export async function TabLiquidacion({ clase, mes, sede, abrir }: { clase: "ayud
         </p>
       )}
 
-      {clase === "ayudantes" && d.fijos.length > 0 && <Fijos fijos={d.fijos} sede={sede} mes={mes} />}
+      {clase === "ayudantes" && d.fijos.length > 0 && <Fijos fijos={d.fijos} sede={sede} mes={mes} factura={d.facturaFijos} sigma={sigmaConectado()} />}
 
       {cerrados.length > 0 && (
         <div className="space-y-2">

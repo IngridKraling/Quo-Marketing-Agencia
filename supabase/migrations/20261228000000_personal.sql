@@ -1,6 +1,6 @@
 -- Personal: liquidación de ayudantes (semanal, con las horas de Connecteam), promotoras (quincenal, a mano) y
--- fijos (mensual, horas fijas contra trabajadas). Cada trabajo se imputa a un presupuesto o a Quo (interno), y la
--- liquidación sale como factura de compra (empresa 0003) para Sigma.
+-- fijos (mensual, horas fijas contra trabajadas). Cada trabajo se imputa a un presupuesto, a activaciones estándar
+-- (de un cliente) o a agencia (interno), y la liquidación sale como factura de compra (empresa 0003) para Sigma.
 
 create table if not exists public.personal (
   id uuid primary key default gen_random_uuid(),
@@ -57,7 +57,8 @@ create table if not exists public.personal_trabajos (
   detalle text not null default '',
   horas numeric(8,2) not null default 0,
   presupuesto_id uuid references public.presupuestos(id) on delete set null,
-  destino text check (destino in ('activaciones', 'agencia'))
+  destino text check (destino in ('activaciones', 'agencia')),
+  cliente_id uuid references public.clientes(id) on delete set null -- activaciones estándar: de qué cliente
 );
 create index if not exists personal_trabajos_periodo_idx on public.personal_trabajos (periodo_id);
 create index if not exists personal_trabajos_presupuesto_idx on public.personal_trabajos (presupuesto_id);
@@ -75,6 +76,7 @@ create table if not exists public.personal_pagos (
 
 -- Filas de compras que no son de un presupuesto pero tampoco quedan "sin asignar": activaciones estándar o agencia.
 alter table public.facturas_compra_items add column if not exists destino text check (destino in ('activaciones', 'agencia'));
+alter table public.facturas_compra_items add column if not exists cliente_id uuid references public.clientes(id) on delete set null;
 
 do $$
 declare t text;

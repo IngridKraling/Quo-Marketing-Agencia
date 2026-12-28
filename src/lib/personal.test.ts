@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  claveImputacion,
+  deClaveImputacion,
+  repartirExtras,
   estadoPeriodo,
   horasExtraFijo,
   importesPorPersona,
@@ -117,7 +120,7 @@ describe("importes", () => {
   it("por persona y por presupuesto", () => {
     expect(importesPorPersona(trabajos, precio).get("a")).toEqual({ horas: 14.5, importe: 89900 });
     expect(importesPorPresupuesto(trabajos, precio).get("p1")).toEqual({ horas: 9, importe: 40300 + 23250 });
-    expect(importesPorPresupuesto(trabajos, precio).get("activaciones")).toEqual({ horas: 8, importe: 49600 });
+    expect(importesPorPresupuesto(trabajos, precio).get("activaciones|")).toEqual({ horas: 8, importe: 49600 });
     expect(importesPorPresupuesto(trabajos, precio).get("agencia")).toEqual({ horas: 1, importe: 9300 });
   });
   it("fijos, número y proveedor", () => {
@@ -144,5 +147,25 @@ describe("estadoPeriodo", () => {
     expect(e.porPersona[0].importe).toBe(62000);
     expect(e.total).toBe(86800);
     expect(e.faltaPagar).toBe(62000);
+  });
+});
+
+describe("fijos e imputación", () => {
+  it("la clave de activaciones lleva el cliente", () => {
+    expect(claveImputacion({ presupuesto_id: null, destino: "activaciones", cliente_id: "c1" })).toBe("activaciones|c1");
+    expect(deClaveImputacion("activaciones|c1")).toEqual({ presupuesto_id: null, destino: "activaciones", cliente_id: "c1" });
+    expect(deClaveImputacion("p9")).toEqual({ presupuesto_id: "p9", destino: null, cliente_id: null });
+  });
+  it("reparte las horas extras en proporción y sin perder centavos", () => {
+    const r = repartirExtras(100, new Map([["a", { horas: 1 }], ["b", { horas: 2 }]]));
+    expect(r.get("a")!.importe + r.get("b")!.importe).toBe(100);
+    expect(r.get("a")!.importe).toBe(33.33);
+    expect(repartirExtras(50, new Map()).get("agencia")!.importe).toBe(50);
+  });
+  it("un fijo no suma a lo que hay que pagar en la semana", () => {
+    const e = estadoPeriodo([{ id: "f", nombre: "Fijo Prueba", precio: 9556, fichadas: 8, fijo: true, pago: null }], [{ persona_id: "f", horas: 8, presupuesto_id: "p" }]);
+    expect(e.total).toBe(0);
+    expect(e.faltanImputar).toBe(0);
+    expect(e.porPersona[0].importe).toBe(76448);
   });
 });

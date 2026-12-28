@@ -1,5 +1,6 @@
 "use client";
 
+import { ActivacionesEstandar, type PanelActivacion } from "@/components/panel-activaciones";
 import { colorDeArea } from "@/lib/colores-area";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -26,7 +27,23 @@ const porcentaje = (n: number | null) => (n == null ? "—" : `${decimal(n)} %`)
 const millones = (n: number) => (Math.abs(n) >= 1e6 ? `${decimal(Math.round((n / 1e6) * 10) / 10)} M` : `${decimal(Math.round(n / 1e3))} mil`);
 
 /** Panel: números del mes por área, con la base de ventas elegida (facturación, aprobación o ejecución). */
-export function PanelVista({ pptos, facturas, areas, hoy, gastos = [] }: { pptos: PanelPpto[]; facturas: PanelFactura[]; areas: Area[]; hoy: string; gastos?: PanelGasto[] }) {
+export function PanelVista({
+  pptos,
+  facturas,
+  areas,
+  hoy,
+  gastos = [],
+  activaciones = [],
+  ventaActivaciones = false,
+}: {
+  pptos: PanelPpto[];
+  facturas: PanelFactura[];
+  areas: Area[];
+  hoy: string;
+  gastos?: PanelGasto[];
+  activaciones?: PanelActivacion[];
+  ventaActivaciones?: boolean;
+}) {
   // Del mes actual hacia atrás, hasta enero 2026 (antes no hay datos).
   const meses = useMemo(() => {
     const lista = [hoy.slice(0, 7)];
@@ -303,6 +320,10 @@ export function PanelVista({ pptos, facturas, areas, hoy, gastos = [] }: { pptos
       </div>
 
       <PorPresupuesto panel={panel} mes={mes} />
+
+      {(!area || /btl/i.test(nombreArea ?? "")) && (
+        <ActivacionesEstandar filas={cliente ? activaciones.filter((a) => a.cliente === cliente) : activaciones} mes={mes} ventaConectada={ventaActivaciones} />
+      )}
 
       <Nivel2 d={panel2} mes={mes} />
     </div>

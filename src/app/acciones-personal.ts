@@ -9,17 +9,22 @@ import { hoy } from "@/lib/formato";
 import {
   claseDeTipo,
   claveNombre,
+  deClaveImputacion,
   importesPorPresupuesto,
   nombrePeriodo,
   nombreDestino,
+  nombreMes,
   nombreProlijo,
   nombreSede,
   numeroLiquidacion,
   periodoDe,
   personaDeConnecteam,
   precioDe,
+  proveedorHorasExtras,
   proveedorLiquidacion,
+  repartirExtras,
   sedeDeUbicacion,
+  sumarDias,
   type Clase,
   type DatosPersona,
   type Destino,
@@ -185,6 +190,7 @@ const trabajoSchema = z.object({
   horas: z.number().finite().min(0, "Las horas no pueden ser negativas").max(400),
   presupuesto_id: z.string().uuid().nullable(),
   destino: z.enum(["activaciones", "agencia"]).nullable(),
+  cliente_id: z.string().uuid().nullable().optional(),
 });
 export type TrabajoInput = z.infer<typeof trabajoSchema>;
 
@@ -200,7 +206,11 @@ export async function guardarTrabajos(periodoId: string, trabajos: TrabajoInput[
   const viejos = await supabase.from("personal_trabajos").select("presupuesto_id").eq("periodo_id", periodoId);
   const filas = parsed.data
     .filter((t) => t.horas > 0 || t.detalle)
-    .map((t, i) => ({ ...t, destino: t.presupuesto_id ? null : (t.destino ?? "agencia"), periodo_id: periodoId, orden: i }));
+    .map((t, i) => {
+      const destino = t.presupuesto_id ? null : (t.destino ?? "agencia");
+      return { ...t, destino, cliente_id: destino === "activaciones" ? (t.cliente_id ?? null) : null, periodo_id: periodoId, orden: i };
+    });
+  if (filas.some((t) => t.destino === "activaciones" && !t.cliente_id)) return error("En «Activaciones estándar» elegí el cliente.");
   const d = await supabase.from("personal_trabajos").delete().eq("periodo_id", periodoId);
   if (d.error) return error(d.error.message);
   if (filas.length) {
@@ -262,11 +272,17 @@ export async function desmarcarPago(periodoId: string, personaId: string): Promi
 async function sincronizarCuota(supabase: Db, periodoId: string) {
   const { data: per } = await supabase.from("personal_periodos").select("factura_id").eq("id", periodoId).maybeSingle();
   if (!per?.factura_id) return;
-  const [{ data: trabajos }, { data: pagos }] = await Promise.all([
+  const [{ data: trabajos }, { data: pagos }, { data: fijos }] = await Promise.all([
     supabase.from("personal_trabajos").select("persona_id, horas").eq("periodo_id", periodoId),
-    supabase.from("personal_pagos").select("persona_id, pagado_fecha").eq("periodo_id", periodoId),
+    supabase.from("personal_pagos").select("persona_id, pagado_fecha, importe").eq("periodo_id", periodoId),
+    supabase.from("personal").select("id").eq("tipo", "fijo"),
   ]);
-  const deben = new Set((trabajos ?? []).filter((t) => Number(t.horas) > 0).map((t) => t.persona_id as string));
+  const esFijo = new Set((fijos ?? []).map((p) => p.id as string));
+  // Semana/quincena: los que tienen horas (menos los fijos, que se pagan a fin de mes). Mes de fijos: los que cobran algo.
+  const deben = new Set([
+    ...(trabajos ?? []).filter((t) => Number(t.horas) > 0 && !esFijo.has(t.persona_id as string)).map((t) => t.persona_id as string),
+    ...(pagos ?? []).filter((p) => esFijo.has(p.persona_id as string) && Number(p.importe) > 0).map((p) => p.persona_id as string),
+  ]);
   const pagados = new Map((pagos ?? []).filter((p) => p.pagado_fecha).map((p) => [p.persona_id as string, p.pagado_fecha as string]));
   const todos = [...deben].every((id) => pagados.has(id));
   const ultima = [...pagados.values()].sort().at(-1) ?? null;
@@ -304,95 +320,156 @@ export async function pagarFijo(s: Sede, mes: string, personaId: string, importe
 
 const TIPOS_FACTURA = COMPROBANTES.filter((c) => c.id.startsWith("F")).map((c) => c.id) as [string, ...string[]];
 
-/**
- * Arma la factura de la liquidación (empresa 0003, proveedor y subcuenta «LIQ AYUDANTES TUCUMAN»…, una fila por
- * presupuesto) como factura de compra y la manda a Sigma. Si ya estaba armada sin enviar, la rehace.
- */
-export async function enviarLiquidacionSigma(periodoId: string, tipo: string, imp: "EXE" | "NGR"): Promise<Resultado> {
-  const parsed = z.object({ tipo: z.enum(TIPOS_FACTURA), imp: z.enum(["EXE", "NGR"]) }).safeParse({ tipo, imp });
-  if (!parsed.success) return error("Elegí el tipo de factura");
-  const supabase = await db();
-  const { data: per, error: e } = await supabase.from("personal_periodos").select("*").eq("id", periodoId).single();
-  if (e || !per) return error(sinTabla(e?.message ?? "No existe el período"));
-  if (per.clase === "fijos") return error("Los fijos no llevan factura de liquidación.");
-
-  const [personas, { data: trabajos }, { data: vieja }] = await Promise.all([
-    leerPersonas(supabase),
-    supabase.from("personal_trabajos").select("persona_id, horas, presupuesto_id, destino, presupuestos(codigo)").eq("periodo_id", periodoId),
-    per.factura_id ? supabase.from("facturas_compra").select("id, sigma_estado").eq("id", per.factura_id).maybeSingle() : Promise.resolve({ data: null }),
-  ]);
-  if (vieja?.sigma_estado === "enviada") return error("Ya está enviada a Sigma.");
-  const lista = (trabajos ?? []).map((t) => ({
-    persona_id: t.persona_id as string,
-    horas: Number(t.horas),
-    presupuesto_id: (t.presupuesto_id as string | null) ?? null,
-    destino: (t.destino as Destino | null) ?? null,
-  }));
-  if (!lista.some((t) => t.horas > 0)) return error("No hay horas cargadas en este período.");
-  const porId = new Map(personas.map((p) => [p.id, p]));
-  const precio = (id: string) => precioDe(porId.get(id) ?? { tipo: "ayudante", precio_hora: null });
-  const codigos = new Map((trabajos ?? []).map((t) => [t.presupuesto_id as string | null, (t.presupuestos as unknown as { codigo: string | null } | null)?.codigo ?? null]));
-  const esDestino = (k: string): k is Destino => k === "activaciones" || k === "agencia";
-
-  const nombre = proveedorLiquidacion(per.clase as "ayudantes" | "promotoras", per.sede as Sede);
+/** Proveedor de Sigma (sincronizado en Catálogo) y su subcuenta, por el nombre (p. ej. «LIQ AYUDANTES TUCUMAN»). */
+async function proveedorYCuenta(supabase: Db, nombre: string) {
   const [{ data: prov }, { data: cuentas }] = await Promise.all([
     supabase.from("proveedores").select("id, nombre, sigma_id").ilike("nombre", escaparLike(nombre)).limit(1).maybeSingle(),
     supabase.from("cuentas_sigma").select("id, nombre, activo").ilike("nombre", `%${escaparLike(nombre).replace(/\s+/g, "%")}%`),
   ]);
-  if (!prov?.sigma_id) return error(`No encontré el proveedor «${nombre}» de Sigma. Tocá «Sincronizar desde Sigma» en Catálogo › Proveedores.`);
+  if (!prov?.sigma_id) return { error: `No encontré el proveedor «${nombre}» de Sigma. Tocá «Sincronizar desde Sigma» en Catálogo › Proveedores.` } as const;
   const cuenta = (cuentas ?? []).find((c) => c.activo !== false) ?? cuentas?.[0];
-  if (!cuenta) return error(`No encontré la subcuenta «${nombre}». En Configuración tocá «Traer cuentas de Sigma» (o cargala en Cuentas de Sigma).`);
+  if (!cuenta) return { error: `No encontré la subcuenta «${nombre}». En Configuración tocá «Traer cuentas de Sigma» (o cargala en Cuentas de Sigma).` } as const;
+  return { prov: prov as { id: string; nombre: string; sigma_id: string }, cuenta: cuenta as { id: string } };
+}
 
-  // Número: el año como punto de venta y el siguiente número de las liquidaciones de ese año.
-  const fecha = per.hasta > hoy() ? hoy() : (per.hasta as string);
-  const anio = fecha.slice(0, 4);
-  const { data: previas } = await supabase.from("facturas_compra").select("numero").like("proveedor_nombre", "LIQ %").like("numero", `${anio}-%`);
+/**
+ * Arma la factura de compra (empresa 0003, una fila por imputación) de un período, la guarda y la manda a Sigma.
+ * Número: el año como punto de venta y el siguiente de ese proveedor en el año. Si había una sin enviar, la rehace.
+ */
+async function armarYEnviar(
+  supabase: Db,
+  a: { periodoId: string; vieja: { id: string; sigma_estado: string } | null; nombre: string; fecha: string; tipo: string; imp: string; titulo: string; importes: Map<string, { horas: number; importe: number }> },
+): Promise<Resultado> {
+  if (a.vieja?.sigma_estado === "enviada") return error("Ya está enviada a Sigma.");
+  const pc = await proveedorYCuenta(supabase, a.nombre);
+  if ("error" in pc) return error(pc.error!);
+  const importes = [...a.importes.entries()].filter(([, x]) => x.importe > 0);
+  if (!importes.length) return error("No hay nada para facturar.");
+  const ids = importes.map(([k]) => deClaveImputacion(k).presupuesto_id).filter((x): x is string => !!x);
+  const { data: presu } = ids.length ? await supabase.from("presupuestos").select("id, codigo").in("id", ids) : { data: [] };
+  const codigo = new Map((presu ?? []).map((p) => [p.id as string, (p.codigo as string | null) ?? "Presupuesto"]));
+
+  const anio = a.fecha.slice(0, 4);
+  const { data: previas } = await supabase.from("facturas_compra").select("numero").eq("proveedor_nombre", pc.prov.nombre).like("numero", `${anio}-%`);
   const ultimo = Math.max(0, ...(previas ?? []).map((f) => Number(String(f.numero).split("-")[1]) || 0));
+  if (a.vieja) await supabase.from("facturas_compra").delete().eq("id", a.vieja.id);
 
-  if (vieja) {
-    // Armada antes y no enviada (o con error): se rehace con lo cargado ahora.
-    await supabase.from("facturas_compra").delete().eq("id", vieja.id);
-  }
-  const importes = [...importesPorPresupuesto(lista, precio).entries()].filter(([, x]) => x.importe > 0);
   const total = Math.round(importes.reduce((s, [, x]) => s + x.importe, 0) * 100) / 100;
-  const titulo = `Liquidación ${nombrePeriodo(per.clase as Clase, per.desde, per.hasta)} · ${nombreSede(per.sede)}`;
   const { data: f, error: ef } = await supabase
     .from("facturas_compra")
-    .insert({
-      proveedor_id: prov.id,
-      proveedor_nombre: prov.nombre,
-      proveedor_sigma: prov.sigma_id,
-      empresa: "0003",
-      tipo: parsed.data.tipo,
-      numero: numeroLiquidacion(anio, ultimo + 1),
-      fecha,
-      observaciones: titulo,
-    })
+    .insert({ proveedor_id: pc.prov.id, proveedor_nombre: pc.prov.nombre, proveedor_sigma: pc.prov.sigma_id, empresa: "0003", tipo: a.tipo, numero: numeroLiquidacion(anio, ultimo + 1), fecha: a.fecha, observaciones: a.titulo })
     .select("id, numero")
     .single();
   if (ef || !f) return error(ef?.message ?? "No se pudo armar la factura");
-  const items = importes.map(([clave, x], i) => ({
-    factura_id: f.id,
-    orden: i,
-    cuenta_id: cuenta.id,
-    descripcion: `${esDestino(clave) ? nombreDestino(clave) : (codigos.get(clave) ?? "Presupuesto")} · ${String(x.horas).replace(".", ",")} h`,
-    neto: x.importe,
-    imp: parsed.data.imp,
-    presupuesto_id: esDestino(clave) ? null : clave,
-    destino: esDestino(clave) ? clave : null,
-  }));
+  const items = importes.map(([clave, x], i) => {
+    const d = deClaveImputacion(clave);
+    const nombre = d.presupuesto_id ? codigo.get(d.presupuesto_id) : nombreDestino(d.destino);
+    return {
+      factura_id: f.id,
+      orden: i,
+      cuenta_id: pc.cuenta.id,
+      descripcion: x.horas > 0 ? `${nombre} · ${String(Math.round(x.horas * 100) / 100).replace(".", ",")} h` : (nombre ?? ""),
+      neto: x.importe,
+      imp: a.imp,
+      ...d,
+    };
+  });
   const [ii, cc, pp] = await Promise.all([
     supabase.from("facturas_compra_items").insert(items),
-    supabase.from("facturas_compra_cuotas").insert({ factura_id: f.id, numero: 1, plazo: 0, vencimiento: fecha, importe: total, pagada: false }),
-    supabase.from("personal_periodos").update({ factura_id: f.id }).eq("id", periodoId),
+    supabase.from("facturas_compra_cuotas").insert({ factura_id: f.id, numero: 1, plazo: 0, vencimiento: a.fecha, importe: total, pagada: false }),
+    supabase.from("personal_periodos").update({ factura_id: f.id }).eq("id", a.periodoId),
   ]);
   const fallo = ii.error ?? cc.error ?? pp.error;
   if (fallo) return error(fallo.message);
-  await sincronizarCuota(supabase, periodoId);
+  await sincronizarCuota(supabase, a.periodoId);
   revalidar(items.map((i) => i.presupuesto_id));
   const r = await enviarCompraSigma(f.id);
   revalidar();
   return r?.ok ? { ok: true, mensaje: `Factura ${f.numero} enviada a Sigma. Queda para grabarla desde «Ingresar compras (API)».` } : r;
+}
+
+const tipoImp = z.object({ tipo: z.enum(TIPOS_FACTURA), imp: z.enum(["EXE", "NGR"]) });
+
+/** Factura de la semana (ayudantes) o quincena (promotoras): proveedor «LIQ AYUDANTES TUCUMAN»… Los fijos no van. */
+export async function enviarLiquidacionSigma(periodoId: string, tipo: string, imp: "EXE" | "NGR"): Promise<Resultado> {
+  const parsed = tipoImp.safeParse({ tipo, imp });
+  if (!parsed.success) return error("Elegí el tipo de factura");
+  const supabase = await db();
+  const { data: per, error: e } = await supabase.from("personal_periodos").select("*, facturas_compra(id, sigma_estado)").eq("id", periodoId).single();
+  if (e || !per) return error(sinTabla(e?.message ?? "No existe el período"));
+  if (per.clase === "fijos") return error("Los fijos van en la factura de horas extras del mes.");
+  const [personas, { data: trabajos }] = await Promise.all([
+    leerPersonas(supabase),
+    supabase.from("personal_trabajos").select("persona_id, horas, presupuesto_id, destino, cliente_id").eq("periodo_id", periodoId),
+  ]);
+  const porId = new Map(personas.map((p) => [p.id, p]));
+  const lista = (trabajos ?? [])
+    .filter((t) => porId.get(t.persona_id as string)?.tipo !== "fijo")
+    .map((t) => ({ persona_id: t.persona_id as string, horas: Number(t.horas), presupuesto_id: (t.presupuesto_id as string | null) ?? null, destino: (t.destino as Destino | null) ?? null, cliente_id: (t.cliente_id as string | null) ?? null }));
+  if (!lista.some((t) => t.horas > 0)) return error("No hay horas cargadas en este período.");
+  const precio = (id: string) => precioDe(porId.get(id) ?? { tipo: "ayudante", precio_hora: null });
+  return armarYEnviar(supabase, {
+    periodoId,
+    vieja: per.facturas_compra as unknown as { id: string; sigma_estado: string } | null,
+    nombre: proveedorLiquidacion(per.clase as "ayudantes" | "promotoras", per.sede as Sede),
+    fecha: per.hasta > hoy() ? hoy() : (per.hasta as string),
+    tipo: parsed.data.tipo,
+    imp: parsed.data.imp,
+    titulo: `Liquidación ${nombrePeriodo(per.clase as Clase, per.desde, per.hasta)} · ${nombreSede(per.sede)}`,
+    importes: importesPorPresupuesto(lista, precio),
+  });
+}
+
+/**
+ * Factura de horas extras de los fijos del mes (proveedor «HS EXTRAS AYUDANTES SALTA»…): lo que se les paga de más,
+ * repartido entre los presupuestos en proporción a las horas que imputaron en las semanas del mes.
+ */
+export async function enviarFijosSigma(s: Sede, mes: string, tipo: string, imp: "EXE" | "NGR", extras: { persona_id: string; importe: number }[]): Promise<Resultado> {
+  const parsed = z
+    .object({ s: sede, mes: z.string().regex(/^\d{4}-\d{2}$/), extras: z.array(z.object({ persona_id: z.string().uuid(), importe: z.number().finite().min(0) })) })
+    .merge(tipoImp)
+    .safeParse({ s, mes, tipo, imp, extras });
+  if (!parsed.success) return error("Revisá los datos");
+  const total = Math.round(parsed.data.extras.reduce((t, x) => t + x.importe, 0) * 100) / 100;
+  if (total <= 0) return error("No hay horas de más para facturar este mes.");
+  const supabase = await db();
+  let periodoId: string;
+  try {
+    periodoId = await asegurarPeriodo(supabase, "fijos", s, `${mes}-01`);
+  } catch (e) {
+    return error(e instanceof Error ? e.message : String(e));
+  }
+  const inicio = `${mes}-01`;
+  const fin = sumarDias(`${mes}-28`, 4).slice(0, 7) + "-01";
+  const ids = parsed.data.extras.map((x) => x.persona_id);
+  const [{ data: per }, { data: semanas }] = await Promise.all([
+    supabase.from("personal_periodos").select("hasta, facturas_compra(id, sigma_estado)").eq("id", periodoId).single(),
+    supabase.from("personal_periodos").select("id").eq("clase", "ayudantes").eq("sede", s).gte("desde", inicio).lt("desde", fin),
+  ]);
+  const semanaIds = (semanas ?? []).map((x) => x.id as string);
+  const { data: trabajos } = semanaIds.length
+    ? await supabase.from("personal_trabajos").select("persona_id, horas, presupuesto_id, destino, cliente_id").in("periodo_id", semanaIds).in("persona_id", ids)
+    : { data: [] };
+  const imputado = importesPorPresupuesto(
+    (trabajos ?? []).map((t) => ({ persona_id: t.persona_id as string, horas: Number(t.horas), presupuesto_id: (t.presupuesto_id as string | null) ?? null, destino: (t.destino as Destino | null) ?? null, cliente_id: (t.cliente_id as string | null) ?? null })),
+    () => 1,
+  );
+  // Lo que se espera pagar a cada uno (para saber cuándo la factura queda pagada).
+  await supabase.from("personal_pagos").upsert(
+    parsed.data.extras.map((x) => ({ periodo_id: periodoId, persona_id: x.persona_id, importe: x.importe })),
+    { onConflict: "periodo_id,persona_id", ignoreDuplicates: false },
+  );
+  const finMes = sumarDias(fin, -1);
+  return armarYEnviar(supabase, {
+    periodoId,
+    vieja: (per?.facturas_compra as unknown as { id: string; sigma_estado: string } | null) ?? null,
+    nombre: proveedorHorasExtras(s),
+    fecha: finMes > hoy() ? hoy() : finMes,
+    tipo: parsed.data.tipo,
+    imp: parsed.data.imp,
+    titulo: `Horas extras de fijos · ${nombreMes(mes)} · ${nombreSede(s)}`,
+    importes: repartirExtras(total, imputado),
+  });
 }
 
 /* ======================= Personas y datos bancarios ======================= */

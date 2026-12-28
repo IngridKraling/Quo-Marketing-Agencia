@@ -5,6 +5,7 @@ import { useId, useMemo, useRef, useState, useTransition } from "react";
 import {
   crearPeriodo,
   desmarcarPago,
+  enviarFijosSigma,
   enviarLiquidacionSigma,
   guardarHorasFijas,
   guardarTrabajos,
@@ -23,13 +24,14 @@ import {
   horasExtraFijo,
   importesPorPresupuesto,
   nombreProlijo,
+  proveedorHorasExtras,
   proveedorLiquidacion,
   SEDES,
   textoHoras,
   turnosDeReporte,
   type Sede,
 } from "@/lib/personal";
-import type { FijoVista, OpcionPresupuesto, PeriodoVista } from "@/lib/servicios/personal";
+import type { FacturaVista, FijoVista, OpcionPresupuesto, PeriodoVista } from "@/lib/servicios/personal";
 import { leerXlsx } from "@/lib/xlsx-leer";
 
 // Imputaciones sin presupuesto (en la lista, arriba de todo).
@@ -225,9 +227,21 @@ const ChipPago = ({ pagado, importe }: { pagado: boolean; importe: number }) =>
 
 /* ======================= Una semana / quincena ======================= */
 
-type Fila = { key: number; persona_id: string; detalle: string; horas: string; presupuesto: string };
+type Fila = { key: number; persona_id: string; detalle: string; horas: string; presupuesto: string; cliente: string };
 
-export function Periodo({ periodo, personas, presupuestos, sigma }: { periodo: PeriodoVista; personas: { id: string; nombre: string }[]; presupuestos: OpcionPresupuesto[]; sigma: boolean }) {
+export function Periodo({
+  periodo,
+  personas,
+  presupuestos,
+  clientes,
+  sigma,
+}: {
+  periodo: PeriodoVista;
+  personas: { id: string; nombre: string }[];
+  presupuestos: OpcionPresupuesto[];
+  clientes: { id: string; nombre: string }[];
+  sigma: boolean;
+}) {
   const router = useRouter();
   const listaId = useId();
   const esAyudantes = periodo.clase === "ayudantes";
@@ -240,6 +254,7 @@ export function Periodo({ periodo, personas, presupuestos, sigma }: { periodo: P
       detalle: t.detalle,
       horas: textoNumero(t.horas),
       presupuesto: t.presupuesto_id ? (textoPresu.get(t.presupuesto_id) ?? "") : nombreDestino(t.destino),
+      cliente: t.cliente_id ?? "",
     }));
   const [filas, setFilas] = useState<Fila[]>(desdeServidor);
   const [base, setBase] = useState(() => JSON.stringify(desdeServidor()));
@@ -262,7 +277,14 @@ export function Periodo({ periodo, personas, presupuestos, sigma }: { periodo: P
   const enviada = periodo.factura?.estado === "enviada";
   // null = sin presupuesto (activaciones o agencia); undefined = no coincide con nada de la lista.
   const presuDe = (f: Fila) => (destinoDeTexto(f.presupuesto) ? null : (idPresu.get(f.presupuesto) ?? undefined));
-  const validas = filas.map((f) => ({ persona_id: f.persona_id, horas: leerHoras(f.horas) || 0, presupuesto_id: presuDe(f) ?? null, destino: destinoDeTexto(f.presupuesto) }));
+  const clienteDe = (f: Fila) => (destinoDeTexto(f.presupuesto) === "activaciones" ? f.cliente || null : null);
+  const validas = filas.map((f) => ({ persona_id: f.persona_id, horas: leerHoras(f.horas) || 0, presupuesto_id: presuDe(f) ?? null, destino: destinoDeTexto(f.presupuesto), cliente_id: clienteDe(f) }));
+  const nombreCliente = new Map(clientes.map((c) => [c.id, c.nombre]));
+  const textoImputacion = (k: string) => {
+    if (k === "agencia") return AGENCIA;
+    if (k.startsWith("activaciones|")) return `${ACTIVACIONES} · ${nombreCliente.get(k.slice(13)) ?? "sin cliente"}`;
+    return textoPresu.get(k) ?? "Presupuesto";
+  };
   const nombres = new Map([...personas, ...periodo.personas].map((p) => [p.id, p.nombre]));
   const personasPeriodo = esAyudantes
     ? periodo.personas
@@ -276,17 +298,17 @@ export function Periodo({ periodo, personas, presupuestos, sigma }: { periodo: P
     validas,
   );
   const porPresu = [...importesPorPresupuesto(validas, (id) => precioDe(id) || 9300).entries()].filter(([, x]) => x.horas > 0);
-  const errores = filas.some((f) => presuDe(f) === undefined || !Number.isFinite(leerHoras(f.horas || "0")) || !f.persona_id);
+  const errores = filas.some((f) => presuDe(f) === undefined || (destinoDeTexto(f.presupuesto) === "activaciones" && !f.cliente) || !Number.isFinite(leerHoras(f.horas || "0")) || !f.persona_id);
 
   const set = (key: number, cambio: Partial<Fila>) => setFilas((fs) => fs.map((f) => (f.key === key ? { ...f, ...cambio } : f)));
-  const agregar = (persona_id: string, horas = "") => setFilas((fs) => [...fs, { key: sig.current++, persona_id, detalle: "", horas, presupuesto: "" }]);
+  const agregar = (persona_id: string, horas = "") => setFilas((fs) => [...fs, { key: sig.current++, persona_id, detalle: "", horas, presupuesto: "", cliente: "" }]);
   const quitar = (key: number) => setFilas((fs) => fs.filter((f) => f.key !== key));
 
   const guardar = () =>
     empezar(async () => {
       const res = await guardarTrabajos(
         periodo.id,
-        filas.map((f) => ({ persona_id: f.persona_id, detalle: f.detalle, horas: leerHoras(f.horas || "0"), presupuesto_id: presuDe(f) ?? null, destino: destinoDeTexto(f.presupuesto) })),
+        filas.map((f) => ({ persona_id: f.persona_id, detalle: f.detalle, horas: leerHoras(f.horas || "0"), presupuesto_id: presuDe(f) ?? null, destino: destinoDeTexto(f.presupuesto), cliente_id: clienteDe(f) })),
       );
       setR(res);
       if (res?.ok) {
@@ -307,7 +329,7 @@ export function Periodo({ periodo, personas, presupuestos, sigma }: { periodo: P
     });
 
   const filasDe = (personaId: string) => filas.filter((f) => f.persona_id === personaId);
-  const pendientesDePago = e.porPersona.filter((p) => !p.pagado && p.importe > 0);
+  const pendientesDePago = e.porPersona.filter((p) => !p.fijo && !p.pagado && p.importe > 0);
   const porCuenta = new Map<string, number>();
   for (const p of e.porPersona) if (p.pagado) porCuenta.set(p.pago?.con ?? "—", (porCuenta.get(p.pago?.con ?? "—") ?? 0) + p.importe);
   const proveedor = proveedorLiquidacion(periodo.clase === "ayudantes" ? "ayudantes" : "promotoras", periodo.sede);
@@ -339,6 +361,20 @@ export function Periodo({ periodo, personas, presupuestos, sigma }: { periodo: P
           placeholder="Presupuesto, activaciones o agencia"
           aria-label="Imputación"
         />
+        {destinoDeTexto(f.presupuesto) === "activaciones" && (
+          <select
+            className={`input mt-1 ${f.cliente ? "border-blue-400 bg-blue-50" : "border-red-500"}`}
+            value={f.cliente}
+            disabled={bloqueado}
+            onChange={(ev) => set(f.key, { cliente: ev.target.value })}
+            aria-label="Cliente de la activación"
+          >
+            <option value="">— ¿De qué cliente? —</option>
+            {clientes.map((c) => (
+              <option key={c.id} value={c.id}>{c.nombre}</option>
+            ))}
+          </select>
+        )}
       </td>
       <td className="td w-8 text-right">
         {!bloqueado && (
@@ -380,6 +416,7 @@ export function Periodo({ periodo, personas, presupuestos, sigma }: { periodo: P
                   <div key={p.id} className="overflow-hidden rounded-lg border border-zinc-200">
                     <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 bg-zinc-50 px-3 py-2">
                       <b>{p.nombre}</b>
+                      {p.fijo && <span className="rounded-full bg-zinc-200 px-2 py-0.5 text-xs">Fijo</span>}
                       <span className="text-sm text-zinc-900">
                         Fichó <b>{textoHoras(p.fichadas ?? 0)}</b> · {pesos(p.precio)}/h
                       </span>
@@ -391,7 +428,11 @@ export function Periodo({ periodo, personas, presupuestos, sigma }: { periodo: P
                         ) : (
                           <span className="font-semibold text-emerald-700">✓ Todo imputado</span>
                         )}
-                        <ChipPago pagado={p.pagado} importe={p.importe} />
+                        {p.fijo ? (
+                          <span className="whitespace-nowrap rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-zinc-600">Se paga a fin de mes</span>
+                        ) : (
+                          <ChipPago pagado={p.pagado} importe={p.importe} />
+                        )}
                       </span>
                     </div>
                     {pv.turnos.length > 0 && (
@@ -501,7 +542,7 @@ export function Periodo({ periodo, personas, presupuestos, sigma }: { periodo: P
                   </tr>
                 </thead>
                 <tbody>
-                  {e.porPersona.map((p) => (
+                  {e.porPersona.filter((p) => !p.fijo).map((p) => (
                     <tr key={p.id}>
                       <td className="td">{p.nombre}</td>
                       <td className="td text-right">{textoHoras(p.horas)}</td>
@@ -554,12 +595,12 @@ export function Periodo({ periodo, personas, presupuestos, sigma }: { periodo: P
 
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="space-y-1">
-              <p className="text-sm text-zinc-500">Horas por imputación</p>
+              <p className="text-sm text-zinc-500">Horas por imputación{e.porPersona.some((p) => p.fijo) && " (con los fijos, que van en la factura de horas extras del mes)"}</p>
               <table className="w-full">
                 <tbody>
                   {porPresu.map(([id, x]) => (
                     <tr key={id}>
-                      <td className="td">{id === "activaciones" || id === "agencia" ? nombreDestino(id) : (textoPresu.get(id) ?? "Presupuesto")}</td>
+                      <td className="td">{textoImputacion(id)}</td>
                       <td className="td text-right">{textoHoras(x.horas)}</td>
                       <td className="td text-right">{pesos(x.importe)}</td>
                     </tr>
@@ -660,8 +701,21 @@ export function Periodo({ periodo, personas, presupuestos, sigma }: { periodo: P
 
 /* ======================= Fijos ======================= */
 
-export function Fijos({ fijos, sede, mes }: { fijos: FijoVista[]; sede: Sede; mes: string }) {
+export function Fijos({ fijos, sede, mes, factura, sigma }: { fijos: FijoVista[]; sede: Sede; mes: string; factura: FacturaVista | null; sigma: boolean }) {
   const router = useRouter();
+  const [tipo, setTipo] = useState(factura?.tipo ?? "FC");
+  const [imp, setImp] = useState<"EXE" | "NGR">("EXE");
+  const importeDe = (f: FijoVista) =>
+    f.pago?.fecha && f.pago.importe != null ? f.pago.importe : Math.round(horasExtraFijo(f.fijas ?? 0, f.trabajadas) * f.precio * 100) / 100;
+  const extras = fijos.filter((f) => f.fijas != null).map((f) => ({ persona_id: f.id, importe: importeDe(f) }));
+  const totalExtras = extras.reduce((s, x) => s + x.importe, 0);
+  const enviada = factura?.estado === "enviada";
+  const enviar = () =>
+    empezar(async () => {
+      const res = await enviarFijosSigma(sede, mes, tipo, imp, extras);
+      setR(res);
+      router.refresh();
+    });
   const [pagando, setPagando] = useState<string | null>(null);
   const [r, setR] = useState<Resultado>(null);
   const [pendiente, empezar] = useTransition();
@@ -677,7 +731,7 @@ export function Fijos({ fijos, sede, mes }: { fijos: FijoVista[]; sede: Sede; me
     <section className="card space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-medium">Fijos del mes</h2>
-        <span className="text-sm text-zinc-500">A fin de mes se pagan las horas trabajadas de más (no se imputan a presupuestos).</span>
+        <span className="text-sm text-zinc-500">A fin de mes se pagan las horas trabajadas de más. Sus horas se reparten en cada semana, como las de los ayudantes.</span>
         <Mensaje r={r} />
       </div>
       <div className="overflow-x-auto">
@@ -749,6 +803,43 @@ export function Fijos({ fijos, sede, mes }: { fijos: FijoVista[]; sede: Sede; me
           }}
         />
       )}
+      <div className="space-y-2 border-t border-zinc-100 pt-3 text-sm">
+        <p>
+          <b>Factura de horas extras para Sigma</b> <span className="text-zinc-500">· empresa 0003 · {proveedorHorasExtras(sede)}</span>
+        </p>
+        <p className="text-xs text-zinc-500">El total de horas de más del mes, repartido entre los presupuestos según las horas que imputaron en las semanas.</p>
+        {factura && (
+          <p className="flex flex-wrap items-center gap-2">
+            <span>Nº {factura.numero}</span>
+            <b>{pesos(factura.total)}</b>
+            {factura.estado === "enviada" ? (
+              <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-800">Enviada</span>
+            ) : factura.estado === "error" ? (
+              <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-800">Sigma no la aceptó</span>
+            ) : (
+              <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-700">Sin enviar</span>
+            )}
+          </p>
+        )}
+        {factura?.estado === "error" && factura.respuesta && <p className="text-xs text-red-700">Sigma dijo: {factura.respuesta}</p>}
+        {!enviada && (
+          <div className="flex flex-wrap items-center gap-2">
+            <select className="input w-28" value={tipo} onChange={(ev) => setTipo(ev.target.value)} aria-label="Tipo de factura">
+              <option value="FA">Factura A</option>
+              <option value="FB">Factura B</option>
+              <option value="FC">Factura C</option>
+            </select>
+            <select className="input w-40" value={imp} onChange={(ev) => setImp(ev.target.value as "EXE" | "NGR")} aria-label="IVA">
+              <option value="EXE">EXE · exento</option>
+              <option value="NGR">NGR · no gravado</option>
+            </select>
+            <button type="button" className="btn" disabled={pendiente || totalExtras <= 0 || !sigma} onClick={enviar}>
+              {pendiente ? "Mandando…" : `Enviar factura a Sigma (${pesos(totalExtras)})`}
+            </button>
+          </div>
+        )}
+        {!sigma && <p className="text-xs text-zinc-500">Sigma no está conectado.</p>}
+      </div>
     </section>
   );
 }

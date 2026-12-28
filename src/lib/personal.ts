@@ -255,9 +255,16 @@ export const DESTINOS: { id: Destino; nombre: string }[] = [
   { id: "agencia", nombre: "Agencia (interno)" },
 ];
 export const nombreDestino = (d: string | null | undefined) => DESTINOS.find((x) => x.id === d)?.nombre ?? DESTINOS[1].nombre;
-export type Trabajo = { persona_id: string; horas: number; presupuesto_id: string | null; destino?: Destino | null };
-/** Clave de la imputación: el id del presupuesto, o «activaciones» / «agencia». */
-export const claveImputacion = (t: Pick<Trabajo, "presupuesto_id" | "destino">) => t.presupuesto_id ?? t.destino ?? "agencia";
+export type Trabajo = { persona_id: string; horas: number; presupuesto_id: string | null; destino?: Destino | null; cliente_id?: string | null };
+/** Clave de la imputación: el id del presupuesto, «agencia» o «activaciones|<cliente>». */
+export const claveImputacion = (t: Pick<Trabajo, "presupuesto_id" | "destino" | "cliente_id">) =>
+  t.presupuesto_id ?? (t.destino === "activaciones" ? `activaciones|${t.cliente_id ?? ""}` : "agencia");
+/** Lo contrario de `claveImputacion`. */
+export function deClaveImputacion(k: string): { presupuesto_id: string | null; destino: Destino | null; cliente_id: string | null } {
+  if (k === "agencia") return { presupuesto_id: null, destino: "agencia", cliente_id: null };
+  if (k.startsWith("activaciones|")) return { presupuesto_id: null, destino: "activaciones", cliente_id: k.slice(13) || null };
+  return { presupuesto_id: k, destino: null, cliente_id: null };
+}
 
 /** Horas e importe de cada persona en un período (lo imputado en trabajos × su precio). */
 export function importesPorPersona(trabajos: Trabajo[], precio: (personaId: string) => number) {
@@ -301,6 +308,8 @@ export type PersonaPeriodo = {
   precio: number;
   /** Horas fichadas (redondeadas) en Connecteam; null si se carga a mano (promotoras). */
   fichadas: number | null;
+  /** Fijo: sus horas se reparten igual, pero no se pagan en la semana (van a fin de mes). */
+  fijo?: boolean;
   pago: { fecha: string | null; con: string | null; importe: number | null } | null;
 };
 
@@ -315,6 +324,7 @@ export function estadoPeriodo(personas: PersonaPeriodo[], trabajos: Trabajo[]) {
     const x = imp.get(p.id) ?? { horas: 0, importe: 0 };
     const falta = p.fichadas == null ? 0 : Math.round((p.fichadas - x.horas) * 100) / 100;
     if (falta > 0) faltanImputar += falta;
+    if (p.fijo) return { ...p, horas: Math.max(x.horas, p.fichadas ?? 0), importe: x.importe, falta, pagado: false };
     const esPagado = !!p.pago?.fecha;
     // Se paga lo que fichó (aunque falte imputar), o lo imputado si se cargó más a mano.
     const aPagar = falta > 0 ? Math.round((x.importe + falta * p.precio) * 100) / 100 : x.importe;
@@ -325,4 +335,26 @@ export function estadoPeriodo(personas: PersonaPeriodo[], trabajos: Trabajo[]) {
   });
   const redondo = (n: number) => Math.round(n * 100) / 100;
   return { porPersona, faltanImputar: redondo(faltanImputar), total: redondo(total), pagado: redondo(pagado), faltaPagar: redondo(total - pagado) };
+}
+
+/** Proveedor (y subcuenta) de Sigma de las horas extras de los fijos de una sede. */
+export const proveedorHorasExtras = (sede: Sede) => `HS EXTRAS AYUDANTES ${SEDES.find((s) => s.id === sede)!.factura}`;
+
+/**
+ * Factura de horas extras de los fijos: el total de lo que se les paga de más en el mes, repartido entre
+ * lo que imputaron (en proporción a las horas). Sin nada imputado, todo va a Agencia (interno).
+ */
+export function repartirExtras(total: number, imputado: Map<string, { horas: number }>) {
+  const horas = [...imputado.values()].reduce((s, x) => s + x.horas, 0);
+  if (total <= 0) return new Map<string, { horas: number; importe: number }>();
+  if (horas <= 0) return new Map([["agencia", { horas: 0, importe: Math.round(total * 100) / 100 }]]);
+  const res = new Map<string, { horas: number; importe: number }>();
+  let resto = Math.round(total * 100);
+  const claves = [...imputado.entries()].filter(([, x]) => x.horas > 0);
+  claves.forEach(([k, x], i) => {
+    const centavos = i === claves.length - 1 ? resto : Math.round((total * 100 * x.horas) / horas);
+    resto -= centavos;
+    res.set(k, { horas: x.horas, importe: centavos / 100 });
+  });
+  return res;
 }

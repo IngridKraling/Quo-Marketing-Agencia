@@ -15,7 +15,7 @@ import {
 import { createClient } from "@/lib/supabase/server";
 
 export type TurnoVista = { fecha: string; entrada: string; salida: string; horas: number; nota: string | null };
-export type TrabajoVista = { persona_id: string; detalle: string; horas: number; presupuesto_id: string | null; destino: Destino | null };
+export type TrabajoVista = { persona_id: string; detalle: string; horas: number; presupuesto_id: string | null; destino: Destino | null; cliente_id: string | null };
 export type FacturaVista = { id: string; numero: string; tipo: string; estado: string; respuesta: string | null; total: number };
 export type PeriodoVista = {
   id: string;
@@ -40,9 +40,17 @@ export type DatosLiquidacion = {
   /** Todo el personal activo (para decir quién es un nombre de Connecteam). */
   todas: { id: string; nombre: string }[];
   presupuestos: OpcionPresupuesto[];
+  clientes: { id: string; nombre: string }[];
   sinIdentificar: { nombre: string; horas: number }[];
   fijos: FijoVista[];
+  /** Factura de horas extras de los fijos del mes. */
+  facturaFijos: FacturaVista | null;
 };
+
+function facturaDe(x: unknown): FacturaVista | null {
+  const f = x as { id: string; numero: string; tipo: string; sigma_estado: string; sigma_respuesta: string | null; facturas_compra_items: { neto: number }[] } | null | undefined;
+  return f ? { id: f.id, numero: f.numero, tipo: f.tipo, estado: f.sigma_estado, respuesta: f.sigma_respuesta, total: f.facturas_compra_items.reduce((s, i) => s + Number(i.neto), 0) } : null;
+}
 
 const deTurnos = (personas: Persona[]) => {
   const porNombre = new Map<string, Persona>();
@@ -53,10 +61,10 @@ const deTurnos = (personas: Persona[]) => {
 /** Todo lo de un mes y sede para la pestaña Ayudantes o Promotoras. */
 export async function datosLiquidacion(clase: Exclude<Clase, "fijos">, sede: Sede, mes: string, esperados: { desde: string; hasta: string }[]): Promise<DatosLiquidacion> {
   const supabase = await createClient();
-  const vacio: DatosLiquidacion = { error: null, periodos: [], faltan: [], personas: [], todas: [], presupuestos: [], sinIdentificar: [], fijos: [] };
+  const vacio: DatosLiquidacion = { error: null, periodos: [], faltan: [], personas: [], todas: [], presupuestos: [], clientes: [], sinIdentificar: [], fijos: [], facturaFijos: null };
   const inicio = `${mes}-01`;
   const fin = sumarDias(`${mes}-28`, 4).slice(0, 7) + "-01"; // primer día del mes siguiente
-  const [pers, pers2, presu] = await Promise.all([
+  const [pers, pers2, presu, clis] = await Promise.all([
     supabase.from("personal").select("id, nombre, tipo, sede, precio_hora, horas_fijas, connecteam, activo").order("nombre"),
     supabase
       .from("personal_periodos")
@@ -67,6 +75,7 @@ export async function datosLiquidacion(clase: Exclude<Clase, "fijos">, sede: Sed
       .lt("desde", fin)
       .order("desde"),
     supabase.from("presupuestos").select("id, codigo, titulo").is("eliminado_at", null).order("created_at", { ascending: false }),
+    supabase.from("clientes").select("id, nombre").eq("activo", true).order("nombre"),
   ]);
   if (pers.error) return { ...vacio, error: pers.error.message };
   if (pers2.error) return { ...vacio, error: pers2.error.message };
@@ -104,6 +113,7 @@ export async function datosLiquidacion(clase: Exclude<Clase, "fijos">, sede: Sed
         horas: Number(t.horas),
         presupuesto_id: (t.presupuesto_id as string | null) ?? null,
         destino: (t.destino as Destino | null) ?? null,
+        cliente_id: (t.cliente_id as string | null) ?? null,
       }));
     // Ayudantes: los de la sede que ficharon esa semana, más los que ya tienen algo cargado.
     const conTurnos = new Set<string>();
@@ -111,7 +121,7 @@ export async function datosLiquidacion(clase: Exclude<Clase, "fijos">, sede: Sed
       for (const t of turnos.data ?? []) {
         if (t.fecha < per.desde || t.fecha > per.hasta) continue;
         const p = personaDe(t.connecteam_nombre as string);
-        if (p && p.tipo === "ayudante" && p.sede === sede) conTurnos.add(p.id);
+        if (p && (p.tipo === "ayudante" || p.tipo === "fijo") && p.sede === sede) conTurnos.add(p.id);
       }
     const idsPersonas = [...new Set([...conTurnos, ...trabajos.map((t) => t.persona_id)])].filter((id) => porId.has(id));
     const lista = idsPersonas
@@ -123,14 +133,14 @@ export async function datosLiquidacion(clase: Exclude<Clase, "fijos">, sede: Sed
           id,
           nombre: p.nombre,
           precio: precioDe(p),
+          fijo: p.tipo === "fijo",
           fichadas: clase === "ayudantes" ? redondearHoras(ts.reduce((s, t) => s + t.horas, 0)) : null,
           turnos: ts,
           pago: pago ? { fecha: pago.fecha, con: pago.con, importe: pago.importe } : null,
         };
       })
       .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
-    const f = per.facturas_compra as unknown as { id: string; numero: string; tipo: string; sigma_estado: string; sigma_respuesta: string | null; facturas_compra_items: { neto: number }[] } | null;
-    const factura = f ? { id: f.id, numero: f.numero, tipo: f.tipo, estado: f.sigma_estado, respuesta: f.sigma_respuesta, total: f.facturas_compra_items.reduce((s, i) => s + Number(i.neto), 0) } : null;
+    const factura = facturaDe(per.facturas_compra);
     const e = estadoPeriodo(lista, trabajos);
     return {
       id: per.id as string,
@@ -176,6 +186,8 @@ export async function datosLiquidacion(clase: Exclude<Clase, "fijos">, sede: Sed
     personas: personas.filter((p) => p.activo && p.tipo === tipoPersona && p.sede === sede).map((p) => ({ id: p.id, nombre: p.nombre })),
     todas: personas.filter((p) => p.activo).map((p) => ({ id: p.id, nombre: p.nombre })),
     presupuestos: (presu.data ?? []).map((p) => ({ id: p.id as string, codigo: (p.codigo as string | null) ?? "", titulo: (p.titulo as string | null) ?? "" })),
+    clientes: (clis.data ?? []).map((c) => ({ id: c.id as string, nombre: c.nombre as string })),
+    facturaFijos: facturaDe(mesFijos?.facturas_compra),
     sinIdentificar: [...sinIdentificar.entries()].map(([nombre, horas]) => ({ nombre, horas: redondearHoras(horas) })),
     fijos,
   };
