@@ -4,6 +4,7 @@ import { EtiquetaArea } from "@/components/etiqueta-area";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { SugerenciaFc, useSugerenciasSigma } from "@/components/sugerencia-sigma";
 import {
   dividirFacturaPresupuesto,
   registrarPedidoOC,
@@ -114,6 +115,8 @@ type Mostrar = "todo" | "pendiente" | "facturado" | "sin-cobrar";
 
 export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] }) {
   const router = useRouter();
+  // FC que ya están en Sigma y pueden ser de cada fila sin FC.
+  const sigma = useSugerenciasSigma();
   const [filas, setFilas] = useState(iniciales);
   // Lo que se escribió y todavía no se guardó (por fila). Cuando llegan datos nuevos del servidor (por ejemplo,
   // al guardar otro campo), esto se mantiene: si no, se borraría lo que se está escribiendo.
@@ -539,6 +542,7 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                     ) : (
                       <input className="input min-w-28" aria-label="FC N°" value={f.fc} placeholder="—" onChange={(e) => set(f.id, { fc: e.target.value })} onBlur={() => guardar(f.id)} />
                     )}
+                    {!facturada(f) && <SugerenciaFc filaId={f.id} sugerencias={sigma.sugerencias} />}
                     <span className={`mt-1 inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${facturada(f) ? VERDE : AMBAR}`}>
                       {facturada(f) ? "Facturado" : "Pendiente de facturar"}
                     </span>

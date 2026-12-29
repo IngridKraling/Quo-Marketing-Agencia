@@ -7,6 +7,8 @@ import { EditorCostos, type FilaCosto } from "@/components/editor-costos";
 import { EstadoResultados, type CompraImputada } from "@/components/estado-resultados";
 import { FormAccion } from "@/components/form-accion";
 import { createClient } from "@/lib/supabase/server";
+import { costoPersonal } from "@/lib/servicios/costo-personal";
+import { SugerenciaFcSola } from "@/components/sugerencia-sigma";
 import { ETIQUETA_ESTADO, costoLinea, costoReal, estaCongelado, lineaDesdeFila, numONull, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
 import { catalogo } from "@/lib/servicios/datos";
 import { fecha, pesos } from "@/lib/formato";
@@ -36,6 +38,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
     supabase.from("presupuesto_facturas").select("*").eq("presupuesto_id", id).order("orden"),
     personalDePresupuesto(id),
   ]);
+  const cp = await costoPersonal(supabase, [id]);
   if (!p) notFound();
 
   const filas = (p.presupuesto_lineas as Fila[]).sort((a, b) => Number(!a.presupuestada) - Number(!b.presupuestada) || a.orden - b.orden);
@@ -45,8 +48,15 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   const imputadas: CompraImputada[] = (compras.error ? [] : compras.data).map((c) => {
     const fc = c.facturas_compra as unknown as { id: string; proveedor_nombre: string; tipo: string; numero: string; fecha: string };
     // Las notas de crédito restan.
-    return { facturaId: fc.id, proveedor: fc.proveedor_nombre, numero: `${fc.tipo} ${fc.numero}`, fecha: fc.fecha, descripcion: c.descripcion, neto: signo(fc.tipo) * Number(c.neto), lineaId: c.linea_id, todo: !!c.todo_presupuesto };
+    return { facturaId: fc.id, proveedor: fc.proveedor_nombre, numero: `${fc.tipo} ${fc.numero}`, fecha: fc.fecha, descripcion: c.descripcion, neto: signo(fc.tipo) * Number(c.neto), lineaId: c.linea_id, todo: !!c.todo_presupuesto,
+      // Las de la liquidación de personal van al rubro Personal.
+      rubro: !c.linea_id && c.cuenta_id && cp.cuentasPersonal.has(c.cuenta_id) ? cp.rubroPersonal : null };
   }).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  // Horas de personal ya imputadas pero todavía sin factura: cuentan desde ya (estimado).
+  const estimadoPersonal = cp.estimado.get(id) ?? 0;
+  if (estimadoPersonal > 0) {
+    imputadas.push({ facturaId: "", proveedor: "Personal", numero: "sin factura todavía", fecha: "", descripcion: "Horas imputadas (horas × precio, estimado)", neto: estimadoPersonal, lineaId: null, rubro: cp.rubroPersonal, estimado: true });
+  }
   const conFc = (ventas.data ?? []).filter((v) => v.fc_numero?.trim());
   const filasFc = (ventas.data ?? []).map((v) => ({
     id: v.id as string,
@@ -102,7 +112,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
       <EditorCostos
         presupuestoId={id}
         rubros={cat.rubros}
-        compras={imputadas.map((c) => ({ neto: c.neto, linea_id: c.lineaId, todo: c.todo }))}
+        compras={imputadas.map((c) => ({ neto: c.neto, linea_id: c.lineaId, todo: c.todo, rubro: c.rubro }))}
         ventaReal={ventaReal}
         ventaPresupuestada={resumen.venta}
         impuestosPresupuestados={resumen.impuestos}
@@ -146,7 +156,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
               </p>
             ) : null,
           )}
-          <p className="text-xs text-zinc-500">Lo cargado en Personal. Pasa a los costos reales cuando se manda la factura de la semana o quincena a Sigma.</p>
+          <p className="text-xs text-zinc-500">Lo cargado en Personal. Ya cuenta en el costo real (rubro Personal): hasta que se manda la factura de la semana o quincena, como estimado (horas × precio).</p>
         </section>
       )}
 
@@ -176,7 +186,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
                 {filasFc.map((f) => (
                   <tr key={f.id}>
                     <td className="td">{f.oc || "—"}</td>
-                    <td className="td">{f.fc || <span className="italic text-zinc-400">falta FC</span>}</td>
+                    <td className="td">{f.fc || <><span className="italic text-zinc-400">falta FC</span><SugerenciaFcSola filaId={f.id} /></>}</td>
                     <td className="td">{f.fechaFc ? fecha(f.fechaFc) : ""}</td>
                     <td className="td text-right tabular-nums">{pesos(f.importe)}</td>
                     <td className="td">

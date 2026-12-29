@@ -3,7 +3,8 @@ import { PanelVista } from "@/components/panel-vista";
 import { createClient } from "@/lib/supabase/server";
 import { calcularLinea, conTramo, costoLinea, costoReal, lineaDesdeFila, paramsDeArea, redondear, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
 import type { PanelFactura, PanelGasto, PanelPpto } from "@/lib/panel";
-import { eerrPorRubro, esPercepcion, signo, textoCuenta } from "@/lib/compras";
+import { eerrPorRubro, esPercepcion, signo, textoCuenta, type ItemEerr } from "@/lib/compras";
+import { costoPersonal } from "@/lib/servicios/costo-personal";
 import { parametros, tramos } from "@/lib/servicios/datos";
 import { hoy } from "@/lib/formato";
 import { ordenarPorNombre } from "@/lib/opciones";
@@ -47,11 +48,15 @@ async function Datos() {
   const items = (compras.error ? [] : (compras.data ?? []))
     .filter((i) => !esPercepcion(String(i.imp ?? "")))
     .map((i) => ({ ...i, neto: signo((i.facturas_compra as unknown as { tipo: string }).tipo) * Number(i.neto) }));
-  const itemsDe = new Map<string, { neto: number; linea_id: string | null; todo?: boolean }[]>();
+  // Personal: sus facturas van al rubro Personal y las horas imputadas sin factura cuentan desde ya (estimado).
+  const cp = await costoPersonal(supabase);
+  const itemsDe = new Map<string, ItemEerr[]>();
   for (const i of items) {
     if (!i.presupuesto_id) continue;
-    itemsDe.set(i.presupuesto_id, [...(itemsDe.get(i.presupuesto_id) ?? []), { neto: Number(i.neto), linea_id: i.linea_id, todo: !!(i as { todo_presupuesto?: boolean }).todo_presupuesto }]);
+    const rubro = !i.linea_id && i.cuenta_id && cp.cuentasPersonal.has(i.cuenta_id) ? cp.rubroPersonal : null;
+    itemsDe.set(i.presupuesto_id, [...(itemsDe.get(i.presupuesto_id) ?? []), { neto: Number(i.neto), linea_id: i.linea_id, todo: !!(i as { todo_presupuesto?: boolean }).todo_presupuesto, rubro }]);
   }
+  for (const [pid, monto] of cp.estimado) if (monto > 0) itemsDe.set(pid, [...(itemsDe.get(pid) ?? []), { neto: monto, linea_id: null, rubro: cp.rubroPersonal }]);
   // Gastos generales de Agencia: compras con cuenta de Agencia que no son de ningún presupuesto.
   const agencia = (areas ?? []).find((a) => a.nombre.trim().toLowerCase() === "agencia")?.id;
   const cuentaDe = new Map((cuentas.error ? [] : (cuentas.data ?? [])).map((c) => [c.id as string, c]));
@@ -89,7 +94,7 @@ async function Datos() {
     });
     // Costo real: lo de las facturas de compra; las líneas sin factura cuentan con lo presupuestado.
     const eerr = eerrPorRubro(
-      filas.map((f, i) => ({ id: f.id, rubroId: null, concepto: "", costo: lineas[i].presupuestada === false ? 0 : costoLinea(lineas[i]), manual: costoReal(lineas[i]) })),
+      filas.map((f, i) => ({ id: f.id, rubroId: f.rubro_id ?? null, concepto: "", costo: lineas[i].presupuestada === false ? 0 : costoLinea(lineas[i]), manual: costoReal(lineas[i]) })),
       itemsDe.get(p.id) ?? [],
     );
     return {

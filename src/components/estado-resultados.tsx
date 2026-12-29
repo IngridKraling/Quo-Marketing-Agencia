@@ -2,7 +2,7 @@ import Link from "next/link";
 import { eerrPorRubro, type LineaEerr } from "@/lib/compras";
 import { decimal, fecha, pesos } from "@/lib/formato";
 
-export type CompraImputada = { facturaId: string; proveedor: string; numero: string; fecha: string; descripcion: string; neto: number; lineaId: string | null; todo?: boolean };
+export type CompraImputada = { facturaId: string; proveedor: string; numero: string; fecha: string; descripcion: string; neto: number; lineaId: string | null; todo?: boolean; rubro?: string | null; estimado?: boolean };
 
 const dif = (n: number, alReves = false) => {
   if (Math.abs(n) < 0.005) return <span className="text-zinc-400">—</span>;
@@ -31,7 +31,7 @@ export function EstadoResultados({
   /** Impuestos sobre la venta (Ingresos Brutos, etc.) del presupuesto: en lo real, en proporción a lo facturado. */
   impuestosPresupuestados: number;
 }) {
-  const e = eerrPorRubro(lineas, compras.map((c) => ({ neto: c.neto, linea_id: c.lineaId, todo: c.todo })));
+  const e = eerrPorRubro(lineas, compras.map((c) => ({ neto: c.neto, linea_id: c.lineaId, todo: c.todo, rubro: c.rubro })));
   const nombre = new Map(rubros.map((r) => [r.id, r.nombre]));
   const venta = ventaReal ?? ventaPresupuestada;
   const impP = impuestosPresupuestados;
@@ -40,6 +40,7 @@ export function EstadoResultados({
   const contribR = venta - e.costoReal - impR;
   const margen = (c: number, v: number) => (v ? (c / v) * 100 : 0);
   const concepto = new Map(lineas.map((l) => [l.id, l.concepto]));
+  const rubroUsado = new Set(lineas.filter((l) => l.costo > 0).map((l) => l.rubroId));
 
   return (
     <section className="card space-y-3">
@@ -126,9 +127,17 @@ export function EstadoResultados({
             <tbody>
               {compras.map((c, i) => (
                 <tr key={i}>
-                  <td className="td hidden sm:table-cell">{fecha(c.fecha)}</td>
-                  <td className="td"><Link className="hover:underline" href={`/compras/${c.facturaId}`}>{c.proveedor}</Link> <span className="text-xs text-zinc-500">{c.numero}</span></td>
-                  <td className="td">{c.descripcion}<div className="text-xs text-zinc-500">{c.lineaId ? concepto.get(c.lineaId) ?? "—" : c.todo ? "Todo el presupuesto (repartido)" : "No presupuestado"}</div></td>
+                  <td className="td hidden sm:table-cell">{c.estimado ? "" : fecha(c.fecha)}</td>
+                  <td className="td">
+                    {c.estimado ? <Link className="hover:underline" href="/personal">{c.proveedor}</Link> : <Link className="hover:underline" href={`/compras/${c.facturaId}`}>{c.proveedor}</Link>}{" "}
+                    <span className="text-xs text-zinc-500">{c.numero}</span>
+                  </td>
+                  <td className="td">
+                    {c.descripcion}
+                    <div className="text-xs text-zinc-500">
+                      {c.lineaId ? concepto.get(c.lineaId) ?? "—" : c.rubro && rubroUsado.has(c.rubro) ? `${nombre.get(c.rubro) ?? "Rubro"} (repartido)` : c.todo ? "Todo el presupuesto (repartido)" : "No presupuestado"}
+                    </div>
+                  </td>
                   <td className="td text-right tabular-nums">{pesos(c.neto)}</td>
                 </tr>
               ))}

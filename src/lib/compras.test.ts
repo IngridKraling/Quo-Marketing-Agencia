@@ -133,3 +133,19 @@ describe("costo real cargado", () => {
     expect(r.cargado).toBe(180);
   });
 });
+
+describe("personal a su rubro", () => {
+  it("se reparte entre las líneas del rubro Personal; sin líneas de ese rubro, no presupuestado", () => {
+    const lineas = [
+      { id: "a", rubroId: "pers", concepto: "Ayudantes", costo: 600 },
+      { id: "b", rubroId: "pers", concepto: "Promotoras", costo: 400 },
+      { id: "c", rubroId: "otro", concepto: "Lonas", costo: 1000 },
+    ];
+    const r = eerrPorRubro(lineas, [{ neto: 500, linea_id: null, rubro: "pers" }]);
+    expect(r.rubros.find((x) => x.rubroId === "pers")).toMatchObject({ real: 500, pendientes: 0 });
+    expect(r.costoReal).toBe(1500);
+    expect(r.cargado).toBe(500);
+    const s = eerrPorRubro([{ id: "c", rubroId: "otro", concepto: "Lonas", costo: 1000 }], [{ neto: 500, linea_id: null, rubro: "pers" }]);
+    expect(s.noPresupuestado).toBe(500);
+  });
+});

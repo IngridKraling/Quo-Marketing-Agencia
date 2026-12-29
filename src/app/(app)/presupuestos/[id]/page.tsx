@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { EditorPresupuesto } from "@/components/editor-presupuesto";
 import { eerrPorRubro, signo } from "@/lib/compras";
+import { costoPersonal } from "@/lib/servicios/costo-personal";
 import { ReiniciarAlEntrar } from "@/components/reiniciar-al-entrar";
 import { createClient } from "@/lib/supabase/server";
 import { costoLinea, costoReal, estaCongelado, lineaDesdeFila, numONull, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
@@ -99,20 +100,27 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   // Aprobado: costo real cargado hasta hoy (facturas de compra + lo cargado a mano), igual que en Costos reales.
   let costoRealCargado: number | null = null;
   if (estaCongelado(p.estado as Estado)) {
-    const { data: compras, error: eCompras } = await supabase.from("facturas_compra_items").select("neto, linea_id, todo_presupuesto, facturas_compra(tipo)").eq("presupuesto_id", id);
+    const [{ data: compras, error: eCompras }, cp] = await Promise.all([
+      supabase.from("facturas_compra_items").select("neto, linea_id, cuenta_id, todo_presupuesto, facturas_compra(tipo)").eq("presupuesto_id", id),
+      costoPersonal(supabase, [id]),
+    ]);
+    const estimado = cp.estimado.get(id) ?? 0;
     const filasL = p.presupuesto_lineas as (Parameters<typeof lineaDesdeFila>[0] & { id: string; rubro_id: string | null })[];
     const e = eerrPorRubro(
       filasL.map((f) => {
         const l = lineaDesdeFila(f);
         return { id: f.id, rubroId: f.rubro_id, concepto: "", costo: f.presupuestada === false ? 0 : costoLinea(l), manual: costoReal(l) };
       }),
-      eCompras
-        ? []
-        : (compras ?? []).map((c) => ({
-            neto: signo((c.facturas_compra as unknown as { tipo: string } | null)?.tipo ?? "FA") * Number(c.neto),
-            linea_id: c.linea_id as string | null,
-            todo: !!c.todo_presupuesto,
-          })),
+      [
+        ...(eCompras ? [] : (compras ?? [])).map((c) => ({
+          neto: signo((c.facturas_compra as unknown as { tipo: string } | null)?.tipo ?? "FA") * Number(c.neto),
+          linea_id: c.linea_id as string | null,
+          todo: !!c.todo_presupuesto,
+          rubro: !c.linea_id && c.cuenta_id && cp.cuentasPersonal.has(c.cuenta_id as string) ? cp.rubroPersonal : null,
+        })),
+        // Horas de personal imputadas sin factura todavía: cuentan desde ya.
+        ...(estimado > 0 ? [{ neto: estimado, linea_id: null, rubro: cp.rubroPersonal }] : []),
+      ],
     );
     costoRealCargado = e.cargado;
   }
