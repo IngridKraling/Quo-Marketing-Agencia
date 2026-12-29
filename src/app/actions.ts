@@ -28,7 +28,7 @@ import { codigoAgregado } from "@/lib/agregados";
 import { COMPROBANTES, EMPRESAS, esPercepcion, IMPS, sumarMeses } from "@/lib/compras";
 import { cuentasDeMovimientos, cuerpoImportCompras, type MovimientoSigma } from "@/lib/compras-sigma";
 import { errorCostosCerrados } from "@/lib/servicios/costos-cerrados";
-import { cobradasEnSigma, libresSigma, sugerirFc, type FacturaVentaSigma, type FilaCruce, type LibreSigma, type Sugerencia } from "@/lib/sigma/ventas";
+import { asociarPorOc, cobradasEnSigma, libresSigma, sugerirFc, type FacturaVentaSigma, type FilaCruce, type LibreSigma, type Sugerencia } from "@/lib/sigma/ventas";
 import { claveComprobante, comprasPagadasEnSigma, type FacturaCompraPendiente } from "@/lib/sigma/cuentas";
 
 export type Resultado = { ok: boolean; mensaje: string } | null;
@@ -771,14 +771,33 @@ export type CruceSigmaVentas = {
   /** Nombre en la app de cada cliente de Sigma (código de 6 dígitos → nombre). */
   nombreCliente: Record<string, string>;
   cobradas: number;
+  /** Filas a las que se les puso la FC sola porque la OC figura en la observación de la factura de Sigma. */
+  asociadas: number;
   error?: string;
 };
 
+// Nombre de cada artículo de Sigma (ej. BTL1 → ACTIVACIONES): cambian poco, se guardan mientras dure el servidor.
+const articulosSigma = new Map<string, string>();
+async function nombresArticulos(facturas: FacturaVentaSigma[]): Promise<Map<string, string>> {
+  const faltan = [...new Set(facturas.flatMap((f) => (f.items ?? []).map((i) => i.articuloId.trim())))].filter((id) => id && !articulosSigma.has(id));
+  await Promise.all(
+    faltan.slice(0, 40).map(async (id) => {
+      try {
+        const a = await sigmaRequest<{ id: string; descripcion: string }[]>("ExportArticulos", { query: { id } });
+        articulosSigma.set(id, a?.[0]?.descripcion?.trim() || id);
+      } catch {
+        /* sin nombre: se muestra el código */
+      }
+    }),
+  );
+  return articulosSigma;
+}
+
 export async function cruzarSigmaVentas(): Promise<CruceSigmaVentas> {
   const supabase = await db();
-  const vacio: CruceSigmaVentas = { sugerencias: {}, libres: [], clienteDeFila: {}, nombreCliente: {}, cobradas: 0 };
+  const vacio: CruceSigmaVentas = { sugerencias: {}, libres: [], clienteDeFila: {}, nombreCliente: {}, cobradas: 0, asociadas: 0 };
   const [{ data, error: e }, { data: clientes }] = await Promise.all([
-    supabase.from("presupuesto_facturas").select("id, importe_neto, fc_numero, pagada, presupuestos!inner(estado, eliminado_at, clientes(sigma_cliente_id))"),
+    supabase.from("presupuesto_facturas").select("id, presupuesto_id, importe_neto, oc_numero, fc_numero, pagada, presupuestos!inner(estado, eliminado_at, clientes(sigma_cliente_id))"),
     supabase.from("clientes").select("nombre, sigma_cliente_id").not("sigma_cliente_id", "is", null),
   ]);
   if (e) return { ...vacio, error: e.message };
@@ -796,17 +815,38 @@ export async function cruzarSigmaVentas(): Promise<CruceSigmaVentas> {
       importe: Number(f.importe_neto),
       fc: (f.fc_numero as string | null) ?? null,
       pagada: !!f.pagada,
+      oc: (f.oc_numero as string | null) ?? null,
     }));
+  const presupuestoDe = new Map((data ?? []).map((f) => [f.id as string, f.presupuesto_id as string]));
   const clienteDeFila = Object.fromEntries(filas.map((f) => [f.id, seis(f.clienteSigma)]));
   if (!filas.some((f) => !f.pagada)) return { ...vacio, clienteDeFila, nombreCliente };
   let facturas: FacturaVentaSigma[];
   try {
-    facturas = (await sigmaRequest<FacturaVentaSigma[]>("ExportFacturas", { query: { dde: diasAtras(400), hta: hoy(), empresa: "0001" } })) ?? [];
+    facturas = (await sigmaRequest<FacturaVentaSigma[]>("ExportFacturas", { query: { dde: diasAtras(400), hta: hoy(), empresa: "0001", items: "S" } })) ?? [];
   } catch (err) {
     return { ...vacio, clienteDeFila, nombreCliente, error: (err as Error).message };
   }
+  // La OC escrita en la observación de la factura de Sigma: si hay una sola, la FC se pone sola.
+  let asociadas = 0;
+  const tocados = new Set<string>();
+  for (const a of asociarPorOc(filas, facturas)) {
+    const u = await supabase.from("presupuesto_facturas").update({ fc_numero: a.fc, fecha_fc: a.fecha }).eq("id", a.id).or("fc_numero.is.null,fc_numero.eq.").select("id");
+    if (u.error || !u.data?.length) continue;
+    const fila = filas.find((x) => x.id === a.id);
+    if (fila) fila.fc = a.fc;
+    await propagarASumadas(supabase, a.id);
+    const pid = presupuestoDe.get(a.id);
+    if (pid) tocados.add(pid);
+    asociadas++;
+  }
+  for (const pid of tocados) await sincronizarFacturado(supabase, pid);
+  if (asociadas) {
+    revalidatePath("/facturacion");
+    revalidatePath("/presupuestos");
+    revalidatePath("/pendientes");
+  }
   const sugerencias = sugerirFc(filas, facturas);
-  const libres = libresSigma(filas, facturas);
+  const libres = libresSigma(filas, facturas, await nombresArticulos(facturas));
 
   // Cobranzas: la fecha sale del recibo de Sigma.
   const posibles = cobradasEnSigma(filas, facturas, new Map());
@@ -832,7 +872,7 @@ export async function cruzarSigmaVentas(): Promise<CruceSigmaVentas> {
       revalidatePath("/panel");
     }
   }
-  return { sugerencias, libres, clienteDeFila, nombreCliente, cobradas };
+  return { sugerencias, libres, clienteDeFila, nombreCliente, cobradas, asociadas };
 }
 
 /**

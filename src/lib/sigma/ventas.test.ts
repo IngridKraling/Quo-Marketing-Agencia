@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cobradasEnSigma, libresSigma, numeroDeFc, sugerirFc, textoFc, type FacturaVentaSigma } from "./ventas";
+import { asociarPorOc, detalleFactura, cobradasEnSigma, libresSigma, mencionaOc, numeroDeFc, sugerirFc, textoFc, type FacturaVentaSigma } from "./ventas";
 
 const fs = (x: Partial<FacturaVentaSigma>): FacturaVentaSigma => ({
   id: 1, fecha: "2026-12-10", comprobanteCodigo: "FA5", comprobanteNumero: "00001384", comprobanteTipo: "F", letra: "A", empresa: "0001",
@@ -56,5 +56,23 @@ describe("cruce con Sigma", () => {
       fs({ id: 4, comprobanteNumero: "1393", estado: "anulada" }),
     ]);
     expect(r.map((x) => [x.sigmaId, x.pagada])).toEqual([[3, true]]);
+  });
+  it("OC en la observación de Sigma", () => {
+    expect(mencionaOc("OC 4500-123456 campaña verano", "4500123456")).toBe(true);
+    expect(mencionaOc("OC 45001234567", "4500123456")).toBe(false);
+    expect(mencionaOc("OC 12", "12")).toBe(false);
+    const filas = [
+      { id: "a", clienteSigma: "9999", importe: 5, fc: null, pagada: false, oc: "4500123456" },
+      { id: "b", clienteSigma: "7007", importe: 5, fc: null, pagada: false, oc: "777777" },
+      { id: "c", clienteSigma: "7007", importe: 5, fc: null, pagada: false, oc: "777777" }, // OC dividida: no se asocia sola
+    ];
+    const facturas = [fs({ id: 1, comprobanteNumero: "1400", observacion: "OC 4500123456" }), fs({ id: 2, comprobanteNumero: "1401", observacion: "OC 777777" })];
+    expect(asociarPorOc(filas, facturas)).toEqual([{ id: "a", fc: "FA A 0001-00001400", fecha: facturas[0].fecha }]);
+    expect(sugerirFc(filas, facturas).b?.[0]).toMatchObject({ sigmaId: 2, porOc: true });
+  });
+  it("detalle: artículos y observación", () => {
+    const art = new Map([["BTL1", "ACTIVACIONES"], ["FEE", "FEE MENSUAL AGENCIA"]]);
+    expect(detalleFactura({ items: [{ articuloId: "BTL1 " }, { articuloId: "FEE" }, { articuloId: "BTL1" }], observacion: "OC 4500123456" }, art)).toBe("ACTIVACIONES · FEE MENSUAL AGENCIA — OC 4500123456");
+    expect(detalleFactura({ items: null, observacion: null }, art)).toBe("");
   });
 });

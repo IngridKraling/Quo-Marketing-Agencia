@@ -47,13 +47,18 @@ export function SugerenciaFc({ filaId, importe, sigma, alUsar }: { filaId: strin
   if (!d || !(filaId in d.clienteDeFila)) return null;
   const cliente = d.clienteDeFila[filaId];
   const coinciden = new Set((d.sugerencias[filaId] ?? []).map((s) => s.sigmaId));
+  const porOc = new Set((d.sugerencias[filaId] ?? []).filter((s) => s.porOc).map((s) => s.sigmaId));
   const parecido = (monto: number) => importe != null && importe > 0 && Math.abs(monto - importe) <= toleranciaNeto(importe);
   const q = busca.trim().toLowerCase();
   const qNum = q.replace(/[.$\s]/g, "").replace(",", ".");
   const lista = d.libres
-    .filter((f) => todos || !cliente || f.clienteId === cliente)
-    .filter((f) => !q || f.fc.toLowerCase().includes(q) || (qNum && String(f.subtotal).includes(qNum)) || (d.nombreCliente[f.clienteId] ?? "").toLowerCase().includes(q))
-    .sort((a, b) => Number(coinciden.has(b.sigmaId) || parecido(b.subtotal)) - Number(coinciden.has(a.sigmaId) || parecido(a.subtotal)))
+    .filter((f) => todos || !cliente || f.clienteId === cliente || porOc.has(f.sigmaId))
+    .filter((f) => !q || f.fc.toLowerCase().includes(q) || (qNum && String(f.subtotal).includes(qNum)) || (d.nombreCliente[f.clienteId] ?? "").toLowerCase().includes(q) || f.detalle.toLowerCase().includes(q))
+    .sort(
+      (a, b) =>
+        Number(porOc.has(b.sigmaId)) - Number(porOc.has(a.sigmaId)) ||
+        Number(coinciden.has(b.sigmaId) || parecido(b.subtotal)) - Number(coinciden.has(a.sigmaId) || parecido(a.subtotal)),
+    )
     .slice(0, 50);
 
   const usar = (fc: string, f: string) =>
@@ -89,7 +94,7 @@ export function SugerenciaFc({ filaId, importe, sigma, alUsar }: { filaId: strin
               Todos los clientes
             </button>
           </div>
-          <input className="input mb-1.5 w-full text-xs" placeholder="Buscar por número, monto o cliente…" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <input className="input mb-1.5 w-full text-xs" placeholder="Buscar por número, monto, cliente o detalle…" value={busca} onChange={(e) => setBusca(e.target.value)} />
           <div className="max-h-72 space-y-1 overflow-y-auto">
             {lista.map((f) => {
               const ok = coinciden.has(f.sigmaId) || parecido(f.subtotal);
@@ -97,7 +102,8 @@ export function SugerenciaFc({ filaId, importe, sigma, alUsar }: { filaId: strin
                 <div key={f.sigmaId} className={`flex items-center justify-between gap-2 rounded-md px-2 py-1.5 ${ok ? "border border-emerald-300 bg-emerald-50" : "odd:bg-zinc-50"}`}>
                   <span>
                     <b>{f.fc}</b> · {fecha(f.fecha)} · neto {pesos(f.subtotal)}
-                    {ok && <span className="ml-1 whitespace-nowrap rounded-full bg-emerald-600 px-1.5 py-px text-[10px] font-semibold text-white">coincide el monto</span>}
+                    {ok && <span className="ml-1 whitespace-nowrap rounded-full bg-emerald-600 px-1.5 py-px text-[10px] font-semibold text-white">{porOc.has(f.sigmaId) ? "coincide la OC" : "coincide el monto"}</span>}
+                    {f.detalle && <span className="block text-zinc-700">{f.detalle}</span>}
                     <span className="block text-zinc-500">
                       {f.pagada ? "Pagada en Sigma" : "Impaga"}
                       {(todos || !cliente) && ` · ${d.nombreCliente[f.clienteId] ?? `cliente ${f.clienteId}`}`}
