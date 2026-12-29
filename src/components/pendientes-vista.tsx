@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useState, useTransition, type ReactNode } from "react";
-import { cambiarEstado, cruzarSigmaVentas, marcarCobrada, marcarCuotaPagada, marcarFcEnviada, registrarPedidoOC, usarFcSigma } from "@/app/actions";
+import { cambiarEstado, cruzarSigmaCompras, cruzarSigmaVentas, marcarCobrada, marcarCuotaPagada, marcarFcEnviada, registrarPedidoOC, usarFcSigma } from "@/app/actions";
 import type { Sugerencia } from "@/lib/sigma/ventas";
 import { fecha, pesos } from "@/lib/formato";
 import { alfabetico } from "@/lib/opciones";
@@ -100,11 +100,11 @@ export function PendientesVista({ pptos, facturas, compras = [], hoy }: { pptos:
   const [sigma, setSigma] = useState<{ cargando: boolean; sugerencias: Record<string, Sugerencia[]>; error?: string; cobradas?: number }>({ cargando: true, sugerencias: {} });
   useEffect(() => {
     let vivo = true;
-    cruzarSigmaVentas()
-      .then((res) => {
+    Promise.all([cruzarSigmaVentas(), cruzarSigmaCompras().catch(() => ({ pagadas: 0 }))])
+      .then(([res, compras]) => {
         if (!vivo) return;
         setSigma({ cargando: false, sugerencias: res.sugerencias, error: res.error, cobradas: res.cobradas });
-        if (res.cobradas) router.refresh();
+        if (res.cobradas || compras.pagadas) router.refresh();
       })
       .catch((e) => vivo && setSigma({ cargando: false, sugerencias: {}, error: e instanceof Error ? e.message : String(e) }));
     return () => {
