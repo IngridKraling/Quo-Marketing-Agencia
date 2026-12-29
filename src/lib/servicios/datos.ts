@@ -34,7 +34,7 @@ export type Catalogo = {
   proveedores: ProveedorRubros[];
   /** conEvento = false: el área no hace eventos (Trade) y no muestra "Fecha del evento". */
   areas: (Opcion & { conEvento: boolean })[];
-  clientes: Opcion[];
+  clientes: (Opcion & { codigo?: string | null })[];
   marcas: Marca[];
   responsables: string[];
   /** Emisoras y soportes de los proveedores activos (se cargan en Proveedores). */
@@ -105,7 +105,7 @@ export async function catalogo(): Promise<Catalogo> {
     supabase.from("conceptos").select("*, proveedores(nombre)").eq("activo", true).order("nombre"),
     supabase.from("proveedores").select("nombre, proveedor_rubros(rubro_id)").eq("activo", true).order("nombre"),
     supabase.from("areas").select("id, nombre, con_evento").eq("activo", true).order("orden"),
-    supabase.from("clientes").select("id, nombre").eq("activo", true).order("nombre"),
+    supabase.from("clientes").select("id, nombre, codigo").eq("activo", true).order("nombre"),
     supabase.from("marcas").select("cliente_id, nombre").eq("activo", true).order("nombre"),
     supabase.from("responsables").select("nombre").eq("activo", true).order("nombre"),
     supabase.from("proveedor_medios").select("id, clase, nombre, tipo, provincia, medida, proveedores(nombre, activo)"),

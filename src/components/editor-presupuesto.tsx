@@ -200,7 +200,10 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
   // Marcas del cliente elegido. Si el valor guardado ya no está en la lista (dato viejo o marca desactivada), se agrega para no perderlo.
   // "OTROS" va siempre al final.
   const marcas = marcasDelCliente(cat.marcas, p.cliente_id);
-  const opcionesMarca = p.marca && !marcas.includes(p.marca) ? [p.marca, ...marcas] : marcas;
+  const opcionesMarca = marcas;
+  // Solo los clientes de la agencia: los que tienen código (el que va en el ID, ej. BTL-CCU-001). Los demás de Sigma
+  // son del otro negocio; si falta uno, se le pone código en Catálogo → Clientes.
+  const clientesAgencia = cat.clientes.filter((c) => c.codigo || c.id === p.cliente_id).map((c) => ({ valor: c.id, texto: c.nombre }));
   const opcionesResponsable = p.responsable && !cat.responsables.includes(p.responsable) ? [p.responsable, ...cat.responsables] : cat.responsables;
 
   // Presupuesto nuevo: al elegir el área se cargan sus conceptos "por defecto" (Conceptos → Por defecto en).
@@ -373,16 +376,29 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
           {/* Aprobado: todo bloqueado menos el nombre, que se puede cambiar con su propio Guardar. */}
           <fieldset className="card grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <label className="text-sm">Cliente
-              <select className="input mt-1" value={p.cliente_id ?? ""} onChange={(e) => cambiarCliente(e.target.value || null)} disabled={!!p.id}>
-                <option value="">— Elegir —</option>
-                {cat.clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-              </select>
+              <div className="mt-1">
+                <SelectorBuscable
+                  etiqueta="Cliente"
+                  placeholder="Escribí para buscar"
+                  valor={p.cliente_id ?? null}
+                  disabled={!!p.id}
+                  opciones={clientesAgencia}
+                  onCambio={cambiarCliente}
+                />
+              </div>
             </label>
             <label className="text-sm">Marca / cliente real
-              <select className="input mt-1" value={p.marca ?? ""} onChange={(e) => set("marca", e.target.value || null)} disabled={congelado || !p.cliente_id}>
-                <option value="">{p.cliente_id ? "— Elegir —" : "— Elegí primero el cliente —"}</option>
-                {opcionesMarca.map((m) => <option key={m} value={m}>{m}</option>)}
-              </select>
+              {/* Se elige de las marcas del cliente o se escribe a mano (si el cliente no tiene, o es otra). */}
+              <input
+                className="input mt-1"
+                list="lista-marcas-cliente"
+                value={p.marca ?? ""}
+                onChange={(e) => set("marca", e.target.value.trimStart() || null)}
+                onBlur={(e) => set("marca", e.target.value.trim() || null)}
+                disabled={congelado || !p.cliente_id}
+                placeholder={!p.cliente_id ? "— Elegí primero el cliente —" : opcionesMarca.length ? "Elegí o escribí la marca" : "Escribí la marca"}
+              />
+              <datalist id="lista-marcas-cliente">{opcionesMarca.map((m) => <option key={m} value={m} />)}</datalist>
             </label>
             <label className="text-sm">Área
               <select className="input mt-1" value={p.area_id ?? ""} onChange={(e) => cambiarArea(e.target.value || null)} disabled={!!p.id}>
@@ -466,10 +482,11 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                       type="date"
                       disabled={congelado || !p.fecha_evento}
                       aria-label="Último día del evento"
-                      title="Si dura varios días, el último. Si es un solo día, dejalo vacío."
+                      title="Si dura varios días, cambiala por el último día. Si es un solo día, dejala igual que la de inicio."
                       className="input min-w-0"
                       min={p.fecha_evento ?? PRIMER_DIA}
-                      value={p.fecha_evento_hasta ?? ""}
+                      // Un solo día: muestra la misma fecha de inicio (en la base queda vacío).
+                      value={p.fecha_evento_hasta ?? p.fecha_evento ?? ""}
                       onChange={(e) => set("fecha_evento_hasta", e.target.value && p.fecha_evento && e.target.value > p.fecha_evento ? e.target.value : null)}
                     />
                   </div>
