@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectorBuscable } from "@/components/selector-buscable";
 import { buscarSoporte, descripcionSoporte } from "@/lib/medios-proveedor";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
@@ -237,6 +238,19 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
   const rubrosOrdenados = [...rubrosConLineas, ...cat.rubros.filter((r) => !rubrosConLineas.includes(r))];
   const resumen = resumenPresupuesto(p.lineas.map(aLineaV), rubrosOrdenados, params);
   const ordenes = p.lineas.filter((l) => l.orden_publicidad);
+  // Proveedor de la orden: el de todas sus emisoras ("" = ninguno todavía, null = hay distintos).
+  const provsOrden = [...new Set(ordenes.flatMap((l) => l.orden_publicidad!.medios.map((m) => (m.proveedor ?? "").trim())).filter(Boolean))];
+  const proveedorOrden = provsOrden.length === 0 ? "" : provsOrden.length === 1 ? provsOrden[0] : null;
+  const nombresProv = [...new Set(cat.proveedores.map((x) => x.nombre.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+  if (proveedorOrden && !nombresProv.includes(proveedorOrden)) nombresProv.unshift(proveedorOrden);
+  const opcionesProveedorOrden = nombresProv.map((n) => ({ valor: n, texto: n }));
+  const ponerProveedorOrden = (proveedor: string) =>
+    setP((prev) => ({
+      ...prev,
+      lineas: prev.lineas.map((l) =>
+        l.orden_publicidad ? { ...l, proveedor, orden_publicidad: { ...l.orden_publicidad, medios: l.orden_publicidad.medios.map((m) => ({ ...m, proveedor })) } } : l,
+      ),
+    }));
   // Presupuesto que es solo una orden de publicidad (las demás líneas, si hay, están vacías): el Resumen toma el
   // formato del de la orden, sin markup por tramo ni resumen por rubro.
   const soloOrdenes = ordenes.length > 0 && p.lineas.every((l) => l.orden_publicidad || (!l.concepto.trim() && l.precio_unitario == null && l.cotizacion_total == null));
@@ -484,6 +498,23 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                 {opcionesResponsable.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
             </label>
+            {/* Orden de publicidad: una orden es de un proveedor (razón social de Sigma), para todas sus emisoras. */}
+            {ordenes.length > 0 && (
+              <div className="text-sm">
+                <span>Proveedor de la orden</span>
+                <div className="mt-1">
+                  <SelectorBuscable
+                    etiqueta="Proveedor de la orden"
+                    placeholder={proveedorOrden === null ? "Hay varios: elegí uno para todos" : "Escribí para buscar (de Sigma)"}
+                    valor={proveedorOrden || null}
+                    disabled={congelado}
+                    opciones={opcionesProveedorOrden}
+                    onCambio={(v) => v && ponerProveedorOrden(v)}
+                  />
+                </div>
+                <span className="mt-1 block text-xs text-zinc-500">Vale para todas las emisoras de la orden y sale en el Excel del proveedor.</span>
+              </div>
+            )}
             <div className="text-sm sm:col-span-2">
               <span className="text-zinc-500">ID: </span>
               <b>{codigo ?? "se asigna al guardar"}</b>
