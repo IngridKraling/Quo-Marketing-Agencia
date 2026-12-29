@@ -19,6 +19,10 @@ export type FacturaVentaSigma = {
   subtotal: number;
   totalComprobante: number;
   estado: string; // impaga / pagada / anulada
+  /** Observación de la factura: ahí se escribe la OC del cliente (ej. «OC 4500123456»). */
+  observacion?: string | null;
+  /** Solo con items=S: los artículos facturados (Sigma no devuelve el texto libre de cada renglón). */
+  items?: { articuloId: string; cantidad?: number; precioUnitario?: number }[] | null;
 };
 
 /** Facturas de la agencia: empresa 0001, comprobantes FA5 / FAC5 (los demás códigos son del otro negocio). */
@@ -42,10 +46,28 @@ export const toleranciaNeto = (importe: number) => Math.max(1, Math.abs(importe)
 
 const mismoCliente = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.trim().padStart(6, "0") === b.trim().padStart(6, "0");
 
-export type FilaCruce = { id: string; clienteSigma: string | null; importe: number; fc: string | null; pagada: boolean };
-export type Sugerencia = { sigmaId: number; fc: string; fecha: string; subtotal: number };
+export type FilaCruce = { id: string; clienteSigma: string | null; importe: number; fc: string | null; pagada: boolean; oc?: string | null };
+export type Sugerencia = { sigmaId: number; fc: string; fecha: string; subtotal: number; porOc?: boolean };
+
+/** Solo los dígitos de una OC («OC 4500-123456» → «4500123456»); las de menos de 4 dígitos no se usan para cruzar. */
+const digitosOc = (oc: string | null | undefined) => {
+  const d = (oc ?? "").replace(/\D/g, "");
+  return d.length >= 4 ? d : null;
+};
+/** ¿La observación de la factura de Sigma menciona esa OC? (como número suelto, no dentro de otro más largo) */
+export function mencionaOc(observacion: string | null | undefined, oc: string | null | undefined): boolean {
+  const d = digitosOc(oc);
+  if (!d || !observacion) return false;
+  return (observacion.match(/\d[\d.\-/ ]*\d|\d/g) ?? []).some((n) => n.replace(/\D/g, "") === d);
+}
 /** Factura de Sigma que todavía no está anotada en ninguna fila (para «Buscar en Sigma»). */
-export type LibreSigma = Sugerencia & { clienteId: string; pagada: boolean };
+export type LibreSigma = Sugerencia & { clienteId: string; pagada: boolean; detalle: string };
+
+/** Lo que dice la factura: los artículos (ej. «ACTIVACIONES · FEE MENSUAL AGENCIA») y la observación. */
+export function detalleFactura(f: Pick<FacturaVentaSigma, "items" | "observacion">, articulos: Map<string, string>): string {
+  const nombres = [...new Set((f.items ?? []).map((i) => articulos.get(i.articuloId.trim()) ?? i.articuloId.trim()).filter(Boolean))];
+  return [nombres.join(" · "), (f.observacion ?? "").trim()].filter(Boolean).join(" — ");
+}
 
 const sinEspacios = (t: string) => t.replace(/\s+/g, "").toUpperCase();
 /** ¿Esa FC de Sigma ya está anotada en alguna fila? (mismo cliente y número, o el mismo texto de FC). */
@@ -57,11 +79,11 @@ const yaUsada = (filas: FilaCruce[], f: FacturaVentaSigma) =>
   );
 
 /** Las FC de la agencia en Sigma que no están en ninguna fila: las más nuevas primero. */
-export function libresSigma(filas: FilaCruce[], facturas: FacturaVentaSigma[]): LibreSigma[] {
+export function libresSigma(filas: FilaCruce[], facturas: FacturaVentaSigma[], articulos: Map<string, string> = new Map()): LibreSigma[] {
   return facturas
     .filter((f) => esDeLaAgencia(f) && f.estado !== "anulada" && !yaUsada(filas, f))
     .sort((a, b) => b.fecha.localeCompare(a.fecha) || Number(b.comprobanteNumero) - Number(a.comprobanteNumero))
-    .map((f) => ({ sigmaId: f.id, fc: textoFc(f), fecha: f.fecha, subtotal: Number(f.subtotal), clienteId: f.clienteId.trim().padStart(6, "0"), pagada: f.estado === "pagada" }));
+    .map((f) => ({ sigmaId: f.id, fc: textoFc(f), fecha: f.fecha, subtotal: Number(f.subtotal), clienteId: f.clienteId.trim().padStart(6, "0"), pagada: f.estado === "pagada", detalle: detalleFactura(f, articulos) }));
 }
 
 /** Facturas de Sigma que pueden ser la FC de cada fila sin FC. */
@@ -71,13 +93,34 @@ export function sugerirFc(filas: FilaCruce[], facturas: FacturaVentaSigma[]): Re
   const libres = agencia.filter((f) => !yaUsada(filas, f));
   const res: Record<string, Sugerencia[]> = {};
   for (const x of filas) {
-    if (x.fc?.trim() || !x.clienteSigma || !(x.importe > 0)) continue;
+    if (x.fc?.trim()) continue;
     const c = libres
-      .filter((f) => mismoCliente(x.clienteSigma, f.clienteId) && Math.abs(Number(f.subtotal) - x.importe) <= toleranciaNeto(x.importe))
-      // Primero la de monto más parecido; a igual monto, la más nueva.
-      .sort((a, b) => Math.abs(Number(a.subtotal) - x.importe) - Math.abs(Number(b.subtotal) - x.importe) || b.fecha.localeCompare(a.fecha))
-      .map((f) => ({ sigmaId: f.id, fc: textoFc(f), fecha: f.fecha, subtotal: Number(f.subtotal) }));
+      .filter((f) => mencionaOc(f.observacion, x.oc) || (!!x.clienteSigma && x.importe > 0 && mismoCliente(x.clienteSigma, f.clienteId) && Math.abs(Number(f.subtotal) - x.importe) <= toleranciaNeto(x.importe)))
+      // Primero las que dicen la OC; después la de monto más parecido; a igual monto, la más nueva.
+      .sort(
+        (a, b) =>
+          Number(mencionaOc(b.observacion, x.oc)) - Number(mencionaOc(a.observacion, x.oc)) ||
+          Math.abs(Number(a.subtotal) - x.importe) - Math.abs(Number(b.subtotal) - x.importe) ||
+          b.fecha.localeCompare(a.fecha),
+      )
+      .map((f) => ({ sigmaId: f.id, fc: textoFc(f), fecha: f.fecha, subtotal: Number(f.subtotal), ...(mencionaOc(f.observacion, x.oc) ? { porOc: true } : {}) }));
     if (c.length) res[x.id] = c;
+  }
+  return res;
+}
+
+/**
+ * Asociación automática por OC: si la OC de una fila sin FC aparece en la observación de UNA sola FC libre de Sigma,
+ * y ninguna otra fila sin FC tiene esa OC (una OC dividida en partes no se asocia sola), esa FC es de la fila.
+ */
+export function asociarPorOc(filas: FilaCruce[], facturas: FacturaVentaSigma[]): { id: string; fc: string; fecha: string }[] {
+  const libres = facturas.filter((f) => esDeLaAgencia(f) && f.estado !== "anulada" && !yaUsada(filas, f));
+  const sinFc = filas.filter((x) => !x.fc?.trim() && digitosOc(x.oc));
+  const res: { id: string; fc: string; fecha: string }[] = [];
+  for (const x of sinFc) {
+    if (sinFc.filter((y) => digitosOc(y.oc) === digitosOc(x.oc)).length > 1) continue;
+    const f = libres.filter((f) => mencionaOc(f.observacion, x.oc));
+    if (f.length === 1) res.push({ id: x.id, fc: textoFc(f[0]), fecha: f[0].fecha });
   }
   return res;
 }
