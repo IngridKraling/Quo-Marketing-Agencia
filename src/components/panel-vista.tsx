@@ -218,12 +218,12 @@ export function PanelVista({
                   <dd className={`text-right font-medium tabular-nums ${pa.sinRespuesta ? "text-red-700" : ""}`}>{pa.sinRespuesta}</dd>
                   <dt className="text-zinc-500">Tasa de aprobación</dt><dd className="text-right font-medium tabular-nums">{pct(pa.tasa.pct)}</dd>
                   <dt className="text-zinc-500">Costo real</dt><dd className="text-right font-medium tabular-nums">{!pa.venta ? "—" : pesos(pa.costoReal)}</dd>
-                  <dt className="text-zinc-500">Contribución</dt><dd className="text-right font-medium tabular-nums">{!pa.venta ? "—" : pesos(pa.contribucionReal)}</dd>
+                  <dt className="text-zinc-500">Contribución</dt><dd className={`text-right font-semibold tabular-nums ${!pa.venta ? "" : pa.contribucionReal < 0 || (pa.margenRealPct ?? 0) < MARGEN_BAJO * 100 ? "text-red-700" : "text-green-700"}`}>{!pa.venta ? "—" : pesos(pa.contribucionReal)}</dd>
                   {a.id === agenciaId && !cliente && (
                     <><dt className="text-zinc-500">Gastos generales</dt><dd className="text-right font-medium tabular-nums">{pesos(gastosDelMes(gastos, mes))}</dd></>
                   )}
                   <dt className="text-zinc-500">Margen presupuestado</dt><dd className="text-right font-medium tabular-nums">{pct(pa.margenPct)}</dd>
-                  <dt className="text-zinc-500">Margen real</dt><dd className="text-right font-medium tabular-nums">{pct(pa.margenRealPct)}</dd>
+                  <dt className="text-zinc-500">Margen real</dt><dd className={`text-right font-semibold tabular-nums ${cero || pa.margenRealPct == null || !pa.venta ? "" : pa.margenRealPct < MARGEN_BAJO * 100 ? "text-red-700" : "text-green-700"}`}>{pct(pa.margenRealPct)}</dd>
                 </dl>
               </div>
               );
@@ -445,23 +445,40 @@ function Nivel2({ d, mes }: { d: Panel2; mes: string }) {
   );
 }
 
-function Tarjeta({ titulo, valor, detalle, alerta, href }: { titulo: string; valor: string; detalle: React.ReactNode; alerta?: boolean; href?: string }) {
+type Tono = "verde" | "rojo";
+
+/** Tarjeta del panel. tono: verde (bueno) o rojo (malo) la pinta llena, como una alarma. */
+function Tarjeta({ titulo, valor, detalle, alerta, href, tono, icono, grande }: { titulo: string; valor: string; detalle: React.ReactNode; alerta?: boolean; href?: string; tono?: Tono; icono?: string; grande?: boolean }) {
   const contenido = (
     <>
-      <p className="flex items-baseline justify-between gap-2 text-xs font-medium text-zinc-500">
+      <p className={`flex items-baseline justify-between gap-2 text-xs font-medium ${tono ? "text-white/85" : "text-zinc-500"}`}>
         {titulo}
-        {href && <span className="shrink-0 underline group-hover:text-zinc-900">Ver →</span>}
+        {href && <span className="shrink-0 underline group-hover:opacity-100">Ver →</span>}
+        {!href && icono && <span className="text-xl leading-none text-white" aria-hidden>{icono}</span>}
       </p>
-      <p className={`mt-0.5 text-2xl font-bold tabular-nums ${alerta ? "text-red-700" : ""}`}>{valor}</p>
-      <p className="mt-0.5 text-xs text-zinc-500">{detalle}</p>
+      <p className={`mt-0.5 whitespace-nowrap font-bold tabular-nums ${grande ? "text-3xl" : "text-2xl"} ${tono ? "text-white" : alerta ? "text-red-700" : ""}`}>{valor}</p>
+      <p className={`mt-0.5 text-xs ${tono ? "text-white/85" : "text-zinc-500"}`}>{detalle}</p>
     </>
   );
-  const clase = `card ${alerta ? "border-red-300" : ""}`;
+  const clase = tono === "verde"
+    ? "card border-green-600 bg-green-600 shadow-lg shadow-green-600/30"
+    : tono === "rojo"
+      ? "card border-red-600 bg-red-600 shadow-lg shadow-red-600/30"
+      : `card ${alerta ? "border-red-300" : ""}`;
   // Con link, toda la tarjeta lleva a la lista con esos mismos filtros.
   return href ? (
     <Link href={href} className={`${clase} group block transition hover:border-zinc-400 hover:shadow-sm`}>{contenido}</Link>
   ) : (
     <div className={clase}>{contenido}</div>
+  );
+}
+
+/** Cartelito "▲ 18 %" verde o "▼ 6 %" rojo. */
+function Cambio({ v, sufijo = "%" }: { v: number; sufijo?: string }) {
+  return (
+    <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold ${v >= 0 ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"}`}>
+      {v >= 0 ? "▲" : "▼"} {decimal(Math.abs(v))} {sufijo}
+    </span>
   );
 }
 
@@ -471,7 +488,7 @@ function VsAnterior({ actual, anterior, mes }: { actual: number; anterior: numbe
   if (v == null) return <>Sin datos de {nombreMes(mes)} para comparar</>;
   return (
     <>
-      <span className={v >= 0 ? "font-semibold text-green-700" : "font-semibold text-red-700"}>{v >= 0 ? "▲" : "▼"} {decimal(Math.abs(v))} %</span> vs. {nombreMes(mes)} ({pesos(anterior)})
+      <Cambio v={v} /> vs. {nombreMes(mes)} ({pesos(anterior)})
     </>
   );
 }
@@ -497,7 +514,7 @@ function Numeros({ panel, anterior, titulo, mes, base, filtros }: { panel: Panel
             <>
               {panel.cantidad} {panel.cantidad === 1 ? "presupuesto" : "presupuestos"}
               {v != null && (
-                <> · <span className={v >= 0 ? "font-semibold text-green-700" : "font-semibold text-red-700"}>{v >= 0 ? "▲" : "▼"} {decimal(Math.abs(v))} %</span> vs. el mes anterior</>
+                <> · <Cambio v={v} /> vs. el mes anterior</>
               )}
               {anterior && <><br /><VsAnterior actual={panel.venta} anterior={anterior.venta} mes={anterior.mes} /></>}
               {base === "eje" && panel.sinFecha > 0 && <> · {panel.sinFecha} aprobados sin fecha de evento/certificación</>}
@@ -709,15 +726,17 @@ const esAgencia = (a: { nombre: string }) => a.nombre.trim().toLowerCase() === "
 const MARGEN_BAJO = 0.15;
 
 /** "+1,8 pp" en verde o "−0,6 pp" en rojo. */
-function Puntos({ real, ppto }: { real: number | null; ppto: number | null }) {
+function Puntos({ real, ppto, sobreColor }: { real: number | null; ppto: number | null; sobreColor?: boolean }) {
   if (real == null || ppto == null || Math.abs(real - ppto) < 0.05) return null;
   const d = real - ppto;
-  return <span className={d > 0 ? "text-green-700" : "text-red-700"}>{d > 0 ? "+" : "−"}{decimal(Math.abs(d))} pp</span>;
+  return <span className={sobreColor ? "font-bold text-white" : d > 0 ? "text-green-700" : "text-red-700"}>{d > 0 ? "+" : "−"}{decimal(Math.abs(d))} pp</span>;
 }
 
 /** Rentabilidad del mes: costo real (facturas de compra), contribución y, si corresponde, gastos de Agencia y resultado. */
 function Rentabilidad({ panel, mes, gastos, agencia }: { panel: Panel; mes: string; gastos: number | null; agencia: boolean }) {
   const resultado = redondear(panel.contribucionReal - (gastos ?? 0));
+  // Contribución: verde si el margen real es bueno; roja si es negativa o queda por debajo del mínimo.
+  const tonoContrib: Tono | undefined = !panel.venta ? undefined : panel.contribucionReal < 0 || (panel.margenRealPct ?? 0) < MARGEN_BAJO * 100 ? "rojo" : "verde";
   return (
     <section aria-label="Rentabilidad del mes">
       <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Rentabilidad del mes · {nombreMes(mes)}</h2>
@@ -730,11 +749,13 @@ function Rentabilidad({ panel, mes, gastos, agencia }: { panel: Panel; mes: stri
         <Tarjeta
           titulo="Contribución"
           valor={pesos(panel.contribucionReal)}
+          tono={tonoContrib}
+          icono={tonoContrib === "verde" ? "▲" : tonoContrib === "rojo" ? "▼" : undefined}
           detalle={
             <>
               venta − costo real − impuestos · margen real <b>{porcentaje(panel.margenRealPct)}</b>{" "}
               {panel.margenRealPct != null && panel.margenPct != null && Math.abs(panel.margenRealPct - panel.margenPct) >= 0.05 && (
-                <>(<Puntos real={panel.margenRealPct} ppto={panel.margenPct} /> vs. presupuestado)</>
+                <>(<Puntos real={panel.margenRealPct} ppto={panel.margenPct} sobreColor={!!tonoContrib} /> vs. presupuestado)</>
               )}
             </>
           }
@@ -742,11 +763,14 @@ function Rentabilidad({ panel, mes, gastos, agencia }: { panel: Panel; mes: stri
         {gastos != null && (
           <>
             <Tarjeta titulo="Gastos generales de Agencia" valor={pesos(gastos)} detalle="compras de Agencia que no son de ningún presupuesto" />
-            <div className={`card ${resultado >= 0 ? "border-green-600" : "border-red-300"}`}>
-              <p className="text-xs font-medium text-zinc-500">{agencia ? "Resultado de Agencia" : "Resultado del mes"}</p>
-              <p className={`mt-0.5 text-2xl font-bold tabular-nums ${resultado >= 0 ? "text-green-700" : "text-red-700"}`}>{pesos(resultado)}</p>
-              <p className="mt-0.5 text-xs text-zinc-500">contribución − gastos generales de Agencia</p>
-            </div>
+            <Tarjeta
+              titulo={(agencia ? "Resultado de Agencia" : "Resultado del mes").toUpperCase()}
+              valor={pesos(resultado)}
+              grande
+              tono={resultado >= 0 ? "verde" : "rojo"}
+              icono={resultado >= 0 ? "✔" : "⚠"}
+              detalle={`contribución − gastos generales de Agencia · ${resultado >= 0 ? "ganancia" : "pérdida"}`}
+            />
           </>
         )}
       </div>
@@ -788,9 +812,14 @@ function PorPresupuesto({ panel, mes }: { panel: Panel; mes: string }) {
                   {pesos(x.costo)}
                   {x.sinFactura > 0 && <span className="ml-1 rounded-full bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-600" title="Líneas sin factura de compra: cuentan con lo presupuestado">pendiente</span>}
                 </td>
-                <td className="td whitespace-nowrap text-right tabular-nums">{pesos(x.contribucion)}</td>
-                <td className={`td whitespace-nowrap text-right tabular-nums ${bajo ? "font-semibold text-red-700" : ""}`}>
-                  {porcentaje(x.margenPct)} <span className="text-xs font-normal"><Puntos real={x.margenPct} ppto={x.margenPptoPct} /></span>
+                <td className={`td whitespace-nowrap text-right font-semibold tabular-nums ${x.contribucion < 0 || bajo ? "text-red-700" : "text-green-700"}`}>{pesos(x.contribucion)}</td>
+                <td className="td whitespace-nowrap text-right tabular-nums">
+                  {x.margenPct != null && (
+                    <span className={`inline-block rounded-full px-2 py-0.5 text-sm font-bold ${bajo ? "bg-red-100 text-red-800" : "bg-green-100 text-green-800"}`}>
+                      {bajo ? "⚠" : "▲"} {porcentaje(x.margenPct)}
+                    </span>
+                  )}{" "}
+                  <span className="text-xs font-normal"><Puntos real={x.margenPct} ppto={x.margenPptoPct} /></span>
                 </td>
               </tr>
             );
