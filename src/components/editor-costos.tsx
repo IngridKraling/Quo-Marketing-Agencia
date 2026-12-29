@@ -5,15 +5,14 @@ import { useRouter } from "next/navigation";
 import { guardarCostosReales, type RealInput } from "@/app/actions";
 import {
   ETIQUETA_ESTADO_REAL,
-  controlProyecto,
   costoLinea,
   costoReal,
   estadoReal,
   type EstadoReal,
   type Linea,
-  type Parametros,
   type RubroInfo,
 } from "@/lib/presupuesto-calc";
+import { eerrPorRubro, type ItemEerr } from "@/lib/compras";
 import { CampoNumero } from "@/components/campo-numero";
 import { CampoPesos } from "@/components/campo-pesos";
 import { decimal, pesos, porcentaje, PRIMER_DIA } from "@/lib/formato";
@@ -68,16 +67,18 @@ export function EditorCostos({
   presupuestoId,
   filasIniciales,
   rubros,
-  params,
-  facturado,
+  compras,
+  ventaReal,
   ventaPresupuestada,
   impuestosPresupuestados,
 }: {
   presupuestoId: string;
   filasIniciales: FilaCosto[];
   rubros: RubroInfo[];
-  params: Parametros;
-  facturado: number;
+  /** Filas de facturas de compra de este presupuesto (las notas de crédito, en negativo). */
+  compras: ItemEerr[];
+  /** Lo facturado al cliente (FC cargadas); null si todavía nada. */
+  ventaReal: number | null;
   ventaPresupuestada: number;
   impuestosPresupuestados: number;
 }) {
@@ -90,11 +91,35 @@ export function EditorCostos({
   const rubroNombre = new Map(rubros.map((r) => [r.id, r.nombre]));
 
   const lineas = filas.map(aLinea);
-  const control = controlProyecto(lineas, rubros, params, facturado);
-  // La venta e impuestos presupuestados vienen del presupuesto (con markup), no de esta tabla.
-  const presup = { ...control.presupuestado, venta: ventaPresupuestada, impuestos: impuestosPresupuestados };
-  presup.contribucion = presup.venta - presup.costo - presup.impuestos;
-  presup.margenPct = presup.venta ? Math.round((presup.contribucion / presup.venta) * 10000) / 100 : 0;
+  // Mismo cálculo que el Estado de resultados: facturas de compra; si no, lo cargado a mano; si no, lo presupuestado.
+  const e = eerrPorRubro(
+    filas.map((f, k) => ({ id: f.id, rubroId: f.rubro_id ?? null, concepto: f.concepto, costo: f.presupuestada === false ? 0 : costoLinea(lineas[k]), manual: costoReal(lineas[k]) })),
+    compras,
+  );
+  const pctDe = (a: number, b: number) => Math.round((a / b) * 10000) / 100;
+  const ventaR = ventaReal ?? ventaPresupuestada;
+  const impR = ventaPresupuestada ? (impuestosPresupuestados * ventaR) / ventaPresupuestada : 0;
+  const contribP = ventaPresupuestada - e.costoPresupuestado - impuestosPresupuestados;
+  const contribR = ventaR - e.costoReal - impR;
+  const presup = { venta: ventaPresupuestada, costo: e.costoPresupuestado, impuestos: impuestosPresupuestados, contribucion: contribP, margenPct: ventaPresupuestada ? pctDe(contribP, ventaPresupuestada) : 0 };
+  const real = { venta: ventaR, costo: e.costoReal, impuestos: impR, contribucion: contribR, margenPct: ventaR ? pctDe(contribR, ventaR) : 0 };
+  const desvioCosto = e.costoReal - e.costoPresupuestado;
+  const control = {
+    real,
+    pendientes: e.pendientes,
+    desvio: { costo: desvioCosto, costoPct: e.costoPresupuestado ? pctDe(desvioCosto, e.costoPresupuestado) : null },
+    presupuestado: { costo: e.costoPresupuestado },
+    porRubro: [
+      ...e.rubros.map((x) => ({
+        id: x.rubroId ?? "sin",
+        nombre: (x.rubroId && rubroNombre.get(x.rubroId)) || "Sin rubro",
+        presupuestado: x.presupuestado,
+        real: x.real,
+        pendientes: x.pendientes,
+      })),
+      ...(e.noPresupuestado ? [{ id: "no-presup", nombre: "Facturas sin línea (no presupuestado)", presupuestado: 0, real: e.noPresupuestado, pendientes: 0 }] : []),
+    ].map((x) => ({ ...x, desvio: x.real - x.presupuestado, desvioPct: x.presupuestado ? pctDe(x.real - x.presupuestado, x.presupuestado) : null, control: !x.presupuestado && x.real > 0 ? "No presupuestado" : null })),
+  };
 
   function agregarGasto() {
     setFilas((prev) => [
@@ -140,8 +165,8 @@ export function EditorCostos({
             <tr className="font-semibold">
               <td className="td">Margen de contribución</td>
               <td className="td text-right">{porcentaje(presup.margenPct)}</td>
-              <td className="td text-right">{facturado ? porcentaje(control.real.margenPct) : "—"}</td>
-              <td className="td text-right">{facturado ? `${signo(control.real.margenPct - presup.margenPct)}${decimal(control.real.margenPct - presup.margenPct)} pp` : ""}</td>
+              <td className="td text-right">{porcentaje(control.real.margenPct)}</td>
+              <td className="td text-right">{`${signo(control.real.margenPct - presup.margenPct)}${decimal(control.real.margenPct - presup.margenPct)} pp`}</td>
               <td className="td" />
             </tr>
           </tbody>
@@ -156,10 +181,13 @@ export function EditorCostos({
         </div>
         {control.pendientes > 0 && (
           <p className="mt-2 text-xs text-amber-700">
-            Hay {control.pendientes} línea(s) pendientes: mientras tanto el costo real está incompleto y la contribución real se ve mejor de lo que es.
+            Hay {control.pendientes} línea(s) sin factura ni costo cargado: mientras tanto cuentan con lo presupuestado.
           </p>
         )}
-        {!facturado && <p className="mt-2 text-xs text-zinc-500">La venta real sale de las facturas registradas abajo.</p>}
+        <p className="mt-2 text-xs text-zinc-500">
+          Costo real: las facturas de compra cargadas en Compras; si una línea no tiene, lo que cargues abajo; si tampoco, lo presupuestado.
+          {ventaReal == null ? " Todavía no hay facturas de venta: la venta real es la presupuestada." : " Venta real: las facturas de venta (FC) del presupuesto."}
+        </p>
       </section>
       <section className="card space-y-3">
         <div>
@@ -273,8 +301,8 @@ export function EditorCostos({
           <thead><tr><th className="th">Rubro</th><th className="th text-right">Presupuestado</th><th className="th text-right">Real</th><th className="th text-right">Desvío</th><th className="th text-right">Pend.</th><th className="th">Control</th></tr></thead>
           <tbody>
             {control.porRubro.filter((r) => r.presupuestado || r.real || r.pendientes).map((r) => (
-              <tr key={r.rubro.id}>
-                <td className="td">{r.rubro.nombre}</td>
+              <tr key={r.id}>
+                <td className="td">{r.nombre}</td>
                 <td className="td text-right tabular-nums">{pesos(r.presupuestado)}</td>
                 <td className="td text-right tabular-nums">{pesos(r.real)}</td>
                 <td className={`td text-right tabular-nums ${r.desvio > 0 ? "text-red-700" : ""}`}>{pesos(r.desvio)}{r.desvioPct != null && <span className="text-xs text-zinc-500"> ({porcentaje(r.desvioPct)})</span>}</td>

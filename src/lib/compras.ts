@@ -186,15 +186,17 @@ export function estadoPago(cuotas: CuotaCompra[], hoy: string): EstadoPago {
 
 /* ---------- Estado de resultados de un presupuesto ---------- */
 
-export type LineaEerr = { id: string; rubroId: string | null; concepto: string; costo: number };
+/** manual = costo real cargado a mano en la línea (Costos reales por línea); null si no se cargó. */
+export type LineaEerr = { id: string; rubroId: string | null; concepto: string; costo: number; manual?: number | null };
 /** todo = la fila va al presupuesto entero (la factura no detalla línea por línea). */
 export type ItemEerr = { neto: number; linea_id: string | null; todo?: boolean };
 
 export type FilaEerr = { rubroId: string | null; presupuestado: number; real: number; facturas: number; pendientes: number };
 
 /**
- * Costo presupuestado contra real por rubro. Lo real de cada línea es lo de sus facturas de compra; si todavía no
- * tiene, cuenta lo presupuestado y queda "pendiente". Las facturas sin línea van a "No presupuestado".
+ * Costo presupuestado contra real por rubro. Lo real de cada línea es lo de sus facturas de compra; si no tiene,
+ * lo cargado a mano en la línea; si tampoco, cuenta lo presupuestado y queda "pendiente".
+ * Las facturas sin línea van a "No presupuestado".
  */
 export function eerrPorRubro(lineas: LineaEerr[], items: ItemEerr[]) {
   const porLinea = new Map<string, number>();
@@ -209,7 +211,7 @@ export function eerrPorRubro(lineas: LineaEerr[], items: ItemEerr[]) {
   // «Todo el presupuesto»: se reparte entre las líneas sin factura propia, en proporción a lo presupuestado
   // (sin centavos perdidos). Si no queda ninguna, cuenta como no presupuestado.
   if (todo) {
-    const libres = lineas.filter((l) => !porLinea.has(l.id) && l.costo > 0);
+    const libres = lineas.filter((l) => !porLinea.has(l.id) && l.manual == null && l.costo > 0);
     const base = libres.reduce((s, l) => s + l.costo, 0);
     if (!base) sinLinea += todo;
     else {
@@ -228,6 +230,8 @@ export function eerrPorRubro(lineas: LineaEerr[], items: ItemEerr[]) {
     if (porLinea.has(l.id)) {
       f.real += porLinea.get(l.id)!;
       f.facturas += porLinea.get(l.id)!;
+    } else if (l.manual != null) {
+      f.real += l.manual;
     } else {
       f.real += l.costo;
       if (l.costo > 0) f.pendientes += 1;

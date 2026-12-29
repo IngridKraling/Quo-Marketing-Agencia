@@ -7,7 +7,7 @@ import { EditorCostos, type FilaCosto } from "@/components/editor-costos";
 import { EstadoResultados, type CompraImputada } from "@/components/estado-resultados";
 import { FormAccion } from "@/components/form-accion";
 import { createClient } from "@/lib/supabase/server";
-import { ETIQUETA_ESTADO, costoLinea, estaCongelado, lineaDesdeFila, numONull, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
+import { ETIQUETA_ESTADO, costoLinea, costoReal, estaCongelado, lineaDesdeFila, numONull, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
 import { catalogo } from "@/lib/servicios/datos";
 import { fecha, hoy, pesos, PRIMER_DIA } from "@/lib/formato";
 import { signo } from "@/lib/compras";
@@ -49,6 +49,12 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
     return { facturaId: fc.id, proveedor: fc.proveedor_nombre, numero: `${fc.tipo} ${fc.numero}`, fecha: fc.fecha, descripcion: c.descripcion, neto: signo(fc.tipo) * Number(c.neto), lineaId: c.linea_id, todo: !!c.todo_presupuesto };
   }).sort((a, b) => a.fecha.localeCompare(b.fecha));
   const conFc = (ventas.data ?? []).filter((v) => v.fc_numero?.trim());
+  const ventaReal = conFc.length ? conFc.reduce((t, v) => t + Number(v.importe_neto), 0) : null;
+  // Lo mismo para los dos cuadros (Resultado arriba y Estado de resultados abajo): facturas de compra, si no lo cargado a mano.
+  const lineasEerr = filas.map((f) => {
+    const l = lineaDesdeFila(f);
+    return { id: f.id, rubroId: f.rubro_id, concepto: f.concepto, costo: f.presupuestada === false ? 0 : costoLinea(l), manual: costoReal(l) };
+  });
 
   return (
     <div className="space-y-6">
@@ -87,8 +93,8 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
       <EditorCostos
         presupuestoId={id}
         rubros={cat.rubros}
-        params={paramsArea}
-        facturado={facturado}
+        compras={imputadas.map((c) => ({ neto: c.neto, linea_id: c.lineaId, todo: c.todo }))}
+        ventaReal={ventaReal}
         ventaPresupuestada={resumen.venta}
         impuestosPresupuestados={resumen.impuestos}
         filasIniciales={filas.map(
@@ -138,10 +144,10 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
       {!compras.error && (
         <EstadoResultados
           rubros={cat.rubros}
-          lineas={filas.filter((f) => f.presupuestada !== false).map((f) => ({ id: f.id, rubroId: f.rubro_id, concepto: f.concepto, costo: costoLinea(lineaDesdeFila(f)) }))}
+          lineas={lineasEerr}
           compras={imputadas}
           ventaPresupuestada={resumen.venta}
-          ventaReal={conFc.length ? conFc.reduce((t, v) => t + Number(v.importe_neto), 0) : null}
+          ventaReal={ventaReal}
           impuestosPresupuestados={resumen.impuestos}
         />
       )}

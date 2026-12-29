@@ -102,3 +102,20 @@ describe("compra a todo el presupuesto", () => {
     expect(r.noPresupuestado).toBe(50);
   });
 });
+
+describe("costo real: compras, si no lo cargado a mano, si no lo presupuestado", () => {
+  it("usa el manual cuando la línea no tiene factura", () => {
+    const r = eerrPorRubro(
+      [
+        { id: "a", rubroId: "r", concepto: "A", costo: 100, manual: null },
+        { id: "b", rubroId: "r", concepto: "B", costo: 200, manual: 250 },
+        { id: "c", rubroId: "r", concepto: "C", costo: 300, manual: 999 },
+        { id: "d", rubroId: "r", concepto: "Gasto extra", costo: 0, manual: 40 },
+      ],
+      [{ neto: 280, linea_id: "c" }],
+    );
+    // a pendiente (100) + b manual (250) + c factura (280) + d manual (40)
+    expect(r.costoReal).toBe(670);
+    expect(r.pendientes).toBe(1);
+  });
+});

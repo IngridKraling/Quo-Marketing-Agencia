@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { eerrPorRubro } from "@/lib/compras";
+import { eerrPorRubro, type LineaEerr } from "@/lib/compras";
 import { decimal, fecha, pesos } from "@/lib/formato";
 
 export type CompraImputada = { facturaId: string; proveedor: string; numero: string; fecha: string; descripcion: string; neto: number; lineaId: string | null; todo?: boolean };
@@ -24,7 +24,7 @@ export function EstadoResultados({
   impuestosPresupuestados,
 }: {
   rubros: { id: string; nombre: string }[];
-  lineas: { id: string; rubroId: string | null; concepto: string; costo: number }[];
+  lineas: LineaEerr[];
   compras: CompraImputada[];
   ventaPresupuestada: number;
   ventaReal: number | null;
@@ -47,7 +47,7 @@ export function EstadoResultados({
         <h2 className="font-medium">Estado de resultados</h2>
         <p className="text-sm text-zinc-500">
           Lo real sale de las facturas cargadas en <Link className="underline" href="/compras">Compras</Link>.
-          {e.pendientes > 0 && ` ${e.pendientes} ${e.pendientes === 1 ? "línea todavía no tiene" : "líneas todavía no tienen"} factura: cuentan con lo presupuestado.`}
+          {e.pendientes > 0 && ` ${e.pendientes} ${e.pendientes === 1 ? "línea todavía no tiene" : "líneas todavía no tienen"} factura ni costo cargado: cuentan con lo presupuestado.`}
         </p>
       </div>
       <table className="w-full text-sm">
