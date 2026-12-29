@@ -2,9 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { EditorPresupuesto } from "@/components/editor-presupuesto";
+import { eerrPorRubro, signo } from "@/lib/compras";
 import { ReiniciarAlEntrar } from "@/components/reiniciar-al-entrar";
 import { createClient } from "@/lib/supabase/server";
-import { estaCongelado, lineaDesdeFila, numONull, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
+import { costoLinea, costoReal, estaCongelado, lineaDesdeFila, numONull, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
 import { AgregadosPresupuesto, AvisoAgregado } from "@/components/agregados-presupuesto";
 import type { Orden } from "@/lib/orden-publicidad";
 import { CambiarNombre } from "@/components/cambiar-nombre";
@@ -95,6 +96,26 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   const puedeAgregar = conColumna && !agregadoDe && (p.estado === "enviado" || estaCongelado(p.estado as Estado));
 
   const sigmaConfigurado = !!process.env.SIGMA_TOKEN;
+  // Aprobado: costo real cargado hasta hoy (facturas de compra + lo cargado a mano), igual que en Costos reales.
+  let costoRealCargado: number | null = null;
+  if (estaCongelado(p.estado as Estado)) {
+    const { data: compras, error: eCompras } = await supabase.from("facturas_compra_items").select("neto, linea_id, todo_presupuesto, facturas_compra(tipo)").eq("presupuesto_id", id);
+    const filasL = p.presupuesto_lineas as (Parameters<typeof lineaDesdeFila>[0] & { id: string; rubro_id: string | null })[];
+    const e = eerrPorRubro(
+      filasL.map((f) => {
+        const l = lineaDesdeFila(f);
+        return { id: f.id, rubroId: f.rubro_id, concepto: "", costo: f.presupuestada === false ? 0 : costoLinea(l), manual: costoReal(l) };
+      }),
+      eCompras
+        ? []
+        : (compras ?? []).map((c) => ({
+            neto: signo((c.facturas_compra as unknown as { tipo: string } | null)?.tipo ?? "FA") * Number(c.neto),
+            linea_id: c.linea_id as string | null,
+            todo: !!c.todo_presupuesto,
+          })),
+    );
+    costoRealCargado = e.cargado;
+  }
   type Fila = Record<string, unknown> & { id: string; orden: number; presupuestada: boolean };
   const lineas = (p.presupuesto_lineas as Fila[]).filter((l) => l.presupuestada).sort((a, b) => a.orden - b.orden);
 
@@ -135,6 +156,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
         markupTramoFijo={p.markup_tramo_fijo == null ? null : Number(p.markup_tramo_fijo)}
         elaboradoPor={autor ? autor.nombre || autor.email : null}
         proyecto={proyecto}
+        costoRealCargado={costoRealCargado}
         agregados={<AgregadosPresupuesto presupuestoId={p.id} puedeAgregar={puedeAgregar} agregados={agregados} />}
         inicial={{
           id: p.id,
