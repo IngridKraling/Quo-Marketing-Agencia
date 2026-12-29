@@ -107,7 +107,8 @@ export function calcularMedio(m: MedioOrden, comisionPct: number, markupDefault:
     /** Lo que factura la radio: segundos × su costo por segundo. */
     costoBruto: redondear(segundos * costoSeg),
     /** Nuestro costo: con la comisión de agencia descontada. */
-    costoReal: redondear(segundos * costoSegReal),
+    // Como el Excel: costo del medio menos la comisión sobre el total (sin redondear el costo por segundo).
+    costoReal: redondear(segundos * costoSeg * (1 - (comisionPct || 0) / 100)),
     venta: redondear(segundos * ventaSeg),
   };
 }
