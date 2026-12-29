@@ -1,0 +1,75 @@
+/**
+ * Cruce de las facturas de venta de Sigma con Facturación (funciones puras).
+ *   · FC sin cargar: para cada fila sin FC N°, las facturas de Sigma del mismo cliente con el mismo neto (±$1)
+ *     que todavía no están anotadas en otra fila → se sugieren («Usar esta»).
+ *   · Cobranza: si la FC anotada en una fila figura «pagada» en Sigma → se marca cobrada (con la fecha del recibo).
+ */
+
+/** Lo que usamos de ExportFacturas. */
+export type FacturaVentaSigma = {
+  id: number;
+  fecha: string;
+  comprobanteCodigo: string;
+  comprobanteNumero: string;
+  comprobanteTipo: string;
+  letra: string;
+  empresa: string;
+  puntoVenta: number;
+  clienteId: string;
+  subtotal: number;
+  totalComprobante: number;
+  estado: string; // impaga / pagada / anulada
+};
+
+/** Facturas de la agencia: empresa 0001, comprobantes FA5 / FAC5 (los demás códigos son del otro negocio). */
+export const esDeLaAgencia = (f: Pick<FacturaVentaSigma, "empresa" | "comprobanteCodigo" | "comprobanteTipo">) =>
+  f.empresa === "0001" && f.comprobanteTipo === "F" && /^FAC?5$/.test(f.comprobanteCodigo.trim());
+
+/** «FA A 0001-00001384», como se escribe en Facturación. */
+export function textoFc(f: Pick<FacturaVentaSigma, "comprobanteCodigo" | "letra" | "puntoVenta" | "comprobanteNumero">): string {
+  const tipo = f.comprobanteCodigo.trim().replace(/\d+$/, "");
+  return `${tipo} ${f.letra.trim()} ${String(f.puntoVenta).padStart(4, "0")}-${f.comprobanteNumero.trim().padStart(8, "0")}`;
+}
+
+/** Número de la FC escrita a mano (el último grupo de números): «FA A 0001-00001384» → 1384. */
+export function numeroDeFc(texto: string | null | undefined): number | null {
+  const m = (texto ?? "").match(/(\d+)\D*$/);
+  return m ? Number(m[1]) : null;
+}
+
+const mismoCliente = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.trim().padStart(6, "0") === b.trim().padStart(6, "0");
+
+export type FilaCruce = { id: string; clienteSigma: string | null; importe: number; fc: string | null; pagada: boolean };
+export type Sugerencia = { sigmaId: number; fc: string; fecha: string; subtotal: number };
+
+/** Facturas de Sigma que pueden ser la FC de cada fila sin FC. */
+export function sugerirFc(filas: FilaCruce[], facturas: FacturaVentaSigma[]): Record<string, Sugerencia[]> {
+  const agencia = facturas.filter((f) => esDeLaAgencia(f) && f.estado !== "anulada");
+  // Las que ya están anotadas en alguna fila no se vuelven a sugerir.
+  const usada = (f: FacturaVentaSigma) =>
+    filas.some((x) => x.fc?.trim() && mismoCliente(x.clienteSigma, f.clienteId) && numeroDeFc(x.fc) === Number(f.comprobanteNumero));
+  const libres = agencia.filter((f) => !usada(f));
+  const res: Record<string, Sugerencia[]> = {};
+  for (const x of filas) {
+    if (x.fc?.trim() || !x.clienteSigma || !(x.importe > 0)) continue;
+    const c = libres
+      .filter((f) => mismoCliente(x.clienteSigma, f.clienteId) && Math.abs(Number(f.subtotal) - x.importe) <= 1)
+      .sort((a, b) => b.fecha.localeCompare(a.fecha))
+      .map((f) => ({ sigmaId: f.id, fc: textoFc(f), fecha: f.fecha, subtotal: Number(f.subtotal) }));
+    if (c.length) res[x.id] = c;
+  }
+  return res;
+}
+
+/** Filas con FC que en Sigma figuran pagadas: id de la fila → fecha de cobro (la del recibo, o null si no se sabe). */
+export function cobradasEnSigma(filas: FilaCruce[], facturas: FacturaVentaSigma[], fechaCobro: Map<number, string>): { id: string; fecha: string | null }[] {
+  const agencia = facturas.filter(esDeLaAgencia);
+  const res: { id: string; fecha: string | null }[] = [];
+  for (const x of filas) {
+    if (x.pagada || !x.fc?.trim()) continue;
+    const n = numeroDeFc(x.fc);
+    const f = agencia.filter((f) => mismoCliente(x.clienteSigma, f.clienteId) && Number(f.comprobanteNumero) === n);
+    if (f.length === 1 && f[0].estado === "pagada") res.push({ id: x.id, fecha: fechaCobro.get(f[0].id) ?? null });
+  }
+  return res;
+}

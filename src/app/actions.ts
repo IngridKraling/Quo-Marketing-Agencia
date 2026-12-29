@@ -28,6 +28,7 @@ import { codigoAgregado } from "@/lib/agregados";
 import { COMPROBANTES, EMPRESAS, esPercepcion, IMPS, sumarMeses } from "@/lib/compras";
 import { cuentasDeMovimientos, cuerpoImportCompras, type MovimientoSigma } from "@/lib/compras-sigma";
 import { errorCostosCerrados } from "@/lib/servicios/costos-cerrados";
+import { cobradasEnSigma, sugerirFc, type FacturaVentaSigma, type FilaCruce, type Sugerencia } from "@/lib/sigma/ventas";
 
 export type Resultado = { ok: boolean; mensaje: string } | null;
 
@@ -746,6 +747,94 @@ export async function marcarCobrada(id: string, fecha: string): Promise<Resultad
   revalidatePath("/pendientes");
   revalidatePath("/panel");
   return { ok: true, mensaje: "Marcada como cobrada" };
+}
+
+/* ---------- Cruce con las facturas de venta de Sigma ---------- */
+
+const diasAtras = (n: number) => {
+  const d = new Date(`${hoy()}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - n);
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * Lee las facturas de la agencia en Sigma (último año): sugiere la FC de las filas que todavía no la tienen y
+ * marca cobradas las que en Sigma figuran pagadas (con la fecha del recibo). Si Sigma no responde, no pasa nada.
+ */
+export async function cruzarSigmaVentas(): Promise<{ sugerencias: Record<string, Sugerencia[]>; cobradas: number; error?: string }> {
+  const supabase = await db();
+  const { data, error: e } = await supabase
+    .from("presupuesto_facturas")
+    .select("id, importe_neto, fc_numero, pagada, presupuestos!inner(estado, eliminado_at, clientes(sigma_cliente_id))");
+  if (e) return { sugerencias: {}, cobradas: 0, error: e.message };
+  type P = { estado: Estado; eliminado_at: string | null; clientes: { sigma_cliente_id: string | null } | null };
+  const filas: FilaCruce[] = (data ?? [])
+    .filter((f) => {
+      const p = f.presupuestos as unknown as P;
+      return !p.eliminado_at && estaCongelado(p.estado);
+    })
+    .map((f) => ({
+      id: f.id as string,
+      clienteSigma: (f.presupuestos as unknown as P).clientes?.sigma_cliente_id ?? null,
+      importe: Number(f.importe_neto),
+      fc: (f.fc_numero as string | null) ?? null,
+      pagada: !!f.pagada,
+    }));
+  if (!filas.some((f) => !f.pagada)) return { sugerencias: {}, cobradas: 0 };
+  let facturas: FacturaVentaSigma[];
+  try {
+    facturas = (await sigmaRequest<FacturaVentaSigma[]>("ExportFacturas", { query: { dde: diasAtras(400), hta: hoy(), empresa: "0001" } })) ?? [];
+  } catch (err) {
+    return { sugerencias: {}, cobradas: 0, error: (err as Error).message };
+  }
+  const sugerencias = sugerirFc(filas, facturas);
+
+  // Cobranzas: la fecha sale del recibo de Sigma.
+  const posibles = cobradasEnSigma(filas, facturas, new Map());
+  let cobradas = 0;
+  if (posibles.length) {
+    const fechas = new Map<number, string>();
+    try {
+      type Recibo = { fecha: string; facturas: { id: number }[] };
+      const recibos = (await sigmaRequest<Recibo[]>("ExportRecibosDetalle", { query: { dde: diasAtras(400), hta: hoy(), empresa: "0001" } })) ?? [];
+      for (const r of recibos) for (const f of r.facturas ?? []) if (!fechas.has(f.id) || fechas.get(f.id)! < r.fecha) fechas.set(f.id, r.fecha);
+    } catch {
+      /* sin recibos: se usa la fecha de hoy */
+    }
+    for (const c of cobradasEnSigma(filas, facturas, fechas)) {
+      const u = await supabase.from("presupuesto_facturas").update({ pagada: true, fecha_cobro: c.fecha ?? hoy() }).eq("id", c.id).eq("pagada", false);
+      if (u.error) continue;
+      await propagarASumadas(supabase, c.id);
+      cobradas++;
+    }
+    if (cobradas) {
+      revalidatePath("/facturacion");
+      revalidatePath("/pendientes");
+      revalidatePath("/panel");
+    }
+  }
+  return { sugerencias, cobradas };
+}
+
+/** Anota en la fila la FC que se encontró en Sigma. */
+export async function usarFcSigma(id: string, fc: string, fecha: string): Promise<Resultado> {
+  if (!z.string().uuid().safeParse(id).success || !fc.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return error("Datos inválidos");
+  const supabase = await db();
+  const { data, error: e } = await supabase
+    .from("presupuesto_facturas")
+    .update({ fc_numero: fc.trim(), fecha_fc: fecha })
+    .eq("id", id)
+    .or("fc_numero.is.null,fc_numero.eq.")
+    .select("presupuesto_id")
+    .maybeSingle();
+  if (e) return error(e.message);
+  if (!data) return error("Esa fila ya tiene FC. Recargá la página.");
+  await sincronizarFacturado(supabase, data.presupuesto_id);
+  await propagarASumadas(supabase, id);
+  revalidatePath("/facturacion");
+  revalidatePath("/presupuestos");
+  revalidatePath("/pendientes");
+  return { ok: true, mensaje: `FC ${fc} anotada` };
 }
 
 /** Divide una fila en dos (OC en partes): la nueva arranca con la mitad del importe de la original. */
