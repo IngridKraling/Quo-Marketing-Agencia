@@ -29,7 +29,7 @@ import { COMPROBANTES, EMPRESAS, esPercepcion, IMPS, sumarMeses } from "@/lib/co
 import { cuentasDeMovimientos, cuerpoImportCompras, type MovimientoSigma } from "@/lib/compras-sigma";
 import { errorCostosCerrados } from "@/lib/servicios/costos-cerrados";
 import { cobradasEnSigma, sugerirFc, type FacturaVentaSigma, type FilaCruce, type Sugerencia } from "@/lib/sigma/ventas";
-import { comprasPagadasEnSigma, type FacturaCompraPendiente } from "@/lib/sigma/cuentas";
+import { claveComprobante, comprasPagadasEnSigma, type FacturaCompraPendiente } from "@/lib/sigma/cuentas";
 
 export type Resultado = { ok: boolean; mensaje: string } | null;
 
@@ -1892,4 +1892,29 @@ export async function cambiarCostosCerrados(id: string, cerrar: boolean): Promis
   revalidatePath("/compras", "layout");
   revalidatePath("/personal");
   return { ok: true, mensaje: cerrar ? "Costos cerrados" : "Costos reabiertos" };
+}
+
+export type CompraYaEnSigma = { empresa: string; fecha: string; comprobante: string; total: number };
+
+/**
+ * ¿Esa factura de compra (proveedor + número) ya está cargada en Sigma? Busca las de ese proveedor de los
+ * últimos 2 años, en las dos empresas. Sirve para avisar antes de cargarla otra vez.
+ */
+export async function buscarCompraEnSigma(proveedorSigma: string, numero: string): Promise<{ encontrada: CompraYaEnSigma | null; error?: string }> {
+  const prov = proveedorSigma.trim();
+  const clave = claveComprobante(numero);
+  if (!prov || !/\d+-\d+/.test(clave)) return { encontrada: null };
+  const desde = new Date(Date.now() - 730 * 86400000).toISOString().slice(0, 10);
+  try {
+    const fcs =
+      (await sigmaRequest<{ empresa: string; fechaFactura: string; comprobanteTipo: string; comprobanteLetra: string; comprobanteNumero: string; total: number }[]>("ExportFacturasCompra", {
+        query: { dde: desde, hta: hoy(), cta: prov.padStart(5, "0"), empresa: "0001,0003" },
+      })) ?? [];
+    const f = fcs.find((x) => claveComprobante(x.comprobanteNumero) === clave);
+    return {
+      encontrada: f ? { empresa: f.empresa, fecha: f.fechaFactura, comprobante: `${f.comprobanteTipo} ${f.comprobanteLetra} ${f.comprobanteNumero}`, total: Number(f.total) } : null,
+    };
+  } catch (e) {
+    return { encontrada: null, error: e instanceof Error ? e.message : String(e) };
+  }
 }
