@@ -236,8 +236,8 @@ export function OrdenPublicidad({
                                   <option value="tv">TV</option>
                                 </select>
                               </td>
-                              <td className="td"><input className="input w-full min-w-[15rem]" title={m.radio} list={listaEmisoras} aria-label="Emisora / programa" placeholder={m.tipo === "tv" ? "Ej. Canal 7" : "Ej. LA 100"} value={m.radio} onChange={(e) => cambiarEmisora(m, e.target.value)} /></td>
-                              <td className="td"><input className="input w-full min-w-[7rem]" title={m.horario} aria-label="Horario" value={m.horario} placeholder="Rotativos" onChange={(e) => setMedio(m.id, { horario: e.target.value })} /></td>
+                              <td className="td"><input className="input w-full min-w-[12.5rem]" title={m.radio} list={listaEmisoras} aria-label="Emisora / programa" placeholder={m.tipo === "tv" ? "Ej. Canal 7" : "Ej. LA 100"} value={m.radio} onChange={(e) => cambiarEmisora(m, e.target.value)} /></td>
+                              <td className="td"><input className="input w-full min-w-[6rem]" title={m.horario} aria-label="Horario" value={m.horario} placeholder="Rotativos" onChange={(e) => setMedio(m.id, { horario: e.target.value })} /></td>
                               <td className="td"><CampoNumero valor={m.duracion} etiqueta="Duración en segundos" className="input w-14 text-right" onCambio={(v) => setMedio(m.id, { duracion: v })} /></td>
                               <td className="td"><CampoPesos valor={m.costoSeg} etiqueta="Costo por segundo" className="input w-28 text-right" onCambio={(v) => setMedio(m.id, { costoSeg: v })} /></td>
                               <td className="td">

@@ -375,7 +375,7 @@ export function TablaPresupuestos({
                 className={`cursor-pointer ${sinGuardar.borradores[p.id] ? "bg-amber-100/70 hover:bg-amber-100" : "hover:bg-zinc-50"}`}
                 onClick={() => router.push(`/presupuestos/${p.id}`)}
               >
-                <td className={`td whitespace-nowrap font-mono text-xs ${sinGuardar.borradores[p.id] ? "border-l-4 border-l-amber-400" : ""}`}>
+                <td className={`td max-w-[8.5rem] font-mono text-xs ${sinGuardar.borradores[p.id] ? "border-l-4 border-l-amber-400" : ""}`}>
                   {p.agregadoDe && <span className="text-zinc-400">↳ </span>}
                   <Link className="hover:underline" href={`/presupuestos/${p.id}`}>{p.codigo}</Link>
                 </td>
@@ -401,7 +401,7 @@ export function TablaPresupuestos({
                     <>
                       <td className="td whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <select
-                          className={`${clase} w-28 ${COLOR_ESTADO[comercial]}`}
+                          className={`${clase} w-[6.5rem] ${COLOR_ESTADO[comercial]}`}
                           value={comercial}
                           disabled={guardando}
                           aria-label={`Estado de ${p.codigo ?? p.titulo}`}

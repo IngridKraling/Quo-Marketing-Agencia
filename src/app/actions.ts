@@ -767,7 +767,8 @@ export type CruceSigmaVentas = {
   /** FC de Sigma que no están en ninguna fila («Buscar en Sigma»). */
   libres: LibreSigma[];
   /** Cliente de Sigma de cada fila (id de fila → código de 6 dígitos). */
-  clienteDeFila: Record<string, string | null>;
+  /** Razones sociales de Sigma del cliente de cada fila (un cliente de la agencia puede agrupar varias) y su nombre. */
+  clienteDeFila: Record<string, { ids: string[]; nombre: string } | null>;
   /** Nombre en la app de cada cliente de Sigma (código de 6 dígitos → nombre). */
   nombreCliente: Record<string, string>;
   cobradas: number;
@@ -827,13 +828,20 @@ export async function cruzarSigmaVentas(): Promise<CruceSigmaVentas> {
   const supabase = await db();
   const vacio: CruceSigmaVentas = { sugerencias: {}, libres: [], clienteDeFila: {}, nombreCliente: {}, cobradas: 0, asociadas: 0 };
   const [{ data, error: e }, { data: clientes }] = await Promise.all([
-    supabase.from("presupuesto_facturas").select("id, presupuesto_id, importe_neto, oc_numero, fc_numero, pagada, presupuestos!inner(estado, eliminado_at, clientes(sigma_cliente_id))"),
-    supabase.from("clientes").select("nombre, sigma_cliente_id").not("sigma_cliente_id", "is", null),
+    supabase.from("presupuesto_facturas").select("id, presupuesto_id, importe_neto, oc_numero, fc_numero, pagada, presupuestos!inner(estado, eliminado_at, clientes(id, nombre, sigma_cliente_id))"),
+    supabase.from("clientes").select("nombre, sigma_cliente_id, grupo_id").not("sigma_cliente_id", "is", null),
   ]);
   if (e) return { ...vacio, error: e.message };
   const seis = (c: string | null | undefined) => (c?.trim() ? c.trim().padStart(6, "0") : null);
   const nombreCliente = Object.fromEntries((clientes ?? []).map((c) => [seis(c.sigma_cliente_id as string)!, c.nombre as string]));
-  type P = { estado: Estado; eliminado_at: string | null; clientes: { sigma_cliente_id: string | null } | null };
+  // Razones sociales de cada cliente de la agencia: la suya (si tiene) y las que tienen a ese cliente como grupo.
+  const razones = new Map<string, string[]>();
+  for (const c of clientes ?? []) {
+    const g = c.grupo_id as string | null;
+    if (g) razones.set(g, [...(razones.get(g) ?? []), seis(c.sigma_cliente_id as string)!]);
+  }
+  type P = { estado: Estado; eliminado_at: string | null; clientes: { id: string; nombre: string; sigma_cliente_id: string | null } | null };
+  const idsDe = (c: P["clientes"]) => (c ? [...new Set([...(c.sigma_cliente_id ? [seis(c.sigma_cliente_id)!] : []), ...(razones.get(c.id) ?? [])])] : []);
   const filas: FilaCruce[] = (data ?? [])
     .filter((f) => {
       const p = f.presupuestos as unknown as P;
@@ -841,14 +849,20 @@ export async function cruzarSigmaVentas(): Promise<CruceSigmaVentas> {
     })
     .map((f) => ({
       id: f.id as string,
-      clienteSigma: (f.presupuestos as unknown as P).clientes?.sigma_cliente_id ?? null,
+      clienteSigma: idsDe((f.presupuestos as unknown as P).clientes),
       importe: Number(f.importe_neto),
       fc: (f.fc_numero as string | null) ?? null,
       pagada: !!f.pagada,
       oc: (f.oc_numero as string | null) ?? null,
     }));
   const presupuestoDe = new Map((data ?? []).map((f) => [f.id as string, f.presupuesto_id as string]));
-  const clienteDeFila = Object.fromEntries(filas.map((f) => [f.id, seis(f.clienteSigma)]));
+  const clienteDeFila = Object.fromEntries(
+    (data ?? []).map((f) => {
+      const c = (f.presupuestos as unknown as P).clientes;
+      const ids = idsDe(c);
+      return [f.id as string, ids.length ? { ids, nombre: c!.nombre } : null];
+    }),
+  );
   if (!filas.some((f) => !f.pagada)) return { ...vacio, clienteDeFila, nombreCliente };
   let facturas: FacturaVentaSigma[];
   try {
@@ -1464,6 +1478,19 @@ export async function guardarMarca(_: Resultado, form: FormData): Promise<Result
   return guardarFila("marcas", id, { ...fila, activo: activoDe(form) }, "/catalogo", "Marca guardada");
 }
 
+/** Une una razón social de Sigma con el cliente de la agencia al que pertenece (ej. Gemsa Automotores → ROMAR). */
+export async function guardarGrupoCliente(_: Resultado, form: FormData): Promise<Resultado> {
+  const parsed = z.object({ id: z.string().uuid(), grupo_id: z.union([z.string().uuid(), z.literal("")]) }).safeParse(Object.fromEntries(form));
+  if (!parsed.success) return error("Datos inválidos");
+  const { id, grupo_id } = parsed.data;
+  if (grupo_id === id) return error("No puede pertenecer a sí mismo");
+  const supabase = await db();
+  const { error: e } = await supabase.from("clientes").update({ grupo_id: grupo_id || null }).eq("id", id);
+  if (e) return error(e.message.includes("grupo_id") ? "Falta correr el SQL de clientes agrupados en Supabase" : e.message);
+  revalidatePath("/catalogo");
+  return { ok: true, mensaje: grupo_id ? "Unido al cliente de la agencia" : "Quedó como cliente propio" };
+}
+
 export async function sincronizarClientes(): Promise<Resultado> {
   const supabase = await db();
   try {
@@ -1516,7 +1543,17 @@ export async function facturarPresupuesto(_: Resultado, form: FormData): Promise
   ]);
   if (!p) return error("Presupuesto no encontrado");
   if (p.estado === "facturado") return error("El presupuesto ya está facturado");
-  const c = p.clientes;
+  let c = p.clientes;
+  // Cliente de la agencia que agrupa varias razones sociales (ej. ROMAR → Gemsa, Rolcar, BYD…): se factura a la
+  // que corresponde a la marca del presupuesto; si tiene una sola, a esa.
+  if (c && !c.sigma_cliente_id) {
+    const { data: razones } = await supabase.from("clientes").select("*").eq("grupo_id", c.id).not("sigma_cliente_id", "is", null);
+    const marca = String(p.marca ?? "").trim().toUpperCase();
+    const lista = razones ?? [];
+    const elegida = lista.length === 1 ? lista[0] : marca ? lista.find((r) => String(r.nombre).toUpperCase().includes(marca)) : undefined;
+    if (!elegida && lista.length > 1) return error(`${c.nombre} tiene varias razones sociales en Sigma: poné la marca del presupuesto (${lista.map((r) => r.nombre).join(", ")})`);
+    if (elegida) c = elegida;
+  }
   if (!c?.sigma_cliente_id) return error("El cliente no está vinculado a Sigma");
   if (c.sigma_tipo_iva == null || !c.sigma_condicion_venta) {
     return error("Completá tipo de IVA y condición de venta del cliente en Clientes");

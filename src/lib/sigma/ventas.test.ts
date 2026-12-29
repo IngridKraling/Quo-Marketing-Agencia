@@ -38,6 +38,11 @@ describe("cruce con Sigma", () => {
     const facturas = [fs({ id: 1, estado: "pagada" }), fs({ id: 2, comprobanteNumero: "1385" })];
     expect(cobradasEnSigma(filas, facturas, new Map([[1, "2026-12-20"]]))).toEqual([{ id: "a", fecha: "2026-12-20" }]);
   });
+  it("un cliente de la agencia con varias razones sociales reconoce las facturas de todas", () => {
+    const filas = [{ id: "a", clienteSigma: ["001086", "8002"], importe: 1000, fc: null, pagada: false }];
+    const r = sugerirFc(filas, [fs({ id: 1, clienteId: "008002" }), fs({ id: 2, comprobanteNumero: "1390", clienteId: "007006" })]);
+    expect(r.a?.map((x) => x.sigmaId)).toEqual([1]);
+  });
   it("acepta diferencias chicas de redondeo en el neto", () => {
     const filas = [{ id: "a", clienteSigma: "7007", importe: 1256560, fc: null, pagada: false }];
     const r = sugerirFc(filas, [fs({ id: 9, comprobanteNumero: "1396", subtotal: 1256569 }), fs({ id: 10, comprobanteNumero: "1397", subtotal: 1270000 })]);

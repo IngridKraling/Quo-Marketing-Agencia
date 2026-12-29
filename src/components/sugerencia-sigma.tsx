@@ -101,7 +101,7 @@ export function SugerenciaFc({
   const q = busca.trim().toLowerCase();
   const qNum = q.replace(/[.$\s]/g, "").replace(",", ".");
   const lista = d.libres
-    .filter((f) => todos || !cliente || f.clienteId === cliente || porOc.has(f.sigmaId))
+    .filter((f) => todos || !cliente || cliente.ids.includes(f.clienteId) || porOc.has(f.sigmaId))
     .filter((f) => !q || f.fc.toLowerCase().includes(q) || (qNum && String(f.subtotal).includes(qNum)) || (d.nombreCliente[f.clienteId] ?? "").toLowerCase().includes(q) || (detalles[f.sigmaId] ?? f.detalle).toLowerCase().includes(q))
     .sort(
       (a, b) =>
@@ -136,7 +136,7 @@ export function SugerenciaFc({
           <div className="mb-1.5 flex flex-wrap gap-1">
             {cliente && (
               <button type="button" onClick={() => setTodos(false)} className={`rounded-full border px-2 py-0.5 ${!todos ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-300"}`}>
-                Solo de {d.nombreCliente[cliente] ?? "este cliente"} ({cliente})
+                Solo de {cliente.nombre}{cliente.ids.length === 1 ? ` (${cliente.ids[0]})` : ` (${cliente.ids.length} razones sociales)`}
               </button>
             )}
             <button type="button" onClick={() => setTodos(true)} className={`rounded-full border px-2 py-0.5 ${todos || !cliente ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-300"}`}>
@@ -155,7 +155,7 @@ export function SugerenciaFc({
                     {(detalles[f.sigmaId] ?? f.detalle) && <span className="block text-zinc-700">{detalles[f.sigmaId] ?? f.detalle}</span>}
                     <span className="block text-zinc-500">
                       {f.pagada ? "Pagada en Sigma" : "Impaga"}
-                      {(todos || !cliente) && ` · ${d.nombreCliente[f.clienteId] ?? `cliente ${f.clienteId}`}`}
+                      {(todos || !cliente || (cliente.ids.length > 1)) && ` · ${d.nombreCliente[f.clienteId] ?? `cliente ${f.clienteId}`}`}
                     </span>
                   </span>
                   <button
