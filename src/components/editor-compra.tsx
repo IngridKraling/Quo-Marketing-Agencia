@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { eliminarFacturaCompra, enviarCompraSigma, guardarFacturaCompra, lineasParaCompra } from "@/app/actions";
+import { SelectorBuscable } from "@/components/selector-buscable";
 import { CampoPesos } from "@/components/campo-pesos";
 import {
   COMPROBANTES,
@@ -139,7 +140,7 @@ export function EditorCompra({
   }
 
   function elegirPresupuesto(i: number, presupuestoId: string | null) {
-    cambiarItem(i, { presupuesto_id: presupuestoId, linea_id: null });
+    cambiarItem(i, { presupuesto_id: presupuestoId, linea_id: null, todo_presupuesto: false });
     if (presupuestoId) void cargarLineas(presupuestoId);
   }
 
@@ -254,16 +255,16 @@ export function EditorCompra({
                 <div key={i} className={`grid items-end gap-2 border-b border-zinc-100 px-2 py-2 sm:grid-cols-2 ${cols} lg:items-center`}>
                   <label className="block min-w-0">
                     <Rotulo>Cuenta</Rotulo>
-                    <select className={`input ${!it.cuenta_id ? "border-amber-400" : ""}`} value={it.cuenta_id ?? ""} onChange={(e) => elegirCuenta(i, e.target.value || null)}>
-                      <option value="">— Elegí la cuenta —</option>
-                      {grupos.map(([codigo, rotulo]) => (
-                        <optgroup key={codigo} label={rotulo}>
-                          {cuentas.filter((c) => c.codigo === codigo && (c.activo !== false || c.id === it.cuenta_id)).map((c) => (
-                            <option key={c.id} value={c.id}>{textoCuenta(c)}</option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
+                    <SelectorBuscable
+                      etiqueta="Cuenta"
+                      className={!it.cuenta_id ? "border-amber-400" : ""}
+                      placeholder="— Elegí la cuenta (escribí para buscar) —"
+                      valor={it.cuenta_id}
+                      onCambio={(v) => elegirCuenta(i, v)}
+                      opciones={grupos.flatMap(([codigo, rotulo]) =>
+                        cuentas.filter((c) => c.codigo === codigo && (c.activo !== false || c.id === it.cuenta_id)).map((c) => ({ valor: c.id, texto: textoCuenta(c), grupo: rotulo })),
+                      )}
+                    />
                   </label>
                   <label className="block min-w-0">
                     <Rotulo>Imp.</Rotulo>
@@ -300,7 +301,13 @@ export function EditorCompra({
                           (!ls ? (
                             <span className="block text-xs text-zinc-400">Cargando líneas…</span>
                           ) : (
-                            <select aria-label="Línea del presupuesto" className="input" value={it.linea_id ?? ""} onChange={(e) => cambiarItem(i, { linea_id: e.target.value || null })}>
+                            <select
+                              aria-label="Línea del presupuesto"
+                              className="input"
+                              value={it.linea_id ?? (it.todo_presupuesto ? "todo" : "")}
+                              onChange={(e) => cambiarItem(i, e.target.value === "todo" ? { linea_id: null, todo_presupuesto: true } : { linea_id: e.target.value || null, todo_presupuesto: false })}
+                            >
+                              <option value="todo">Todo el presupuesto (la factura no detalla)</option>
                               <option value="">Línea: no estaba presupuestado</option>
                               {ls.map((l) => (
                                 <option key={l.id} value={l.id}>Línea: {l.concepto} · ppto {pesos(l.costo)}</option>

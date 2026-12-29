@@ -21,6 +21,8 @@ export type ItemCompra = {
   imp: string;
   presupuesto_id: string | null;
   linea_id: string | null;
+  /** Va al presupuesto entero (la factura no detalla línea por línea). */
+  todo_presupuesto?: boolean;
   /** Personal sin presupuesto: «activaciones» (estándar) o «agencia». */
   destino?: "activaciones" | "agencia" | null;
 };
@@ -185,7 +187,8 @@ export function estadoPago(cuotas: CuotaCompra[], hoy: string): EstadoPago {
 /* ---------- Estado de resultados de un presupuesto ---------- */
 
 export type LineaEerr = { id: string; rubroId: string | null; concepto: string; costo: number };
-export type ItemEerr = { neto: number; linea_id: string | null };
+/** todo = la fila va al presupuesto entero (la factura no detalla línea por línea). */
+export type ItemEerr = { neto: number; linea_id: string | null; todo?: boolean };
 
 export type FilaEerr = { rubroId: string | null; presupuestado: number; real: number; facturas: number; pendientes: number };
 
@@ -196,10 +199,27 @@ export type FilaEerr = { rubroId: string | null; presupuestado: number; real: nu
 export function eerrPorRubro(lineas: LineaEerr[], items: ItemEerr[]) {
   const porLinea = new Map<string, number>();
   let sinLinea = 0;
+  let todo = 0;
   const ids = new Set(lineas.map((l) => l.id));
   for (const i of items) {
     if (i.linea_id && ids.has(i.linea_id)) porLinea.set(i.linea_id, (porLinea.get(i.linea_id) ?? 0) + Number(i.neto));
+    else if (i.todo) todo += Number(i.neto);
     else sinLinea += Number(i.neto);
+  }
+  // «Todo el presupuesto»: se reparte entre las líneas sin factura propia, en proporción a lo presupuestado
+  // (sin centavos perdidos). Si no queda ninguna, cuenta como no presupuestado.
+  if (todo) {
+    const libres = lineas.filter((l) => !porLinea.has(l.id) && l.costo > 0);
+    const base = libres.reduce((s, l) => s + l.costo, 0);
+    if (!base) sinLinea += todo;
+    else {
+      let resto = r2(todo);
+      libres.forEach((l, k) => {
+        const parte = k === libres.length - 1 ? resto : r2((todo * l.costo) / base);
+        resto = r2(resto - parte);
+        porLinea.set(l.id, parte);
+      });
+    }
   }
   const filas = new Map<string | null, FilaEerr>();
   for (const l of lineas) {

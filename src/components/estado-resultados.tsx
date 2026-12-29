@@ -2,7 +2,7 @@ import Link from "next/link";
 import { eerrPorRubro } from "@/lib/compras";
 import { decimal, fecha, pesos } from "@/lib/formato";
 
-export type CompraImputada = { facturaId: string; proveedor: string; numero: string; fecha: string; descripcion: string; neto: number; lineaId: string | null };
+export type CompraImputada = { facturaId: string; proveedor: string; numero: string; fecha: string; descripcion: string; neto: number; lineaId: string | null; todo?: boolean };
 
 const dif = (n: number, alReves = false) => {
   if (Math.abs(n) < 0.005) return <span className="text-zinc-400">—</span>;
@@ -31,7 +31,7 @@ export function EstadoResultados({
   /** Impuestos sobre la venta (Ingresos Brutos, etc.) del presupuesto: en lo real, en proporción a lo facturado. */
   impuestosPresupuestados: number;
 }) {
-  const e = eerrPorRubro(lineas, compras.map((c) => ({ neto: c.neto, linea_id: c.lineaId })));
+  const e = eerrPorRubro(lineas, compras.map((c) => ({ neto: c.neto, linea_id: c.lineaId, todo: c.todo })));
   const nombre = new Map(rubros.map((r) => [r.id, r.nombre]));
   const venta = ventaReal ?? ventaPresupuestada;
   const impP = impuestosPresupuestados;
@@ -128,7 +128,7 @@ export function EstadoResultados({
                 <tr key={i}>
                   <td className="td hidden sm:table-cell">{fecha(c.fecha)}</td>
                   <td className="td"><Link className="hover:underline" href={`/compras/${c.facturaId}`}>{c.proveedor}</Link> <span className="text-xs text-zinc-500">{c.numero}</span></td>
-                  <td className="td">{c.descripcion}<div className="text-xs text-zinc-500">{c.lineaId ? concepto.get(c.lineaId) ?? "—" : "No presupuestado"}</div></td>
+                  <td className="td">{c.descripcion}<div className="text-xs text-zinc-500">{c.lineaId ? concepto.get(c.lineaId) ?? "—" : c.todo ? "Todo el presupuesto (repartido)" : "No presupuestado"}</div></td>
                   <td className="td text-right tabular-nums">{pesos(c.neto)}</td>
                 </tr>
               ))}
