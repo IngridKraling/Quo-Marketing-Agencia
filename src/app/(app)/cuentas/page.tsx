@@ -23,7 +23,7 @@ async function Datos({ searchParams }: { searchParams: PageProps<"/cuentas">["se
   if (d) return <CuentasVista tab={tab} d={d} />;
   return (
     <div className="space-y-2">
-      <h1 className="text-xl font-semibold">Cuentas</h1>
+      <h1 className="text-xl font-semibold">Cuentas corrientes</h1>
       <p className="card text-sm text-amber-900">No se pudo leer Sigma ({problema}). Probá de nuevo en un rato.</p>
     </div>
   );

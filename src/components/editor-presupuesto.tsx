@@ -48,7 +48,7 @@ import { useBorradorLocal } from "@/components/borrador-local";
 import { CambiarNombre } from "@/components/cambiar-nombre";
 import { ProveedorAprobado } from "@/components/proveedor-aprobado";
 import { CampoComentario } from "@/components/campo-comentario";
-import { OrdenPublicidad, ResumenOrden } from "@/components/orden-publicidad";
+import { OrdenPublicidad, ResumenOrden, descargarExcelOrden } from "@/components/orden-publicidad";
 import { ORDEN_VACIA, lineaDeOrden, type Orden } from "@/lib/orden-publicidad";
 
 const UNIDADES = ["Hora", "Unidad", "Día", "Jornada", "Servicio"];
@@ -596,27 +596,29 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               </p>
             </div>
             {/* Costo presupuestado y, aprobado, el costo real que se va cargando (rojo si se pasa). */}
-            <div className={`grid gap-2 ${costoRealCargado != null ? "grid-cols-2" : ""}`}>
-              <div className="rounded-md border border-zinc-300 bg-zinc-50 px-3 py-1.5">
-                <p className="text-[10.5px] font-semibold uppercase tracking-wide text-zinc-600">{costoRealCargado != null ? "Costo presupuestado" : "Costo total"}</p>
-                <p className="text-lg font-bold tabular-nums text-zinc-900">{pesos(resumen.costo)}</p>
+            <div className="space-y-1.5">
+              <div className="flex items-baseline justify-between gap-2 rounded-md border border-zinc-300 bg-zinc-50 px-3 py-1.5">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-600">{costoRealCargado != null ? "Costo presupuestado" : "Costo total"}</span>
+                <span className="whitespace-nowrap text-lg font-bold tabular-nums text-zinc-900">{pesos(resumen.costo)}</span>
               </div>
               {costoRealCargado != null && (() => {
                 const pasado = costoRealCargado > resumen.costo + 0.5;
                 const pct = resumen.costo > 0 ? (costoRealCargado / resumen.costo) * 100 : null;
                 return (
-                  <div className={`rounded-md border px-3 py-1.5 ${pasado ? "border-red-300 bg-red-50" : "border-blue-200 bg-blue-50"}`} title="Lo que se va imputando: facturas de compra, horas de personal ya facturadas y lo cargado a mano en Costos reales">
-                    <p className={`text-[10.5px] font-semibold uppercase tracking-wide ${pasado ? "text-red-700" : "text-blue-700"}`}>Costo real (cargado)</p>
-                    <p className={`text-lg font-bold tabular-nums ${pasado ? "text-red-700" : "text-blue-800"}`}>{pesos(costoRealCargado)}</p>
+                  <div className={`rounded-md border px-3 py-1.5 ${pasado ? "border-red-300 bg-red-50" : "border-blue-200 bg-blue-50"}`} title="Lo que se va imputando: facturas de compra, horas de personal y lo cargado a mano en Costos reales">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className={`text-[11px] font-semibold uppercase tracking-wide ${pasado ? "text-red-700" : "text-blue-700"}`}>Costo real cargado</span>
+                      <span className={`whitespace-nowrap text-lg font-bold tabular-nums ${pasado ? "text-red-700" : "text-blue-800"}`}>{pesos(costoRealCargado)}</span>
+                    </div>
                     {pct != null && (
-                      <>
-                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-200">
+                      <div className="flex items-center gap-2">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-200">
                           <div className={`h-full ${pasado ? "bg-red-500" : "bg-blue-500"}`} style={{ width: `${Math.min(100, pct)}%` }} />
                         </div>
-                        <p className={`mt-0.5 text-[11px] ${pasado ? "font-semibold text-red-700" : "text-blue-800"}`}>
-                          {pasado ? `Se pasó ${pesos(costoRealCargado - resumen.costo)}` : `${decimal(Math.round(pct))} % de lo presupuestado`}
-                        </p>
-                      </>
+                        <span className={`whitespace-nowrap text-[11px] ${pasado ? "font-semibold text-red-700" : "text-blue-800"}`}>
+                          {pasado ? `se pasó ${pesos(costoRealCargado - resumen.costo)}` : `${decimal(Math.round(pct))} %`}
+                        </span>
+                      </div>
                     )}
                   </div>
                 );
@@ -753,13 +755,36 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                       <span className="block text-xs text-blue-700/80">Todo desglosado: lo gastado y facturado vs. lo presupuestado</span>
                     </span>
                   </Link>
+                  {soloOrdenes ? (
+                    // Orden de publicidad: al cliente se le manda el Excel de cliente.
+                    ordenes.map((l, i) => (
+                      <button
+                        key={l.id}
+                        type="button"
+                        className="flex w-full items-center gap-3 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-left hover:bg-zinc-50"
+                        onClick={() =>
+                          descargarExcelOrden(l.orden_publicidad!, "cliente", {
+                            marca: p.marca,
+                            markupDefault: params.markupTramo ?? params.markupDefault,
+                          })
+                        }
+                      >
+                        <span className="text-lg" aria-hidden>⬇</span>
+                        <span>
+                          <span className="block text-sm font-semibold">Excel para el cliente{ordenes.length > 1 ? ` · orden ${i + 1}` : ""}</span>
+                          <span className="block text-xs text-zinc-500">Lo que se le manda al cliente (con el precio de venta)</span>
+                        </span>
+                      </button>
+                    ))
+                  ) : (
                   <Link className="flex items-center gap-3 rounded-lg border border-zinc-300 bg-white px-3 py-2 hover:bg-zinc-50" href={`/presupuestos/${p.id}/cliente`}>
-                    <span className="text-lg" aria-hidden>👁️</span>
-                    <span>
-                      <span className="block text-sm font-semibold">Vista cliente</span>
-                      <span className="block text-xs text-zinc-500">Lo que se le manda al cliente</span>
-                    </span>
-                  </Link>
+                      <span className="text-lg" aria-hidden>👁️</span>
+                      <span>
+                        <span className="block text-sm font-semibold">Vista cliente</span>
+                        <span className="block text-xs text-zinc-500">Lo que se le manda al cliente</span>
+                      </span>
+                    </Link>
+                  )}
                 </div>
               )}
               {agregados}
