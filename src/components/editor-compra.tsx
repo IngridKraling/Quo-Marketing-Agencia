@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { eliminarFacturaCompra, enviarCompraSigma, guardarFacturaCompra, lineasParaCompra } from "@/app/actions";
+import { useEffect, useState, useTransition } from "react";
+import { buscarCompraEnSigma, eliminarFacturaCompra, enviarCompraSigma, type CompraYaEnSigma, guardarFacturaCompra, lineasParaCompra } from "@/app/actions";
 import { SelectorBuscable } from "@/components/selector-buscable";
 import { CampoPesos } from "@/components/campo-pesos";
 import {
@@ -89,6 +89,24 @@ export function EditorCompra({
   const iva = lineasIva(f.items);
   const proveedor = proveedores.find((p) => p.nombre.toLowerCase() === f.proveedor_nombre.trim().toLowerCase());
   const esNC = signo(f.tipo) < 0;
+
+  // ¿Ya está cargada en Sigma? (mismo proveedor y número). Solo mientras no se mandó desde acá.
+  const provSigma = proveedor?.codigo || f.proveedor_sigma || "";
+  const [yaEnSigma, setYaEnSigma] = useState<{ clave: string; f: CompraYaEnSigma } | null>(null);
+  const claveBuscada = `${provSigma}|${f.numero.trim()}`;
+  useEffect(() => {
+    if (enviada || !provSigma || !/\d+\D+\d+/.test(f.numero)) return;
+    let vigente = true;
+    const t = setTimeout(async () => {
+      const r = await buscarCompraEnSigma(provSigma, f.numero);
+      if (vigente) setYaEnSigma(r.encontrada ? { clave: claveBuscada, f: r.encontrada } : null);
+    }, 600);
+    return () => {
+      vigente = false;
+      clearTimeout(t);
+    };
+  }, [enviada, provSigma, f.numero, claveBuscada]);
+  const repetida = !enviada && yaEnSigma?.clave === claveBuscada ? yaEnSigma.f : null;
 
   /** Cambia algo que mueve el total: las cuotas se vuelven a repartir (conservando plazos y pagos). */
   function conTotal(sig: FacturaCompraDatos, cant = sig.cuotas.length): FacturaCompraDatos {
@@ -227,6 +245,11 @@ export function EditorCompra({
             <input type="date" min={PRIMER_DIA} disabled={enviada} className="input mt-1" value={f.fecha} onChange={(e) => cambiarFecha(e.target.value)} />
           </label>
         </div>
+        {repetida && (
+          <p className="rounded-md border border-orange-300 bg-orange-50 px-3 py-2 text-sm text-orange-900">
+            ⚠️ <b>Esta factura ya está cargada en Sigma</b> ({repetida.comprobante} · {fechaCorta(repetida.fecha)} · {pesos(repetida.total)} · empresa {repetida.empresa}). Si la mandás de nuevo, Sigma la va a rechazar.
+          </p>
+        )}
         <label className="block text-sm">
           Observación <span className="text-xs text-zinc-500">(va a Sigma, hasta 80 letras)</span>
           <input className="input mt-1" maxLength={80} value={f.observaciones ?? ""} onChange={(e) => cambiar({ observaciones: e.target.value })} placeholder="PLAN DE MEDIOS - CERVEZA NORTE - AGOSTO" />
