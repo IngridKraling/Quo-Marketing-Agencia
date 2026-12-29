@@ -428,7 +428,7 @@ function Calendario({
     }));
   // Plata del mes que se ve: costo (con la comisión descontada) y venta de cada emisora.
   const plata = (m: MedioOrden) => calcularMedio(m, o.comisionPct, markupDefault, mes.dias);
-  const plataMes = o.medios.map(plata).reduce((s, r) => ({ costo: s.costo + r.costoReal, venta: s.venta + r.venta }), { costo: 0, venta: 0 });
+  const plataMes = o.medios.map(plata).reduce((s, r) => ({ bruto: s.bruto + r.costoBruto, costo: s.costo + r.costoReal, venta: s.venta + r.venta }), { bruto: 0, costo: 0, venta: 0 });
   const fijo = "sticky left-0 z-10 bg-white";
   const total = (dias: string[], m?: MedioOrden) => (m ? [m] : o.medios).reduce((s, x) => s + dias.reduce((a, d) => a + (x.pases[d] ?? 0), 0), 0);
 
@@ -489,7 +489,7 @@ function Calendario({
               ))}
               <th className="min-w-12 border border-zinc-200 px-2 py-1 text-right font-medium text-zinc-500">Pases</th>
               <th className="min-w-14 border border-zinc-200 px-2 py-1 text-right font-medium text-zinc-500" title="Pases × duración del spot">Total seg.</th>
-              <th className="border border-zinc-200 px-2 py-1 text-right font-medium text-zinc-500" title={o.comisionPct ? `Costo del medio por segundo menos ${decimal(o.comisionPct)} % de comisión` : "Costo del medio por segundo"}>Costo x seg.</th>
+              <th className="border border-zinc-200 px-2 py-1 text-right font-medium text-zinc-500" title="Costo del medio por segundo (sin la comisión de agencia, como el Excel)">Costo x seg.</th>
               <th className="border border-zinc-200 bg-zinc-50 px-2 py-1 text-right font-medium text-zinc-500">Costo {mes.nombre.toLowerCase()}</th>
               <th className="border border-zinc-200 bg-zinc-50 px-2 py-1 text-right font-medium text-emerald-700">Venta {mes.nombre.toLowerCase()}</th>
             </tr>
@@ -521,8 +521,8 @@ function Calendario({
                     ))}
                     <td className="border border-zinc-200 px-2 py-0.5 text-right font-semibold tabular-nums">{total(mes.dias, m)}</td>
                     <td className="border border-zinc-200 px-2 py-0.5 text-right tabular-nums">{decimal(plata(m).segundos)}</td>
-                    <td className="whitespace-nowrap border border-zinc-200 px-2 py-0.5 text-right tabular-nums">{pesos(plata(m).costoSegReal)}</td>
-                    <td className="whitespace-nowrap border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-right tabular-nums">{pesos(plata(m).costoReal)}</td>
+                    <td className="whitespace-nowrap border border-zinc-200 px-2 py-0.5 text-right tabular-nums">{pesos(plata(m).costoSeg)}</td>
+                    <td className="whitespace-nowrap border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-right tabular-nums">{pesos(plata(m).costoBruto)}</td>
                     <td className="whitespace-nowrap border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-right font-medium tabular-nums text-emerald-700">{pesos(plata(m).venta)}</td>
                   </tr>
                 ))}
@@ -537,9 +537,24 @@ function Calendario({
               <td className="border border-zinc-200 px-2 py-0.5 text-right font-bold tabular-nums">{total(mes.dias)}</td>
               <td className="border border-zinc-200 px-2 py-0.5 text-right font-bold tabular-nums">{decimal(o.medios.reduce((t, m) => t + plata(m).segundos, 0))}</td>
               <td className="border border-zinc-200" />
-              <td className="whitespace-nowrap border border-zinc-200 bg-zinc-100 px-2 py-0.5 text-right font-bold tabular-nums">{pesos(plataMes.costo)}</td>
+              <td className="whitespace-nowrap border border-zinc-200 bg-zinc-100 px-2 py-0.5 text-right font-bold tabular-nums">{pesos(plataMes.bruto)}</td>
               <td className="whitespace-nowrap border border-zinc-200 bg-zinc-100 px-2 py-0.5 text-right font-bold tabular-nums text-emerald-700">{pesos(plataMes.venta)}</td>
             </tr>
+            {/* Como el Excel: debajo del total, la comisión de agencia que se descuenta y el neto (nuestro costo). */}
+            {!!o.comisionPct && (
+              <>
+                <tr>
+                  <td colSpan={mes.dias.length + 4} className="border border-zinc-200 px-2 py-0.5 text-right text-zinc-600">Comisión de agencia ({decimal(o.comisionPct)} %)</td>
+                  <td className="whitespace-nowrap border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-right tabular-nums text-red-700">−{pesos(plataMes.bruto - plataMes.costo)}</td>
+                  <td className="border border-zinc-200" />
+                </tr>
+                <tr>
+                  <td colSpan={mes.dias.length + 4} className="border border-zinc-200 px-2 py-0.5 text-right font-semibold">Neto (nuestro costo)</td>
+                  <td className="whitespace-nowrap border border-zinc-200 bg-zinc-100 px-2 py-0.5 text-right font-bold tabular-nums">{pesos(plataMes.costo)}</td>
+                  <td className="border border-zinc-200" />
+                </tr>
+              </>
+            )}
           </tbody>
         </table>
       </div>
