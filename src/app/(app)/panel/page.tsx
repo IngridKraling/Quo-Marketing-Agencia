@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { PanelVista } from "@/components/panel-vista";
 import { createClient } from "@/lib/supabase/server";
-import { calcularLinea, conTramo, costoLinea, lineaDesdeFila, paramsDeArea, redondear, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
+import { calcularLinea, conTramo, costoLinea, costoReal, lineaDesdeFila, paramsDeArea, redondear, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
 import type { PanelFactura, PanelGasto, PanelPpto } from "@/lib/panel";
 import { eerrPorRubro, esPercepcion, signo, textoCuenta } from "@/lib/compras";
 import { parametros, tramos } from "@/lib/servicios/datos";
@@ -89,7 +89,7 @@ async function Datos() {
     });
     // Costo real: lo de las facturas de compra; las líneas sin factura cuentan con lo presupuestado.
     const eerr = eerrPorRubro(
-      filas.flatMap((f, i) => (lineas[i].presupuestada === false ? [] : [{ id: f.id, rubroId: null, concepto: "", costo: costoLinea(lineas[i]) }])),
+      filas.map((f, i) => ({ id: f.id, rubroId: null, concepto: "", costo: lineas[i].presupuestada === false ? 0 : costoLinea(lineas[i]), manual: costoReal(lineas[i]) })),
       itemsDe.get(p.id) ?? [],
     );
     return {
