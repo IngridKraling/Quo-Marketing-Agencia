@@ -189,7 +189,8 @@ export function estadoPago(cuotas: CuotaCompra[], hoy: string): EstadoPago {
 /** manual = costo real cargado a mano en la línea (Costos reales por línea); null si no se cargó. */
 export type LineaEerr = { id: string; rubroId: string | null; concepto: string; costo: number; manual?: number | null };
 /** todo = la fila va al presupuesto entero (la factura no detalla línea por línea). */
-export type ItemEerr = { neto: number; linea_id: string | null; todo?: boolean };
+/** rubro = sin línea, va a ese rubro (repartida entre sus líneas): el personal va a «Personal». */
+export type ItemEerr = { neto: number; linea_id: string | null; todo?: boolean; rubro?: string | null };
 
 export type FilaEerr = { rubroId: string | null; presupuestado: number; real: number; facturas: number; pendientes: number };
 
@@ -203,26 +204,36 @@ export function eerrPorRubro(lineas: LineaEerr[], items: ItemEerr[]) {
   let sinLinea = 0;
   let todo = 0;
   let sinCargar = 0;
+  const aRubro = new Map<string, number>();
   const ids = new Set(lineas.map((l) => l.id));
   for (const i of items) {
     if (i.linea_id && ids.has(i.linea_id)) porLinea.set(i.linea_id, (porLinea.get(i.linea_id) ?? 0) + Number(i.neto));
+    else if (i.rubro && lineas.some((l) => l.rubroId === i.rubro && l.costo > 0)) aRubro.set(i.rubro, (aRubro.get(i.rubro) ?? 0) + Number(i.neto));
     else if (i.todo) todo += Number(i.neto);
     else sinLinea += Number(i.neto);
+  }
+  /** Reparte un monto entre líneas, en proporción a lo presupuestado (sin centavos perdidos). */
+  const repartir = (monto: number, entre: LineaEerr[]) => {
+    const base = entre.reduce((s, l) => s + l.costo, 0);
+    let resto = r2(monto);
+    entre.forEach((l, k) => {
+      const parte = k === entre.length - 1 ? resto : r2((monto * l.costo) / base);
+      resto = r2(resto - parte);
+      porLinea.set(l.id, r2((porLinea.get(l.id) ?? 0) + parte));
+    });
+  };
+  // A un rubro (personal): entre sus líneas presupuestadas sin factura propia; si todas tienen, entre todas.
+  for (const [rubro, monto] of aRubro) {
+    const delRubro = lineas.filter((l) => l.rubroId === rubro && l.costo > 0);
+    const libres = delRubro.filter((l) => !porLinea.has(l.id));
+    repartir(monto, libres.length ? libres : delRubro);
   }
   // «Todo el presupuesto»: se reparte entre las líneas sin factura propia, en proporción a lo presupuestado
   // (sin centavos perdidos). Si no queda ninguna, cuenta como no presupuestado.
   if (todo) {
     const libres = lineas.filter((l) => !porLinea.has(l.id) && l.manual == null && l.costo > 0);
-    const base = libres.reduce((s, l) => s + l.costo, 0);
-    if (!base) sinLinea += todo;
-    else {
-      let resto = r2(todo);
-      libres.forEach((l, k) => {
-        const parte = k === libres.length - 1 ? resto : r2((todo * l.costo) / base);
-        resto = r2(resto - parte);
-        porLinea.set(l.id, parte);
-      });
-    }
+    if (!libres.length) sinLinea += todo;
+    else repartir(todo, libres);
   }
   const filas = new Map<string | null, FilaEerr>();
   for (const l of lineas) {
