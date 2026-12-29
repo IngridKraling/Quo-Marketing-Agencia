@@ -157,13 +157,13 @@ export function OrdenPublicidad({
           {deEmisoras.map((e) => <option key={e.id} value={e.nombre} label={[tipoEmisora(e) === "tv" ? "TV" : "Radio", e.proveedor, e.provincia].filter(Boolean).join(" · ")} />)}
         </datalist>
         <div className="-mx-3 overflow-x-auto px-3">
-          <table className="w-full min-w-[860px]">
+          <table className="w-full min-w-[1040px]">
             <thead>
               <tr>
                 <th className="w-6" />
                 <th className="th">Tipo</th>
-                <th className="th">Emisora / programa</th>
-                <th className="th">Horario</th>
+                <th className="th w-[30%]">Emisora / programa</th>
+                <th className="th w-[12%]">Horario</th>
                 <th className="th">Durac.<br />(seg.)</th>
                 <th className="th">Costo x seg.</th>
                 <th className="th">Markup</th>
@@ -235,10 +235,10 @@ export function OrdenPublicidad({
                                   <option value="tv">TV</option>
                                 </select>
                               </td>
-                              <td className="td"><input className="input w-28" list={listaEmisoras} aria-label="Emisora / programa" placeholder={m.tipo === "tv" ? "Ej. Canal 7" : "Ej. LA 100"} value={m.radio} onChange={(e) => cambiarEmisora(m, e.target.value)} /></td>
-                              <td className="td"><input className="input w-24" aria-label="Horario" value={m.horario} placeholder="Rotativos" onChange={(e) => setMedio(m.id, { horario: e.target.value })} /></td>
+                              <td className="td"><input className="input w-full min-w-[15rem]" title={m.radio} list={listaEmisoras} aria-label="Emisora / programa" placeholder={m.tipo === "tv" ? "Ej. Canal 7" : "Ej. LA 100"} value={m.radio} onChange={(e) => cambiarEmisora(m, e.target.value)} /></td>
+                              <td className="td"><input className="input w-full min-w-[7rem]" title={m.horario} aria-label="Horario" value={m.horario} placeholder="Rotativos" onChange={(e) => setMedio(m.id, { horario: e.target.value })} /></td>
                               <td className="td"><CampoNumero valor={m.duracion} etiqueta="Duración en segundos" className="input w-14 text-right" onCambio={(v) => setMedio(m.id, { duracion: v })} /></td>
-                              <td className="td"><CampoPesos valor={m.costoSeg} etiqueta="Costo por segundo" className="input w-24 text-right" onCambio={(v) => setMedio(m.id, { costoSeg: v })} /></td>
+                              <td className="td"><CampoPesos valor={m.costoSeg} etiqueta="Costo por segundo" className="input w-28 text-right" onCambio={(v) => setMedio(m.id, { costoSeg: v })} /></td>
                               <td className="td">
                                 {r.manual ? (
                                   <span className="block w-14 px-2 text-right text-sm tabular-nums text-amber-800" title="Sale del precio por segundo escrito a mano">{decimal(r.markup)}</span>
@@ -251,7 +251,7 @@ export function OrdenPublicidad({
                                   <CampoPesos
                                     valor={r.ventaSeg}
                                     etiqueta="Venta por segundo"
-                                    className={`input w-24 text-right ${r.manual ? "border-amber-300 bg-amber-50 text-amber-900" : ""}`}
+                                    className={`input w-28 text-right ${r.manual ? "border-amber-300 bg-amber-50 text-amber-900" : ""}`}
                                     onCambio={(v) => setMedio(m.id, { ventaSegManual: v })}
                                   />
                                   {r.manual && !congelado && (
