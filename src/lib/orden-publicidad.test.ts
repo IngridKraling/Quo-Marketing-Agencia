@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aplicarPatron, calcularMedio, copiarMes, gruposDeOrden, lineaDeOrden, mesesDeOrden, restoDelTope, resumenPorMes, totalesOrden, type MedioOrden, type Orden } from "./orden-publicidad";
+import { aplicarPatron, calcularMedio, copiarMes, medioVacio, gruposDeOrden, lineaDeOrden, mesesDeOrden, restoDelTope, resumenPorMes, totalesOrden, type MedioOrden, type Orden } from "./orden-publicidad";
 
 const medio = (x: Partial<MedioOrden>): MedioOrden => ({
   id: "m", plaza: "Santiago", proveedor: "Grupo Norte", radio: "LA 100", horario: "Rotativos", duracion: 17, costoSeg: 175,
@@ -72,5 +72,14 @@ describe("orden de publicidad", () => {
     expect(restoDelTope(o, 6000)).toBe(4000);
     expect(restoDelTope(o, 12000)).toBe(-2000);
     expect(restoDelTope({ ...o, tope: null }, 6000)).toBeNull();
+  });
+});
+
+describe("costo como el Excel", () => {
+  it("la comisión se descuenta sobre el total, sin redondear el costo por segundo", () => {
+    const dias = Array.from({ length: 12 }, (_, i) => `2026-09-${String(i + 1).padStart(2, "0")}`);
+    const m = { ...medioVacio("Jujuy"), duracion: 17, costoSeg: 430.99, pases: Object.fromEntries(dias.map((d) => [d, 1])) };
+    // 12 pases × 17" = 204" × 430,99 = 87.921,96 − 15 % = 74.733,67
+    expect(calcularMedio(m, 15, 1.4, dias).costoReal).toBe(74733.67);
   });
 });
