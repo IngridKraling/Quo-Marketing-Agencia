@@ -1,6 +1,6 @@
 /**
  * Cruce de las facturas de venta de Sigma con Facturación (funciones puras).
- *   · FC sin cargar: para cada fila sin FC N°, las facturas de Sigma del mismo cliente con el mismo neto (±$1)
+ *   · FC sin cargar: para cada fila sin FC N°, las facturas de Sigma del mismo cliente con el mismo neto (± tolerancia)
  *     que todavía no están anotadas en otra fila → se sugieren («Usar esta»).
  *   · Cobranza: si la FC anotada en una fila figura «pagada» en Sigma → se marca cobrada (con la fecha del recibo).
  */
@@ -37,6 +37,9 @@ export function numeroDeFc(texto: string | null | undefined): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** Diferencia aceptada entre el neto de la fila y el de Sigma: redondeos al facturar (0,1 %, mínimo $1). */
+export const toleranciaNeto = (importe: number) => Math.max(1, Math.abs(importe) * 0.001);
+
 const mismoCliente = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.trim().padStart(6, "0") === b.trim().padStart(6, "0");
 
 export type FilaCruce = { id: string; clienteSigma: string | null; importe: number; fc: string | null; pagada: boolean };
@@ -53,8 +56,9 @@ export function sugerirFc(filas: FilaCruce[], facturas: FacturaVentaSigma[]): Re
   for (const x of filas) {
     if (x.fc?.trim() || !x.clienteSigma || !(x.importe > 0)) continue;
     const c = libres
-      .filter((f) => mismoCliente(x.clienteSigma, f.clienteId) && Math.abs(Number(f.subtotal) - x.importe) <= 1)
-      .sort((a, b) => b.fecha.localeCompare(a.fecha))
+      .filter((f) => mismoCliente(x.clienteSigma, f.clienteId) && Math.abs(Number(f.subtotal) - x.importe) <= toleranciaNeto(x.importe))
+      // Primero la de monto más parecido; a igual monto, la más nueva.
+      .sort((a, b) => Math.abs(Number(a.subtotal) - x.importe) - Math.abs(Number(b.subtotal) - x.importe) || b.fecha.localeCompare(a.fecha))
       .map((f) => ({ sigmaId: f.id, fc: textoFc(f), fecha: f.fecha, subtotal: Number(f.subtotal) }));
     if (c.length) res[x.id] = c;
   }
