@@ -89,6 +89,8 @@ export function EditorCostos({
 
   const set = (id: string, c: Partial<FilaCosto>) => setFilas((prev) => prev.map((f) => (f.id === id ? { ...f, ...c } : f)));
   const rubroNombre = new Map(rubros.map((r) => [r.id, r.nombre]));
+  // Con cambios sin guardar, la tabla queda abierta.
+  const hayCambios = JSON.stringify(filas) !== JSON.stringify(filasIniciales);
 
   const lineas = filas.map(aLinea);
   // Mismo cálculo que el Estado de resultados: facturas de compra; si no, lo cargado a mano; si no, lo presupuestado.
@@ -189,13 +191,23 @@ export function EditorCostos({
           {ventaReal == null ? " Todavía no hay facturas de venta: la venta real es la presupuestada." : " Venta real: las facturas de venta (FC) del presupuesto."}
         </p>
       </section>
-      <section className="card space-y-3">
-        <div>
-          <h2 className="font-medium">Costos reales por línea</h2>
-          <p className="text-sm text-zinc-500">
-            Para cada línea: tildá <b>Igual</b> si no hubo cambios, cargá solo lo que cambió (lo vacío toma lo presupuestado) o el <b>monto de la factura</b>.
-          </p>
-        </div>
+      <details className="card group" open={hayCambios || undefined}>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2">
+          <span>
+            <span className="font-medium">Costos reales por línea</span>
+            <span className="ml-2 text-sm text-zinc-500">
+              {filas.length} líneas{control.pendientes > 0 ? ` · ${control.pendientes} sin factura ni costo` : ""}
+            </span>
+          </span>
+          <span className="text-sm text-blue-700">
+            <span className="group-open:hidden">▸ Ver / cargar</span>
+            <span className="hidden group-open:inline">▾ Cerrar</span>
+          </span>
+        </summary>
+        <div className="mt-3 space-y-3">
+        <p className="text-sm text-zinc-500">
+          Para cada línea: tildá <b>Igual</b> si no hubo cambios, cargá solo lo que cambió (lo vacío toma lo presupuestado) o el <b>monto de la factura</b>.
+        </p>
         <div className="-mx-4 overflow-x-auto px-4">
           {/* Para que entre sin barra al costado: lo presupuestado va debajo del concepto, desvío y estado debajo del
               costo real, y fuente, comprobante y fecha en una sola columna. */}
@@ -293,7 +305,8 @@ export function EditorCostos({
           <button type="button" className="btn-sec" onClick={agregarGasto}>+ Agregar gasto no presupuestado</button>
           {mensaje && <span className={`text-sm ${mensaje.ok ? "text-green-700" : "text-red-700"}`}>{mensaje.texto}</span>}
         </div>
-      </section>
+        </div>
+      </details>
 
       <section className="card overflow-x-auto">
         <h2 className="mb-2 font-medium">Control por rubro · presupuestado vs. real</h2>
