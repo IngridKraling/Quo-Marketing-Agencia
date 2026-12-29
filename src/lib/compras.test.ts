@@ -119,3 +119,17 @@ describe("costo real: compras, si no lo cargado a mano, si no lo presupuestado",
     expect(r.pendientes).toBe(1);
   });
 });
+
+describe("costo real cargado", () => {
+  it("no cuenta lo presupuestado de las líneas pendientes", () => {
+    const r = eerrPorRubro(
+      [
+        { id: "a", rubroId: null, concepto: "A", costo: 100, manual: null },
+        { id: "b", rubroId: null, concepto: "B", costo: 200, manual: 150 },
+      ],
+      [{ neto: 30, linea_id: null }],
+    );
+    expect(r.costoReal).toBe(280);
+    expect(r.cargado).toBe(180);
+  });
+});

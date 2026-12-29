@@ -118,11 +118,13 @@ type Props = {
   actualizado?: string | null;
   /** Recuadro de agregados (pedidos extra del cliente), en la columna de la derecha. */
   agregados?: React.ReactNode;
+  /** Aprobado: lo que ya se cargó de costo real (facturas de compra y lo cargado a mano). null = no se muestra. */
+  costoRealCargado?: number | null;
   /** Original + agregados sin contar este presupuesto (que se suma en vivo), para el recuadro "Todo el proyecto". */
   proyecto?: { costo: number; venta: number; contribucion: number; agregados: number } | null;
 };
 
-export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versiones = [], referencias, hoy, elaboradoPor, fechaCertificacion = null, actualizado = null, markupTramoFijo = null, agregados, proyecto = null }: Props) {
+export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versiones = [], referencias, hoy, elaboradoPor, fechaCertificacion = null, actualizado = null, markupTramoFijo = null, agregados, proyecto = null, costoRealCargado = null }: Props) {
   // Un presupuesto nuevo siempre arranca con ids de línea nuevos: si se reutilizaran (por ejemplo, porque la
   // página quedó en memoria), al guardar se moverían las líneas de otro presupuesto con esos mismos ids.
   // Además, en las líneas por medida se aplica desde el arranque la regla de "mismo costo → mismo markup".
@@ -562,25 +564,52 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                 Neto, sin IVA · Con IVA ({decimal(params.ivaPct)} %): <b className="tabular-nums text-white">{pesos(conIva(resumen.venta, params.ivaPct))}</b>
               </p>
             </div>
-            {/* Costo total: destacado, pero un escalón por debajo del precio de venta. */}
-            <div className="mb-1 flex items-baseline justify-between gap-2 rounded-md border border-zinc-300 bg-zinc-100 px-3 py-1.5">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-600">Costo total</span>
-              <span className="text-lg font-bold tabular-nums text-zinc-900">{pesos(resumen.costo)}</span>
+            {/* Costo presupuestado y, aprobado, el costo real que se va cargando (rojo si se pasa). */}
+            <div className={`grid gap-2 ${costoRealCargado != null ? "grid-cols-2" : ""}`}>
+              <div className="rounded-md border border-zinc-300 bg-zinc-50 px-3 py-1.5">
+                <p className="text-[10.5px] font-semibold uppercase tracking-wide text-zinc-600">{costoRealCargado != null ? "Costo presupuestado" : "Costo total"}</p>
+                <p className="text-lg font-bold tabular-nums text-zinc-900">{pesos(resumen.costo)}</p>
+              </div>
+              {costoRealCargado != null && (() => {
+                const pasado = costoRealCargado > resumen.costo + 0.5;
+                const pct = resumen.costo > 0 ? (costoRealCargado / resumen.costo) * 100 : null;
+                return (
+                  <div className={`rounded-md border px-3 py-1.5 ${pasado ? "border-red-300 bg-red-50" : "border-blue-200 bg-blue-50"}`} title="Lo que se va imputando: facturas de compra, horas de personal ya facturadas y lo cargado a mano en Costos reales">
+                    <p className={`text-[10.5px] font-semibold uppercase tracking-wide ${pasado ? "text-red-700" : "text-blue-700"}`}>Costo real (cargado)</p>
+                    <p className={`text-lg font-bold tabular-nums ${pasado ? "text-red-700" : "text-blue-800"}`}>{pesos(costoRealCargado)}</p>
+                    {pct != null && (
+                      <>
+                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-200">
+                          <div className={`h-full ${pasado ? "bg-red-500" : "bg-blue-500"}`} style={{ width: `${Math.min(100, pct)}%` }} />
+                        </div>
+                        <p className={`mt-0.5 text-[11px] ${pasado ? "font-semibold text-red-700" : "text-blue-800"}`}>
+                          {pasado ? `Se pasó ${pesos(costoRealCargado - resumen.costo)}` : `${decimal(Math.round(pct))} % de lo presupuestado`}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
-            <Fila label={`Impuestos s/venta (${decimal(params.impuestosPct)} %)`} valor={pesos(resumen.impuestos)} />
-            <Fila label="Contribución" valor={pesos(resumen.contribucion)} fuerte />
-            <Fila
-              label="Margen de contribución"
-              valor={porcentaje(resumen.margenPct)}
-              clase={resumen.venta > 0 && resumen.margenPct < params.margenMinimoPct ? "text-red-700" : ""}
-            />
-            {resumen.markupTramo != null && !soloOrdenes && (
-              <Fila
-                label={markupTramoFijo != null ? "Markup por tramo (fijo de la v1)" : "Markup por tramo"}
-                valor={markupPct(resumen.markupTramo)}
-              />
-            )}
-            <Fila label="Markup promedio" valor={resumen.costo > 0 ? markupPct(resumen.markupPromedio) : "—"} />
+            <details className="pt-1">
+              <summary className="cursor-pointer text-[13px] text-blue-700">Ver detalle (contribución, margen, impuestos y markup)</summary>
+              <div className="space-y-1 pt-1">
+                <Fila label={`Impuestos s/venta (${decimal(params.impuestosPct)} %)`} valor={pesos(resumen.impuestos)} />
+                <Fila label="Contribución" valor={pesos(resumen.contribucion)} fuerte />
+                <Fila
+                  label="Margen de contribución"
+                  valor={porcentaje(resumen.margenPct)}
+                  clase={resumen.venta > 0 && resumen.margenPct < params.margenMinimoPct ? "text-red-700" : ""}
+                />
+                {resumen.markupTramo != null && !soloOrdenes && (
+                  <Fila
+                    label={markupTramoFijo != null ? "Markup por tramo (fijo de la v1)" : "Markup por tramo"}
+                    valor={markupPct(resumen.markupTramo)}
+                  />
+                )}
+                <Fila label="Markup promedio" valor={resumen.costo > 0 ? markupPct(resumen.markupPromedio) : "—"} />
+              </div>
+            </details>
             {proyecto && <TodoElProyecto otros={proyecto} este={estado === "rechazado" || estado === "cancelado" ? null : resumen} />}
             {/* Orden de publicidad (PE → Plan de medios): comisión de agencia y descargas, en este mismo Resumen. */}
             {ordenes.map((l, i) => (
@@ -596,8 +625,10 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                 titulo={ordenes.length > 1 ? `Orden ${i + 1}${l.orden_publicidad!.campana.trim() ? ` · ${l.orden_publicidad!.campana.trim()}` : ""}` : soloOrdenes ? undefined : "Orden de publicidad"}
               />
             ))}
+          </div>
 
-            <div className="flex flex-col gap-1.5 pt-2">
+          <div className="card w-full space-y-1 p-3 sm:w-[360px] 2xl:w-auto">
+            <div className="flex flex-col gap-1.5">
               {!congelado && (
                 <BotonGuardar
                   pendiente={pendiente}
@@ -627,19 +658,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                   Crear nueva versión
                 </button>
               )}
-              {p.id && (
-                <button
-                  className="btn-sec"
-                  disabled={pendiente}
-                  title="Crea un presupuesto nuevo en borrador con los mismos datos y líneas"
-                  onClick={() =>
-                    window.confirm("¿Crear una copia de este presupuesto? Se copia lo guardado (si hiciste cambios, guardalos antes).") &&
-                    ejecutar(() => duplicarPresupuesto(p.id!), (nuevo) => nuevo && router.push(`/presupuestos/${nuevo}`))
-                  }
-                >
-                  Duplicar
-                </button>
-              )}
+              {p.id && <p className="pt-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">Estado del presupuesto</p>}
               {p.id && (
                 <div className="grid grid-cols-2 gap-2">
                   <label className="text-sm">Estado
@@ -694,12 +713,39 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                 </div>
               )}
               {p.id && (
-                <div className="flex flex-wrap gap-3 pt-1 text-sm">
-                  <Link className="underline" href={`/presupuestos/${p.id}/cliente`}>Vista cliente</Link>
-                  <Link className="underline" href={`/presupuestos/${p.id}/costos`}>Costos reales y control</Link>
+                <div className="space-y-2 border-t border-zinc-100 pt-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Ir a</p>
+                  <Link className="flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-blue-800 hover:bg-blue-100" href={`/presupuestos/${p.id}/costos`}>
+                    <span className="text-lg" aria-hidden>📊</span>
+                    <span>
+                      <span className="block text-sm font-semibold">Costos reales y control</span>
+                      <span className="block text-xs text-blue-700/80">Todo desglosado: lo gastado y facturado vs. lo presupuestado</span>
+                    </span>
+                  </Link>
+                  <Link className="flex items-center gap-3 rounded-lg border border-zinc-300 bg-white px-3 py-2 hover:bg-zinc-50" href={`/presupuestos/${p.id}/cliente`}>
+                    <span className="text-lg" aria-hidden>👁️</span>
+                    <span>
+                      <span className="block text-sm font-semibold">Vista cliente</span>
+                      <span className="block text-xs text-zinc-500">Lo que se le manda al cliente</span>
+                    </span>
+                  </Link>
                 </div>
               )}
               {agregados}
+              {p.id && (
+                <button
+                  className="self-start text-sm text-zinc-600 underline hover:text-zinc-900 disabled:opacity-50"
+                  disabled={pendiente}
+                  title="Crea un presupuesto nuevo en borrador con los mismos datos y líneas"
+                  onClick={() =>
+                    window.confirm("¿Crear una copia de este presupuesto? Se copia lo guardado (si hiciste cambios, guardalos antes).") &&
+                    ejecutar(() => duplicarPresupuesto(p.id!), (nuevo) => nuevo && router.push(`/presupuestos/${nuevo}`))
+                  }
+                >
+                  ⧉ Duplicar
+                </button>
+              )}
+
               {p.id && (versiones.length > 0 || version > 1) && (
                 <div className="space-y-1 border-t border-zinc-100 pt-2 text-sm">
                   <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Versiones</p>

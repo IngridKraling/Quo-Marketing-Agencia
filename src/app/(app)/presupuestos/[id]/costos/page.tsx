@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { eliminarFactura, registrarFactura } from "@/app/actions";
+import { eliminarFactura } from "@/app/actions";
 import { CerrarCostos } from "@/components/cerrar-costos";
 import { EditorCostos, type FilaCosto } from "@/components/editor-costos";
 import { EstadoResultados, type CompraImputada } from "@/components/estado-resultados";
@@ -9,7 +9,7 @@ import { FormAccion } from "@/components/form-accion";
 import { createClient } from "@/lib/supabase/server";
 import { ETIQUETA_ESTADO, costoLinea, costoReal, estaCongelado, lineaDesdeFila, numONull, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
 import { catalogo } from "@/lib/servicios/datos";
-import { fecha, hoy, pesos, PRIMER_DIA } from "@/lib/formato";
+import { fecha, pesos } from "@/lib/formato";
 import { signo } from "@/lib/compras";
 import { textoHoras } from "@/lib/personal";
 import { personalDePresupuesto } from "@/lib/servicios/personal";
@@ -33,7 +33,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
     supabase.from("facturacion").select("*").eq("presupuesto_id", id).order("fecha"),
     // Si todavía no se corrió el SQL de Compras, no hay estado de resultados (no rompe la página).
     supabase.from("facturas_compra_items").select("*, facturas_compra(id, proveedor_nombre, tipo, numero, fecha)").eq("presupuesto_id", id),
-    supabase.from("presupuesto_facturas").select("importe_neto, fc_numero").eq("presupuesto_id", id),
+    supabase.from("presupuesto_facturas").select("*").eq("presupuesto_id", id).order("orden"),
     personalDePresupuesto(id),
   ]);
   if (!p) notFound();
@@ -41,7 +41,6 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   const filas = (p.presupuesto_lineas as Fila[]).sort((a, b) => Number(!a.presupuestada) - Number(!b.presupuestada) || a.orden - b.orden);
   const paramsArea = paramsDeArea(cat.parametros, cat.tramos, p.area_id, p.markup_tramo_fijo);
   const resumen = resumenPresupuesto(filas.map(lineaDesdeFila), cat.rubros, paramsArea);
-  const facturado = (facturas ?? []).reduce((s, f) => s + Number(f.monto_neto), 0);
   const s = (v: unknown) => (v == null ? null : String(v));
   const imputadas: CompraImputada[] = (compras.error ? [] : compras.data).map((c) => {
     const fc = c.facturas_compra as unknown as { id: string; proveedor_nombre: string; tipo: string; numero: string; fecha: string };
@@ -49,6 +48,16 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
     return { facturaId: fc.id, proveedor: fc.proveedor_nombre, numero: `${fc.tipo} ${fc.numero}`, fecha: fc.fecha, descripcion: c.descripcion, neto: signo(fc.tipo) * Number(c.neto), lineaId: c.linea_id, todo: !!c.todo_presupuesto };
   }).sort((a, b) => a.fecha.localeCompare(b.fecha));
   const conFc = (ventas.data ?? []).filter((v) => v.fc_numero?.trim());
+  const filasFc = (ventas.data ?? []).map((v) => ({
+    id: v.id as string,
+    oc: (v.oc_numero as string | null)?.trim() ?? "",
+    fc: (v.fc_numero as string | null)?.trim() ?? "",
+    fechaFc: (v.fecha_fc as string | null) ?? null,
+    importe: Number(v.importe_neto),
+    pagada: !!v.pagada,
+    fechaCobro: (v.fecha_cobro as string | null) ?? null,
+  }));
+  const totalFc = filasFc.filter((f) => f.fc).reduce((t, f) => t + f.importe, 0);
   const ventaReal = conFc.length ? conFc.reduce((t, v) => t + Number(v.importe_neto), 0) : null;
   // Lo mismo para los dos cuadros (Resultado arriba y Estado de resultados abajo): facturas de compra, si no lo cargado a mano.
   const lineasEerr = filas.map((f) => {
@@ -153,36 +162,74 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
       )}
 
       <section className="card space-y-3">
-        <h2 className="font-medium">Facturación del proyecto</h2>
-        {!!facturas?.length && (
-          <table className="w-full text-sm">
-            <thead><tr><th className="th">Fecha</th><th className="th">N° factura (SIGMA)</th><th className="th text-right">Monto neto</th><th className="th">Observaciones</th><th className="th" /></tr></thead>
-            <tbody>
-              {facturas.map((f) => (
-                <tr key={f.id}>
-                  <td className="td">{fecha(f.fecha)}</td>
-                  <td className="td">{f.numero}</td>
-                  <td className="td text-right tabular-nums">{pesos(Number(f.monto_neto))}</td>
-                  <td className="td">{f.observaciones}</td>
-                  <td className="td">
-                    <FormAccion action={eliminarFactura} boton="Eliminar" variante="sec">
-                      <input type="hidden" name="id" value={f.id} />
-                      <input type="hidden" name="presupuesto_id" value={id} />
-                    </FormAccion>
+        <div>
+          <h2 className="font-medium">Facturación del proyecto</h2>
+          <p className="text-sm text-zinc-500">
+            Es lo mismo que la página <b>Facturación</b>: la OC y la FC se cargan allá (la FC se sugiere sola desde Sigma) y aparecen acá.
+          </p>
+        </div>
+        {filasFc.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead><tr><th className="th">OC</th><th className="th">FC</th><th className="th">Fecha FC</th><th className="th text-right">Monto neto</th><th className="th">Estado</th></tr></thead>
+              <tbody>
+                {filasFc.map((f) => (
+                  <tr key={f.id}>
+                    <td className="td">{f.oc || "—"}</td>
+                    <td className="td">{f.fc || <span className="italic text-zinc-400">falta FC</span>}</td>
+                    <td className="td">{f.fechaFc ? fecha(f.fechaFc) : ""}</td>
+                    <td className="td text-right tabular-nums">{pesos(f.importe)}</td>
+                    <td className="td">
+                      {!f.fc ? (
+                        <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-600">Falta facturar</span>
+                      ) : f.pagada ? (
+                        <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800">Cobrada{f.fechaCobro ? ` ${fecha(f.fechaCobro)}` : ""}</span>
+                      ) : (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">Sin cobrar</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                <tr className="font-semibold">
+                  <td className="td" colSpan={3}>Total facturado</td>
+                  <td className="td text-right tabular-nums">{pesos(totalFc)}</td>
+                  <td className="td font-normal text-zinc-600">
+                    de {pesos(resumen.venta)}
+                    {resumen.venta - totalFc > 0.5 && <> · falta <b>{pesos(resumen.venta - totalFc)}</b></>}
                   </td>
                 </tr>
-              ))}
-              <tr className="font-semibold"><td className="td" colSpan={2}>Total facturado</td><td className="td text-right tabular-nums">{pesos(facturado)}</td><td className="td" colSpan={2} /></tr>
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-sm text-zinc-500">Todavía no tiene filas en Facturación.</p>
         )}
-        <FormAccion action={registrarFactura} boton="Registrar factura" className="flex flex-wrap items-end gap-2">
-          <input type="hidden" name="presupuesto_id" value={id} />
-          <label className="text-sm">Fecha<input type="date" min={PRIMER_DIA} name="fecha" defaultValue={hoy()} required className="input mt-1 w-40" /></label>
-          <label className="text-sm">N° factura<input name="numero" required className="input mt-1 w-36" placeholder="0001-00001234" /></label>
-          <label className="text-sm">Monto neto (sin IVA)<input name="monto_neto" type="number" step="any" min="0" required className="input mt-1 w-40" /></label>
-          <label className="text-sm">Observaciones<input name="observaciones" className="input mt-1 w-56" /></label>
-        </FormAccion>
+        <Link className="btn inline-block" href="/facturacion">✎ Cargar / editar OC y FC en Facturación</Link>
+        {!!facturas?.length && (
+          <div className="space-y-2 rounded-md border border-zinc-200 bg-zinc-50 p-3">
+            <p className="text-sm text-zinc-600">
+              <b>Cargadas a mano antes (no cuentan):</b> esta lista vieja ya no se usa. Si la FC ya está en Facturación, eliminala de acá.
+            </p>
+            <table className="w-full text-sm">
+              <tbody>
+                {facturas.map((f) => (
+                  <tr key={f.id}>
+                    <td className="td">{fecha(f.fecha)}</td>
+                    <td className="td">{f.numero}</td>
+                    <td className="td text-right tabular-nums">{pesos(Number(f.monto_neto))}</td>
+                    <td className="td">{f.observaciones}</td>
+                    <td className="td text-right">
+                      <FormAccion action={eliminarFactura} boton="Eliminar" variante="sec">
+                        <input type="hidden" name="id" value={f.id} />
+                        <input type="hidden" name="presupuesto_id" value={id} />
+                      </FormAccion>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
     </div>
   );

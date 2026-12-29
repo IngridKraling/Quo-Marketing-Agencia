@@ -202,6 +202,7 @@ export function eerrPorRubro(lineas: LineaEerr[], items: ItemEerr[]) {
   const porLinea = new Map<string, number>();
   let sinLinea = 0;
   let todo = 0;
+  let sinCargar = 0;
   const ids = new Set(lineas.map((l) => l.id));
   for (const i of items) {
     if (i.linea_id && ids.has(i.linea_id)) porLinea.set(i.linea_id, (porLinea.get(i.linea_id) ?? 0) + Number(i.neto));
@@ -234,6 +235,7 @@ export function eerrPorRubro(lineas: LineaEerr[], items: ItemEerr[]) {
       f.real += l.manual;
     } else {
       f.real += l.costo;
+      sinCargar += l.costo;
       if (l.costo > 0) f.pendientes += 1;
     }
     filas.set(l.rubroId, f);
@@ -242,5 +244,7 @@ export function eerrPorRubro(lineas: LineaEerr[], items: ItemEerr[]) {
   const costoPresupuestado = r2(rubros.reduce((s, f) => s + f.presupuestado, 0));
   const costoReal = r2(rubros.reduce((s, f) => s + f.real, 0) + sinLinea);
   const conFactura = r2(rubros.reduce((s, f) => s + f.facturas, 0) + sinLinea);
-  return { rubros, noPresupuestado: r2(sinLinea), costoPresupuestado, costoReal, conFactura, pendientes: rubros.reduce((s, f) => s + f.pendientes, 0) };
+  // Lo efectivamente cargado (sin contar lo presupuestado de las líneas pendientes).
+  const cargado = r2(costoReal - sinCargar);
+  return { rubros, noPresupuestado: r2(sinLinea), costoPresupuestado, costoReal, cargado, conFactura, pendientes: rubros.reduce((s, f) => s + f.pendientes, 0) };
 }
