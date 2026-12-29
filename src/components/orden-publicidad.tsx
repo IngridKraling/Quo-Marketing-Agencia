@@ -352,8 +352,8 @@ export function ResumenOrden({
   const descargarProveedor = () => descargarBytes(archivo("proveedor"), crearExcelOrden(o, "proveedor", { marca, markupDefault }));
 
   return (
-    <div className="space-y-1 border-t border-zinc-100 pt-2">
-      {titulo && <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">{titulo}</p>}
+    <div className="mt-2 space-y-2 rounded-lg border border-zinc-200 bg-zinc-50/60 p-2.5">
+      <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">{titulo ?? "Orden de publicidad"}</p>
       <div className="flex items-center justify-between gap-2 text-[13px]">
         <span>
           Comisión de agencia
@@ -367,7 +367,7 @@ export function ResumenOrden({
       {o.comisionPct > 0 && <Fila label="Comisión sobre el costo" valor={`− ${pesos(t.comision)}`} />}
       <Fila label="Pases · segundos" valor={`${decimal(t.pases)} · ${decimal(t.segundos)}"`} />
       {/* Tope del cliente: cuánto quiere gastar en este plan (venta sin IVA). Verde mientras alcanza, rojo si se pasa. */}
-      <div className={`mt-1 rounded-md border px-3 py-2 text-[13px] ${resto == null ? "border-zinc-200" : resto >= 0 ? "border-emerald-300 bg-emerald-50" : "border-red-300 bg-red-50"}`}>
+      <div className={`rounded-md border px-3 py-2 text-[13px] ${resto == null ? "border-zinc-200 bg-white" : resto >= 0 ? "border-emerald-300 bg-emerald-50" : "border-red-300 bg-red-50"}`}>
         <p className={`text-[11px] font-semibold uppercase tracking-wide ${resto == null ? "text-zinc-500" : resto >= 0 ? "text-emerald-800" : "text-red-700"}`}>Tope del cliente (sin IVA)</p>
         <fieldset disabled={congelado}>
           <CampoPesos valor={o.tope ?? null} etiqueta="Tope del cliente, sin IVA" className="input mt-1 bg-white text-right" placeholder="Opcional" onCambio={(v) => cambiar({ tope: v && v > 0 ? v : null })} />
@@ -384,11 +384,13 @@ export function ResumenOrden({
           </>
         )}
       </div>
-      <div className="flex flex-col gap-1.5 pt-1">
-        <button type="button" className="btn-sec" onClick={descargarCliente} disabled={!o.medios.length}>⬇ Descarga cliente</button>
-        <button type="button" className="btn-sec" onClick={descargarProveedor} disabled={!o.medios.length}>⬇ Descarga proveedor</button>
+      <div>
+        <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-500">Descargar Excel</p>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button type="button" className="btn-sec px-2" onClick={descargarCliente} disabled={!o.medios.length} title="Orden completa, con el precio de venta">⬇ Cliente</button>
+          <button type="button" className="btn-sec px-2" onClick={descargarProveedor} disabled={!o.medios.length} title="Orden completa a costo, con la comisión de agencia">⬇ Proveedor</button>
+        </div>
       </div>
-      <p className="text-xs text-zinc-500">Los dos con la orden completa. El del proveedor va a costo, con la comisión de agencia.</p>
     </div>
   );
 }
