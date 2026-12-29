@@ -322,6 +322,12 @@ export function OrdenPublicidad({
  * Lo propio de la orden en el Resumen del presupuesto: comisión de agencia, pases y segundos, y las descargas.
  * (La venta, el costo, la contribución y el margen ya están en el Resumen.)
  */
+/** Descarga el Excel de la orden (cliente: precio de venta; proveedor: a costo, con la comisión). */
+export function descargarExcelOrden(o: Orden, tipo: "cliente" | "proveedor", opciones: { marca: string | null; markupDefault: number }) {
+  const nombre = `Orden de publicidad${o.campana.trim() ? ` - ${o.campana.trim()}` : ""} - ${tipo}`.replace(/[\\/:*?"<>|]/g, "-");
+  descargarBytes(nombre, crearExcelOrden(o, tipo, opciones));
+}
+
 export function ResumenOrden({
   linea,
   orden: o,
@@ -347,9 +353,8 @@ export function ResumenOrden({
     setLinea(linea.id, { ...lineaDeOrden(nueva, markupDefault), orden_publicidad: nueva });
   };
   const resto = restoDelTope(o, t.venta);
-  const archivo = (sufijo: string) => `Orden de publicidad${o.campana.trim() ? ` - ${o.campana.trim()}` : ""} - ${sufijo}`.replace(/[\\/:*?"<>|]/g, "-");
-  const descargarCliente = () => descargarBytes(archivo("cliente"), crearExcelOrden(o, "cliente", { marca, markupDefault }));
-  const descargarProveedor = () => descargarBytes(archivo("proveedor"), crearExcelOrden(o, "proveedor", { marca, markupDefault }));
+  const descargarCliente = () => descargarExcelOrden(o, "cliente", { marca, markupDefault });
+  const descargarProveedor = () => descargarExcelOrden(o, "proveedor", { marca, markupDefault });
 
   return (
     <div className="mt-2 space-y-2 rounded-lg border border-zinc-200 bg-zinc-50/60 p-2.5">

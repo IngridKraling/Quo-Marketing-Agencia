@@ -48,7 +48,7 @@ import { useBorradorLocal } from "@/components/borrador-local";
 import { CambiarNombre } from "@/components/cambiar-nombre";
 import { ProveedorAprobado } from "@/components/proveedor-aprobado";
 import { CampoComentario } from "@/components/campo-comentario";
-import { OrdenPublicidad, ResumenOrden } from "@/components/orden-publicidad";
+import { OrdenPublicidad, ResumenOrden, descargarExcelOrden } from "@/components/orden-publicidad";
 import { ORDEN_VACIA, lineaDeOrden, type Orden } from "@/lib/orden-publicidad";
 
 const UNIDADES = ["Hora", "Unidad", "Día", "Jornada", "Servicio"];
@@ -755,13 +755,36 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                       <span className="block text-xs text-blue-700/80">Todo desglosado: lo gastado y facturado vs. lo presupuestado</span>
                     </span>
                   </Link>
+                  {soloOrdenes ? (
+                    // Orden de publicidad: al cliente se le manda el Excel de cliente.
+                    ordenes.map((l, i) => (
+                      <button
+                        key={l.id}
+                        type="button"
+                        className="flex w-full items-center gap-3 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-left hover:bg-zinc-50"
+                        onClick={() =>
+                          descargarExcelOrden(l.orden_publicidad!, "cliente", {
+                            marca: p.marca,
+                            markupDefault: params.markupTramo ?? params.markupDefault,
+                          })
+                        }
+                      >
+                        <span className="text-lg" aria-hidden>⬇</span>
+                        <span>
+                          <span className="block text-sm font-semibold">Excel para el cliente{ordenes.length > 1 ? ` · orden ${i + 1}` : ""}</span>
+                          <span className="block text-xs text-zinc-500">Lo que se le manda al cliente (con el precio de venta)</span>
+                        </span>
+                      </button>
+                    ))
+                  ) : (
                   <Link className="flex items-center gap-3 rounded-lg border border-zinc-300 bg-white px-3 py-2 hover:bg-zinc-50" href={`/presupuestos/${p.id}/cliente`}>
-                    <span className="text-lg" aria-hidden>👁️</span>
-                    <span>
-                      <span className="block text-sm font-semibold">Vista cliente</span>
-                      <span className="block text-xs text-zinc-500">Lo que se le manda al cliente</span>
-                    </span>
-                  </Link>
+                      <span className="text-lg" aria-hidden>👁️</span>
+                      <span>
+                        <span className="block text-sm font-semibold">Vista cliente</span>
+                        <span className="block text-xs text-zinc-500">Lo que se le manda al cliente</span>
+                      </span>
+                    </Link>
+                  )}
                 </div>
               )}
               {agregados}
