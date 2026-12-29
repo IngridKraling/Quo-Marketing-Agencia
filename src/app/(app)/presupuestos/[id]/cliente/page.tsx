@@ -75,7 +75,8 @@ async function Vista({ params, searchParams }: { params: Promise<{ id: string }>
   const redondo = (n: number) => Math.round(n * 100) / 100;
   const datos: DatosDoc = {
     fechaElaboracion: cab.fecha_elaboracion,
-    cliente: cab.marca || (p.clientes as { nombre: string } | null)?.nombre || null,
+    // Solo la marca: si el presupuesto no tiene, el documento no nombra a nadie.
+    cliente: cab.marca?.trim() || null,
     titulo: cab.titulo,
     fechaEvento: cab.fecha_evento ?? null,
     fechaEventoHasta: cab.fecha_evento_hasta ?? null,
