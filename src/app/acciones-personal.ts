@@ -24,6 +24,7 @@ import {
   proveedorHorasExtras,
   proveedorLiquidacion,
   repartirExtras,
+  sedeDeTurnos,
   sedeDeUbicacion,
   sumarDias,
   type Clase,
@@ -85,6 +86,14 @@ async function periodosDeTurnos(supabase: Db, persona: Persona, fechas: string[]
   for (const f of desdes.values()) await asegurarPeriodo(supabase, c, persona.sede, f);
 }
 
+/** La sede de la persona sale de dónde fichó en Connecteam (la mayoría de sus turnos): si no coincide, se corrige. */
+async function corregirSede(supabase: Db, persona: Persona, ubicaciones: (string | null)[]) {
+  const sede = sedeDeTurnos(ubicaciones);
+  if (!sede || sede === persona.sede) return;
+  const r = await supabase.from("personal").update({ sede, updated_at: new Date().toISOString() }).eq("id", persona.id);
+  if (!r.error) persona.sede = sede;
+}
+
 /* ======================= Reporte de Connecteam ======================= */
 
 const turnoSchema = z.object({
@@ -128,6 +137,7 @@ export async function importarReporteConnecteam(turnos: TurnoConnecteam[]): Prom
         p.connecteam = [...p.connecteam, n];
         await supabase.from("personal").update({ connecteam: p.connecteam, updated_at: new Date().toISOString() }).eq("id", p.id);
       }
+      await corregirSede(supabase, p, suyos.map((t) => t.ubicacion));
       await periodosDeTurnos(supabase, p, suyos.map((t) => t.fecha));
     }
     revalidar();
@@ -175,7 +185,8 @@ export async function vincularConnecteam(input: { nombre: string; personaId: str
       if (r.error) return error(r.error.code === "23505" ? "Ya hay una persona con ese nombre: elegila de la lista." : r.error.message);
       persona = { ...(r.data as Persona), connecteam: [nombre] };
     } else return error("Elegí quién es");
-    const { data: turnos } = await supabase.from("personal_turnos").select("fecha").eq("connecteam_nombre", nombre);
+    const { data: turnos } = await supabase.from("personal_turnos").select("fecha, ubicacion").eq("connecteam_nombre", nombre);
+    if (personaId) await corregirSede(supabase, persona, (turnos ?? []).map((t) => t.ubicacion as string | null));
     await periodosDeTurnos(supabase, persona, (turnos ?? []).map((t) => t.fecha as string));
     revalidar();
     return { ok: true, mensaje: `Listo: «${nombre}» es ${persona.nombre}.` };

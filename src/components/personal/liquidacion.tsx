@@ -226,20 +226,24 @@ const ChipPago = ({ pagado, importe }: { pagado: boolean; importe: number }) =>
 
 /* ======================= Copiar datos de pago ======================= */
 
-/** Texto para pegar en WhatsApp o en el banco: quién, qué período, horas, monto y a dónde transferir. */
-export function textoPago(nombre: string, periodo: string, horas: number, importe: number, banco?: { cbu: string | null; alias: string | null; titular: string | null; cuil: string | null }) {
-  if (banco) banco = { ...banco, ...conFormato({ cbu: banco.cbu, alias: banco.alias, cuil: banco.cuil }) };
-  const cuenta = [banco?.cbu && `CBU ${banco.cbu}`, banco?.alias && `Alias ${banco.alias}`, banco?.titular && `Titular: ${banco.titular}`, banco?.cuil && `CUIL ${banco.cuil}`].filter(Boolean).join(" · ");
-  return `${nombre} · ${periodo} · ${textoHoras(horas)} · ${pesos(importe)}${cuenta ? `\n${cuenta}` : "\n(sin datos bancarios cargados)"}`;
+/** Lo que se copia para transferir: el CBU, o el alias si no tiene CBU. */
+export function cuentaPago(banco?: { cbu: string | null; alias: string | null } | null): { texto: string; etiqueta: string } | null {
+  const f = conFormato({ cbu: banco?.cbu ?? null, alias: banco?.alias ?? null });
+  if (f.cbu) return { texto: f.cbu, etiqueta: "CBU" };
+  if (f.alias) return { texto: f.alias, etiqueta: "alias" };
+  return null;
 }
 
-function CopiarPago({ texto }: { texto: string }) {
+function CopiarPago({ banco }: { banco?: { cbu: string | null; alias: string | null } | null }) {
   const [ok, setOk] = useState(false);
+  const cuenta = cuentaPago(banco);
+  if (!cuenta) return <span className="rounded bg-amber-100 px-1.5 text-xs text-amber-800">Falta CBU</span>;
+  const { texto, etiqueta } = cuenta;
   return (
     <button
       type="button"
       className="rounded border border-zinc-200 px-1.5 text-xs text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900"
-      title={texto}
+      title={`Copiar ${etiqueta}: ${texto}`}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(texto);
@@ -250,7 +254,7 @@ function CopiarPago({ texto }: { texto: string }) {
         }
       }}
     >
-      {ok ? "✓ Copiado" : "📋 Copiar"}
+      {ok ? "✓ Copiado" : `📋 Copiar ${etiqueta}`}
     </button>
   );
 }
@@ -572,7 +576,7 @@ export function Periodo({
                       <td className="td py-1">
                         <span className="flex items-center gap-2">
                           {p.nombre}
-                          <CopiarPago texto={textoPago(p.nombre, periodo.titulo, p.horas, p.importe, periodo.personas.find((x) => x.id === p.id)?.banco)} />
+                          <CopiarPago banco={periodo.personas.find((x) => x.id === p.id)?.banco} />
                         </span>
                       </td>
                       <td className="td py-1 text-right">{textoHoras(p.horas)}</td>

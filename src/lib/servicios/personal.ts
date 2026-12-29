@@ -192,7 +192,10 @@ export async function datosLiquidacion(clase: Exclude<Clase, "fijos">, sede: Sed
     periodos: vistas,
     faltan: esperados.filter((x) => !vistas.some((v) => v.desde === x.desde)).map((x) => ({ ...x, titulo: nombrePeriodo(clase, x.desde, x.hasta) })),
     personas: personas.filter((p) => p.activo && p.tipo === tipoPersona && p.sede === sede).map((p) => ({ id: p.id, nombre: p.nombre })),
-    todas: personas.filter((p) => p.activo).map((p) => ({ id: p.id, nombre: p.nombre })),
+    // Para decir quién es un nombre del reporte: solo los de esta pestaña (ayudantes y fijos, o promotoras).
+    todas: personas
+      .filter((p) => p.activo && (clase === "ayudantes" ? p.tipo === "ayudante" || p.tipo === "fijo" : p.tipo === "promotora"))
+      .map((p) => ({ id: p.id, nombre: p.nombre })),
     // Los de costos cerrados no se ofrecen (salvo que ya estén imputados en algún período del mes).
     presupuestos: (presu.data ?? []).filter((p) => !p.costos_cerrados_at || (trab.data ?? []).some((t) => t.presupuesto_id === p.id)).map((p) => ({ id: p.id as string, codigo: (p.codigo as string | null) ?? "", titulo: (p.titulo as string | null) ?? "" })),
     clientes: (clis.data ?? []).map((c) => ({ id: c.id as string, nombre: c.nombre as string })),

@@ -252,6 +252,14 @@ const fechaDDMM = (t: string) => {
 /** La sede según dónde fichó (el GPS de Connecteam): Salta o Jujuy → Salta; si no, Tucumán. */
 export const sedeDeUbicacion = (ubicacion: string | null | undefined): Sede => (/salta|jujuy/i.test(ubicacion ?? "") ? "salta" : "tucuman");
 
+/** La sede donde fichó la mayoría de los turnos que traen ubicación (null si ninguno la trae). */
+export function sedeDeTurnos(ubicaciones: (string | null | undefined)[]): Sede | null {
+  const con = ubicaciones.filter((u): u is string => !!u?.trim());
+  if (!con.length) return null;
+  const salta = con.filter((u) => sedeDeUbicacion(u) === "salta").length;
+  return salta * 2 > con.length ? "salta" : salta * 2 < con.length ? "tucuman" : null;
+}
+
 /* ----------------------------- Excel de datos del personal ----------------------------- */
 
 export type DatosPersona = {

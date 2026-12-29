@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   claveImputacion,
+  sedeDeTurnos,
   formatoAlias,
   formatoCbu,
   formatoCuil,
@@ -195,5 +196,14 @@ describe("formato de datos bancarios", () => {
     expect(formatoTelefono("11 1234-5678")).toBe("11 12345678");
     expect(formatoTelefono("3868 421234")).toBe("3868 421234");
     expect(formatoTelefono("4123456")).toBe("4123456");
+  });
+});
+
+describe("sede según dónde fichó", () => {
+  it("toma la mayoría de los turnos con ubicación", () => {
+    expect(sedeDeTurnos(["Av. Belgrano 100, Salta", "Salta Capital", "San Miguel de Tucumán"])).toBe("salta");
+    expect(sedeDeTurnos(["Tucumán", null, "Yerba Buena"])).toBe("tucuman");
+    expect(sedeDeTurnos([null, ""])).toBeNull();
+    expect(sedeDeTurnos(["Salta", "Tucumán"])).toBeNull();
   });
 });
