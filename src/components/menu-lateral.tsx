@@ -28,11 +28,11 @@ const Icono = ({ nombre }: { nombre: string }) => (
 
 const LINKS = [
   { href: "/pendientes", label: "Pendientes", icono: "pendientes" },
-  { href: "/cuentas", label: "Cuentas", icono: "cuentas" },
   { href: "/presupuestos", label: "Presupuestos", icono: "presupuestos" },
   { href: "/facturacion", label: "Facturación", icono: "facturacion" },
   { href: "/compras", label: "Compras", icono: "compras" },
   { href: "/personal", label: "Personal", icono: "personal" },
+  { href: "/cuentas", label: "Cuentas corrientes", icono: "cuentas" },
   { href: "/panel", label: "Panel", icono: "panel" },
   { href: "/catalogo", label: "Catálogo", icono: "conceptos" },
   { href: "/configuracion", label: "Configuración", icono: "configuracion" },
