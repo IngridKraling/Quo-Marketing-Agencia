@@ -115,7 +115,13 @@ async function Vista({ params, searchParams }: { params: Promise<{ id: string }>
         mail={
           version
             ? undefined
-            : { para: (p.clientes as { email: string | null } | null)?.email ?? "", asunto: `Presupuesto ${cab.codigo ?? ""} - ${cab.titulo}`.trim(), borrador: p.estado === "borrador" }
+            : {
+                emailCliente: (p.clientes as { email: string | null } | null)?.email ?? "",
+                asunto: `Presupuesto ${cab.codigo ?? ""} - ${cab.titulo}`.trim(),
+                quien: cab.marca?.trim() || (p.clientes as { nombre: string } | null)?.nombre || "",
+                total: datos.total,
+                borrador: p.estado === "borrador",
+              }
         }
       />
     </div>

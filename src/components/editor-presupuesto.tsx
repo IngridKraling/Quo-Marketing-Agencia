@@ -169,10 +169,16 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
 
   /** Al escribir un concepto que existe en el catálogo, se completan sus datos (como en el Excel). */
   function cambiarConcepto(l: LineaInput, texto: string) {
-    const c = conceptoPorNombre.get(texto.trim().toLowerCase());
+    // Si dos proveedores tienen un concepto con el mismo nombre, gana el del proveedor ya elegido en la línea.
+    const nombre = texto.trim().toLowerCase();
+    const prov = (l.proveedor ?? "").trim().toLowerCase();
+    const c =
+      (prov && cat.conceptos.find((x) => x.nombre.toLowerCase() === nombre && (x.proveedor ?? "").trim().toLowerCase() === prov)) ||
+      conceptoPorNombre.get(nombre);
     if (c && c.id !== l.concepto_id) {
       const base = lineaDesdeConcepto(c, l.cantidad);
-      setLinea(l.id, { ...base, id: l.id, observaciones: l.observaciones, markup: l.markup });
+      // Elegir el concepto completa el proveedor (el del Catálogo); si el concepto no tiene, queda el que ya estaba.
+      setLinea(l.id, { ...base, id: l.id, observaciones: l.observaciones, markup: l.markup, proveedor: base.proveedor || l.proveedor });
     } else if (!c && l.concepto_id) {
       setLinea(l.id, { concepto: texto, concepto_id: null, markup_concepto: null });
     } else {

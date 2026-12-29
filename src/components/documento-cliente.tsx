@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { borrarDocumentoCliente, cambiarEstado, guardarDocumentoCliente, terminarDocumentoCliente } from "@/app/actions";
 import { useRouter } from "next/navigation";
+import { pesos } from "@/lib/formato";
 
 const FUENTES = ["Arial", "Calibri", "Georgia", "Times New Roman", "Verdana", "Courier New"];
 const TAMANOS = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36];
@@ -20,6 +21,21 @@ function limpiar(html: string): string {
 }
 
 type Estado = "guardado" | "guardando" | "error" | null;
+type DatosMail = { emailCliente: string; asunto: string; quien: string; total: number; borrador: boolean };
+const CLAVE_PARA = "vista-cliente-mail-para";
+
+/** Texto para la compañera que se lo reenvía al cliente (se puede cambiar antes de abrir el correo). */
+function mensajeInicial(m: DatosMail): string {
+  return [
+    "Hola, ¿cómo estás?",
+    "",
+    `Te paso el ${m.asunto.replace(/^Presupuesto/, "presupuesto")}${m.quien ? ` para ${m.quien}` : ""}, así se lo enviás al cliente. Va adjunto en PDF.`,
+    "",
+    `Total: ${pesos(m.total)} + IVA.`,
+    "",
+    "Cualquier cosa me avisás. ¡Gracias!",
+  ].join("\n");
+}
 
 /** La carta para el cliente, editable como un Word. Se guarda sola; al descargarla deja de estar pendiente. */
 export function DocumentoCliente({
@@ -42,24 +58,30 @@ export function DocumentoCliente({
   /** Las versiones viejas se ven pero no se editan. */
   editable: boolean;
   nombreArchivo: string;
-  /** Para «Enviar por mail»: mail del cliente, asunto y si el presupuesto todavía es borrador (pasa a Enviado). */
-  mail?: { para: string; asunto: string; borrador: boolean };
+  /** Para «Enviar por mail»: asunto, para quién es, total y si el presupuesto todavía es borrador (pasa a Enviado). */
+  mail?: DatosMail;
 }) {
   const router = useRouter();
   const [verMail, setVerMail] = useState(false);
-  const [para, setPara] = useState(mail?.para ?? "");
+  // Se acuerda del último destinatario (ej. la compañera que se lo manda al cliente).
+  const [para, setPara] = useState("");
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage solo existe en el navegador
+    setPara(localStorage.getItem(CLAVE_PARA) ?? "");
+  }, []);
   const [asunto, setAsunto] = useState(mail?.asunto ?? "");
-  const [mensaje, setMensaje] = useState("Hola, ¿cómo estás?\n\nTe adjunto el presupuesto. Cualquier consulta, quedo a disposición.\n\nSaludos.");
+  const [mensaje, setMensaje] = useState(() => (mail ? mensajeInicial(mail) : ""));
   const [marcado, setMarcado] = useState(false);
-  /** Abre el correo con todo escrito y, si era borrador, el presupuesto pasa a Enviado (con la fecha de hoy). */
+  /**
+   * Un solo botón: descarga el PDF (ventana de imprimir → «Guardar como PDF»), después abre el correo con todo escrito
+   * y, si era borrador, el presupuesto pasa a Enviado (con la fecha de hoy) y sigue el circuito de siempre.
+   */
   const enviar = async (donde: "correo" | "gmail") => {
+    localStorage.setItem(CLAVE_PARA, para.trim());
+    await pdf();
     const q = (t: string) => encodeURIComponent(t);
-    const url =
-      donde === "gmail"
-        ? `https://mail.google.com/mail/?view=cm&fs=1&to=${q(para)}&su=${q(asunto)}&body=${q(mensaje)}`
-        : `mailto:${para.split(/[,;\s]+/).filter(Boolean).map(q).join(",")}?subject=${q(asunto)}&body=${q(mensaje)}`;
-    if (donde === "gmail") window.open(url, "_blank", "noopener");
-    else window.location.href = url;
+    if (donde === "gmail") window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${q(para)}&su=${q(asunto)}&body=${q(mensaje)}`, "_blank", "noopener");
+    else window.location.assign(`mailto:${para.split(/[,;\s]+/).filter(Boolean).map(q).join(",")}?subject=${q(asunto)}&body=${q(mensaje)}`);
     if (mail?.borrador && !marcado) {
       const r = await cambiarEstado(presupuestoId, "enviado");
       if (r?.ok !== false) {
@@ -177,24 +199,23 @@ export function DocumentoCliente({
       {mail && verMail && (
         <div className="card space-y-2 px-4 py-3 text-sm print:hidden">
           <p className="font-medium">Enviar por mail</p>
-          <ol className="list-decimal space-y-0.5 pl-5 text-xs text-zinc-600">
-            <li>Tocá <b>⬇ Descargar PDF</b> (o Word) para tener el archivo.</li>
-            <li>Completá a quién va y tocá <b>Abrir mi correo</b> (o <b>Abrir en Gmail</b>): se abre con el asunto y el texto escritos.</li>
-            <li>Adjuntá el archivo y envialo.</li>
-          </ol>
-          <label className="block">Para <span className="text-xs text-zinc-500">(varios: separalos con coma)</span>
-            <input className="input mt-1" type="text" value={para} onChange={(e) => setPara(e.target.value)} placeholder="nombre@empresa.com" />
+          <p className="text-xs text-zinc-600">
+            Tocás <b>Descargar PDF y abrir correo</b>: primero se guarda el PDF (en la ventana elegí «Guardar como PDF») y después se abre el mail ya escrito. Solo te queda <b>adjuntar el PDF</b> y enviarlo.
+          </p>
+          <label className="block">Para <span className="text-xs text-zinc-500">(se acuerda del último; varios: separalos con coma)</span>
+            <input className="input mt-1" type="text" list="mail-para-sugerencias" value={para} onChange={(e) => setPara(e.target.value)} placeholder="compañera@quomarketing.com.ar" />
+            <datalist id="mail-para-sugerencias">{mail.emailCliente && <option value={mail.emailCliente} label="Mail del cliente" />}</datalist>
           </label>
           <label className="block">Asunto
             <input className="input mt-1" value={asunto} onChange={(e) => setAsunto(e.target.value)} />
           </label>
           <label className="block">Mensaje
-            <textarea className="input mt-1 min-h-24" value={mensaje} onChange={(e) => setMensaje(e.target.value)} />
+            <textarea className="input mt-1 min-h-32" value={mensaje} onChange={(e) => setMensaje(e.target.value)} />
           </label>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className="btn" disabled={!para.trim()} onClick={() => enviar("correo")}>✉️ Abrir mi correo</button>
-            <button type="button" className="btn-sec" disabled={!para.trim()} onClick={() => enviar("gmail")}>Abrir en Gmail</button>
-            {mail.borrador && !marcado && <span className="text-xs text-zinc-500">Al abrir el correo, el presupuesto pasa a <b>Enviado</b>.</span>}
+            <button type="button" className="btn" disabled={!para.trim()} onClick={() => enviar("correo")}>⬇ Descargar PDF y abrir correo</button>
+            <button type="button" className="btn-sec" disabled={!para.trim()} onClick={() => enviar("gmail")}>⬇ PDF y abrir en Gmail</button>
+            {mail.borrador && !marcado && <span className="text-xs text-zinc-500">Al hacerlo, el presupuesto pasa a <b>Enviado</b>.</span>}
             {marcado && <span className="text-xs font-medium text-green-700">✓ El presupuesto pasó a Enviado</span>}
           </div>
         </div>
