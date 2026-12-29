@@ -33,7 +33,7 @@ async function Vista({ params, searchParams }: { params: Promise<{ id: string }>
   const version = Number((await searchParams).version) || null;
   const supabase = await createClient();
   const [{ data: p }, paramsBase, { data: rubros }, listaTramos, guardado] = await Promise.all([
-    supabase.from("presupuestos").select("*, clientes(nombre), presupuesto_lineas(*)").eq("id", id).maybeSingle(),
+    supabase.from("presupuestos").select("*, clientes(nombre, email), presupuesto_lineas(*)").eq("id", id).maybeSingle(),
     parametros(),
     supabase.from("rubros").select("id, nombre, orden").order("orden"),
     tramos(),
@@ -112,6 +112,11 @@ async function Vista({ params, searchParams }: { params: Promise<{ id: string }>
         firmaGuardada={doc?.firma ?? null}
         editable={!version}
         nombreArchivo={`Presupuesto ${cab.codigo ?? ""} - ${cab.titulo}${version ? ` v${version}` : ""}`.trim()}
+        mail={
+          version
+            ? undefined
+            : { para: (p.clientes as { email: string | null } | null)?.email ?? "", asunto: `Presupuesto ${cab.codigo ?? ""} - ${cab.titulo}`.trim(), borrador: p.estado === "borrador" }
+        }
       />
     </div>
   );
