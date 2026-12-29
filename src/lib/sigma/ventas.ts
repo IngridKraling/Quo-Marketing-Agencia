@@ -1,6 +1,6 @@
 /**
  * Cruce de las facturas de venta de Sigma con Facturación (funciones puras).
- *   · FC sin cargar: para cada fila sin FC N°, las facturas de Sigma del mismo cliente con el mismo neto (±$1)
+ *   · FC sin cargar: para cada fila sin FC N°, las facturas de Sigma del mismo cliente con el mismo neto (± tolerancia)
  *     que todavía no están anotadas en otra fila → se sugieren («Usar esta»).
  *   · Cobranza: si la FC anotada en una fila figura «pagada» en Sigma → se marca cobrada (con la fecha del recibo).
  */
@@ -37,24 +37,45 @@ export function numeroDeFc(texto: string | null | undefined): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** Diferencia aceptada entre el neto de la fila y el de Sigma: redondeos al facturar (0,1 %, mínimo $1). */
+export const toleranciaNeto = (importe: number) => Math.max(1, Math.abs(importe) * 0.001);
+
 const mismoCliente = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.trim().padStart(6, "0") === b.trim().padStart(6, "0");
 
 export type FilaCruce = { id: string; clienteSigma: string | null; importe: number; fc: string | null; pagada: boolean };
 export type Sugerencia = { sigmaId: number; fc: string; fecha: string; subtotal: number };
+/** Factura de Sigma que todavía no está anotada en ninguna fila (para «Buscar en Sigma»). */
+export type LibreSigma = Sugerencia & { clienteId: string; pagada: boolean };
+
+const sinEspacios = (t: string) => t.replace(/\s+/g, "").toUpperCase();
+/** ¿Esa FC de Sigma ya está anotada en alguna fila? (mismo cliente y número, o el mismo texto de FC). */
+const yaUsada = (filas: FilaCruce[], f: FacturaVentaSigma) =>
+  filas.some(
+    (x) =>
+      !!x.fc?.trim() &&
+      ((mismoCliente(x.clienteSigma, f.clienteId) && numeroDeFc(x.fc) === Number(f.comprobanteNumero)) || sinEspacios(x.fc) === sinEspacios(textoFc(f))),
+  );
+
+/** Las FC de la agencia en Sigma que no están en ninguna fila: las más nuevas primero. */
+export function libresSigma(filas: FilaCruce[], facturas: FacturaVentaSigma[]): LibreSigma[] {
+  return facturas
+    .filter((f) => esDeLaAgencia(f) && f.estado !== "anulada" && !yaUsada(filas, f))
+    .sort((a, b) => b.fecha.localeCompare(a.fecha) || Number(b.comprobanteNumero) - Number(a.comprobanteNumero))
+    .map((f) => ({ sigmaId: f.id, fc: textoFc(f), fecha: f.fecha, subtotal: Number(f.subtotal), clienteId: f.clienteId.trim().padStart(6, "0"), pagada: f.estado === "pagada" }));
+}
 
 /** Facturas de Sigma que pueden ser la FC de cada fila sin FC. */
 export function sugerirFc(filas: FilaCruce[], facturas: FacturaVentaSigma[]): Record<string, Sugerencia[]> {
   const agencia = facturas.filter((f) => esDeLaAgencia(f) && f.estado !== "anulada");
   // Las que ya están anotadas en alguna fila no se vuelven a sugerir.
-  const usada = (f: FacturaVentaSigma) =>
-    filas.some((x) => x.fc?.trim() && mismoCliente(x.clienteSigma, f.clienteId) && numeroDeFc(x.fc) === Number(f.comprobanteNumero));
-  const libres = agencia.filter((f) => !usada(f));
+  const libres = agencia.filter((f) => !yaUsada(filas, f));
   const res: Record<string, Sugerencia[]> = {};
   for (const x of filas) {
     if (x.fc?.trim() || !x.clienteSigma || !(x.importe > 0)) continue;
     const c = libres
-      .filter((f) => mismoCliente(x.clienteSigma, f.clienteId) && Math.abs(Number(f.subtotal) - x.importe) <= 1)
-      .sort((a, b) => b.fecha.localeCompare(a.fecha))
+      .filter((f) => mismoCliente(x.clienteSigma, f.clienteId) && Math.abs(Number(f.subtotal) - x.importe) <= toleranciaNeto(x.importe))
+      // Primero la de monto más parecido; a igual monto, la más nueva.
+      .sort((a, b) => Math.abs(Number(a.subtotal) - x.importe) - Math.abs(Number(b.subtotal) - x.importe) || b.fecha.localeCompare(a.fecha))
       .map((f) => ({ sigmaId: f.id, fc: textoFc(f), fecha: f.fecha, subtotal: Number(f.subtotal) }));
     if (c.length) res[x.id] = c;
   }

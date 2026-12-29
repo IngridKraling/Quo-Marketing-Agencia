@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cobradasEnSigma, numeroDeFc, sugerirFc, textoFc, type FacturaVentaSigma } from "./ventas";
+import { cobradasEnSigma, libresSigma, numeroDeFc, sugerirFc, textoFc, type FacturaVentaSigma } from "./ventas";
 
 const fs = (x: Partial<FacturaVentaSigma>): FacturaVentaSigma => ({
   id: 1, fecha: "2026-12-10", comprobanteCodigo: "FA5", comprobanteNumero: "00001384", comprobanteTipo: "F", letra: "A", empresa: "0001",
@@ -37,5 +37,24 @@ describe("cruce con Sigma", () => {
     ];
     const facturas = [fs({ id: 1, estado: "pagada" }), fs({ id: 2, comprobanteNumero: "1385" })];
     expect(cobradasEnSigma(filas, facturas, new Map([[1, "2026-12-20"]]))).toEqual([{ id: "a", fecha: "2026-12-20" }]);
+  });
+  it("acepta diferencias chicas de redondeo en el neto", () => {
+    const filas = [{ id: "a", clienteSigma: "7007", importe: 1256560, fc: null, pagada: false }];
+    const r = sugerirFc(filas, [fs({ id: 9, comprobanteNumero: "1396", subtotal: 1256569 }), fs({ id: 10, comprobanteNumero: "1397", subtotal: 1270000 })]);
+    expect(r.a?.map((x) => x.sigmaId)).toEqual([9]);
+  });
+  it("libres: las FC de Sigma que no están en ninguna fila", () => {
+    const filas = [
+      { id: "a", clienteSigma: "7007", importe: 1000, fc: "FA A 0001-00001390", pagada: false },
+      { id: "b", clienteSigma: "9999", importe: 1000, fc: "FA A 0001-00001391", pagada: false },
+      { id: "c", clienteSigma: "7007", importe: 500, fc: null, pagada: false },
+    ];
+    const r = libresSigma(filas, [
+      fs({ id: 1, comprobanteNumero: "1390" }),
+      fs({ id: 2, comprobanteNumero: "1391" }), // anotada en una fila de otro cliente, con el mismo texto
+      fs({ id: 3, comprobanteNumero: "1392", estado: "pagada" }),
+      fs({ id: 4, comprobanteNumero: "1393", estado: "anulada" }),
+    ]);
+    expect(r.map((x) => [x.sigmaId, x.pagada])).toEqual([[3, true]]);
   });
 });

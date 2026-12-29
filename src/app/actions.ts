@@ -28,7 +28,7 @@ import { codigoAgregado } from "@/lib/agregados";
 import { COMPROBANTES, EMPRESAS, esPercepcion, IMPS, sumarMeses } from "@/lib/compras";
 import { cuentasDeMovimientos, cuerpoImportCompras, type MovimientoSigma } from "@/lib/compras-sigma";
 import { errorCostosCerrados } from "@/lib/servicios/costos-cerrados";
-import { cobradasEnSigma, sugerirFc, type FacturaVentaSigma, type FilaCruce, type Sugerencia } from "@/lib/sigma/ventas";
+import { cobradasEnSigma, libresSigma, sugerirFc, type FacturaVentaSigma, type FilaCruce, type LibreSigma, type Sugerencia } from "@/lib/sigma/ventas";
 import { claveComprobante, comprasPagadasEnSigma, type FacturaCompraPendiente } from "@/lib/sigma/cuentas";
 
 export type Resultado = { ok: boolean; mensaje: string } | null;
@@ -762,12 +762,28 @@ const diasAtras = (n: number) => {
  * Lee las facturas de la agencia en Sigma (último año): sugiere la FC de las filas que todavía no la tienen y
  * marca cobradas las que en Sigma figuran pagadas (con la fecha del recibo). Si Sigma no responde, no pasa nada.
  */
-export async function cruzarSigmaVentas(): Promise<{ sugerencias: Record<string, Sugerencia[]>; cobradas: number; error?: string }> {
+export type CruceSigmaVentas = {
+  sugerencias: Record<string, Sugerencia[]>;
+  /** FC de Sigma que no están en ninguna fila («Buscar en Sigma»). */
+  libres: LibreSigma[];
+  /** Cliente de Sigma de cada fila (id de fila → código de 6 dígitos). */
+  clienteDeFila: Record<string, string | null>;
+  /** Nombre en la app de cada cliente de Sigma (código de 6 dígitos → nombre). */
+  nombreCliente: Record<string, string>;
+  cobradas: number;
+  error?: string;
+};
+
+export async function cruzarSigmaVentas(): Promise<CruceSigmaVentas> {
   const supabase = await db();
-  const { data, error: e } = await supabase
-    .from("presupuesto_facturas")
-    .select("id, importe_neto, fc_numero, pagada, presupuestos!inner(estado, eliminado_at, clientes(sigma_cliente_id))");
-  if (e) return { sugerencias: {}, cobradas: 0, error: e.message };
+  const vacio: CruceSigmaVentas = { sugerencias: {}, libres: [], clienteDeFila: {}, nombreCliente: {}, cobradas: 0 };
+  const [{ data, error: e }, { data: clientes }] = await Promise.all([
+    supabase.from("presupuesto_facturas").select("id, importe_neto, fc_numero, pagada, presupuestos!inner(estado, eliminado_at, clientes(sigma_cliente_id))"),
+    supabase.from("clientes").select("nombre, sigma_cliente_id").not("sigma_cliente_id", "is", null),
+  ]);
+  if (e) return { ...vacio, error: e.message };
+  const seis = (c: string | null | undefined) => (c?.trim() ? c.trim().padStart(6, "0") : null);
+  const nombreCliente = Object.fromEntries((clientes ?? []).map((c) => [seis(c.sigma_cliente_id as string)!, c.nombre as string]));
   type P = { estado: Estado; eliminado_at: string | null; clientes: { sigma_cliente_id: string | null } | null };
   const filas: FilaCruce[] = (data ?? [])
     .filter((f) => {
@@ -781,14 +797,16 @@ export async function cruzarSigmaVentas(): Promise<{ sugerencias: Record<string,
       fc: (f.fc_numero as string | null) ?? null,
       pagada: !!f.pagada,
     }));
-  if (!filas.some((f) => !f.pagada)) return { sugerencias: {}, cobradas: 0 };
+  const clienteDeFila = Object.fromEntries(filas.map((f) => [f.id, seis(f.clienteSigma)]));
+  if (!filas.some((f) => !f.pagada)) return { ...vacio, clienteDeFila, nombreCliente };
   let facturas: FacturaVentaSigma[];
   try {
     facturas = (await sigmaRequest<FacturaVentaSigma[]>("ExportFacturas", { query: { dde: diasAtras(400), hta: hoy(), empresa: "0001" } })) ?? [];
   } catch (err) {
-    return { sugerencias: {}, cobradas: 0, error: (err as Error).message };
+    return { ...vacio, clienteDeFila, nombreCliente, error: (err as Error).message };
   }
   const sugerencias = sugerirFc(filas, facturas);
+  const libres = libresSigma(filas, facturas);
 
   // Cobranzas: la fecha sale del recibo de Sigma.
   const posibles = cobradasEnSigma(filas, facturas, new Map());
@@ -814,7 +832,7 @@ export async function cruzarSigmaVentas(): Promise<{ sugerencias: Record<string,
       revalidatePath("/panel");
     }
   }
-  return { sugerencias, cobradas };
+  return { sugerencias, libres, clienteDeFila, nombreCliente, cobradas };
 }
 
 /**

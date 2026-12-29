@@ -542,7 +542,7 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                     ) : (
                       <input className="input min-w-28" aria-label="FC N°" value={f.fc} placeholder="—" onChange={(e) => set(f.id, { fc: e.target.value })} onBlur={() => guardar(f.id)} />
                     )}
-                    {!facturada(f) && <SugerenciaFc filaId={f.id} sugerencias={sigma.sugerencias} />}
+                    {!facturada(f) && <SugerenciaFc filaId={f.id} importe={f.importe} sigma={sigma} />}
                     <span className={`mt-1 inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${facturada(f) ? VERDE : AMBAR}`}>
                       {facturada(f) ? "Facturado" : "Pendiente de facturar"}
                     </span>

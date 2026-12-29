@@ -186,7 +186,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
                 {filasFc.map((f) => (
                   <tr key={f.id}>
                     <td className="td">{f.oc || "—"}</td>
-                    <td className="td">{f.fc || <><span className="italic text-zinc-400">falta FC</span><SugerenciaFcSola filaId={f.id} /></>}</td>
+                    <td className="td">{f.fc || <><span className="italic text-zinc-400">falta FC</span><SugerenciaFcSola filaId={f.id} importe={f.importe} /></>}</td>
                     <td className="td">{f.fechaFc ? fecha(f.fechaFc) : ""}</td>
                     <td className="td text-right tabular-nums">{pesos(f.importe)}</td>
                     <td className="td">
