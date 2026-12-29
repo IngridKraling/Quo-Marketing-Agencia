@@ -701,6 +701,7 @@ export function Periodo({
                     </button>
                   </div>
                 )}
+                {!enviada && sucio && <p className="text-xs font-medium text-orange-700">Primero tocá «Guardar cambios» (arriba, en la tabla de horas) y después mandala.</p>}
                 {!enviada && e.faltanImputar > 0 && <p className="text-xs text-zinc-500">Se puede mandar cuando no falten horas por imputar.</p>}
                 {!sigma && <p className="text-xs text-zinc-500">Sigma no está conectado.</p>}
                 {enviada && <p className="text-xs text-zinc-500">Ya está en Sigma: si hay que corregir algo, se corrige en Sigma.</p>}

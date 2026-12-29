@@ -399,6 +399,14 @@ export function estadoPeriodo(personas: PersonaPeriodo[], trabajos: Trabajo[]) {
 }
 
 /** Proveedor (y subcuenta) de Sigma de las horas extras de los fijos de una sede. */
+/** Cuenta de Sigma (CMV BTL) de cada proveedor de la liquidación. Las horas extras van a la de ayudantes de su sede. */
+export function cuentaLiquidacion(proveedor: string): { codigo: number; subcuenta: number; nombre: string } | null {
+  const salta = /SALTA/i.test(proveedor);
+  if (/PROMOTORAS/i.test(proveedor)) return salta ? { codigo: 70005, subcuenta: 5, nombre: "HS PROMOTORAS - SALTA" } : { codigo: 70005, subcuenta: 6, nombre: "HS PROMOTORAS - TUCUMAN" };
+  if (/AYUDANTES/i.test(proveedor)) return salta ? { codigo: 70005, subcuenta: 1, nombre: "HS AYUDANTES - SALTA" } : { codigo: 70005, subcuenta: 2, nombre: "HS AYUDANTES - TUCUMAN" };
+  return null;
+}
+
 export const proveedorHorasExtras = (sede: Sede) => `HS EXTRAS AYUDANTES ${SEDES.find((s) => s.id === sede)!.factura}`;
 
 /**

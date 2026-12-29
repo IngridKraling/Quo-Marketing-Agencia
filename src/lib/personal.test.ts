@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   claveImputacion,
+  cuentaLiquidacion,
   sedeDeTurnos,
   formatoAlias,
   formatoCbu,
@@ -205,5 +206,16 @@ describe("sede según dónde fichó", () => {
     expect(sedeDeTurnos(["Tucumán", null, "Yerba Buena"])).toBe("tucuman");
     expect(sedeDeTurnos([null, ""])).toBeNull();
     expect(sedeDeTurnos(["Salta", "Tucumán"])).toBeNull();
+  });
+});
+
+describe("cuenta de cada proveedor de la liquidación", () => {
+  it("CMV BTL según tipo y sede", () => {
+    expect(cuentaLiquidacion("LIQ AYUDANTES SALTA")?.subcuenta).toBe(1);
+    expect(cuentaLiquidacion("LIQ AYUDANTES TUCUMAN")?.subcuenta).toBe(2);
+    expect(cuentaLiquidacion("LIQ PROMOTORAS SALTA")?.subcuenta).toBe(5);
+    expect(cuentaLiquidacion("LIQ PROMOTORAS TUCUMAN")?.subcuenta).toBe(6);
+    expect(cuentaLiquidacion("HS EXTRAS AYUDANTES SALTA")).toEqual({ codigo: 70005, subcuenta: 1, nombre: "HS AYUDANTES - SALTA" });
+    expect(cuentaLiquidacion("OTRO")).toBeNull();
   });
 });
