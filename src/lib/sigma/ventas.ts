@@ -44,14 +44,31 @@ const mismoCliente = (a: string | null | undefined, b: string | null | undefined
 
 export type FilaCruce = { id: string; clienteSigma: string | null; importe: number; fc: string | null; pagada: boolean };
 export type Sugerencia = { sigmaId: number; fc: string; fecha: string; subtotal: number };
+/** Factura de Sigma que todavía no está anotada en ninguna fila (para «Buscar en Sigma»). */
+export type LibreSigma = Sugerencia & { clienteId: string; pagada: boolean };
+
+const sinEspacios = (t: string) => t.replace(/\s+/g, "").toUpperCase();
+/** ¿Esa FC de Sigma ya está anotada en alguna fila? (mismo cliente y número, o el mismo texto de FC). */
+const yaUsada = (filas: FilaCruce[], f: FacturaVentaSigma) =>
+  filas.some(
+    (x) =>
+      !!x.fc?.trim() &&
+      ((mismoCliente(x.clienteSigma, f.clienteId) && numeroDeFc(x.fc) === Number(f.comprobanteNumero)) || sinEspacios(x.fc) === sinEspacios(textoFc(f))),
+  );
+
+/** Las FC de la agencia en Sigma que no están en ninguna fila: las más nuevas primero. */
+export function libresSigma(filas: FilaCruce[], facturas: FacturaVentaSigma[]): LibreSigma[] {
+  return facturas
+    .filter((f) => esDeLaAgencia(f) && f.estado !== "anulada" && !yaUsada(filas, f))
+    .sort((a, b) => b.fecha.localeCompare(a.fecha) || Number(b.comprobanteNumero) - Number(a.comprobanteNumero))
+    .map((f) => ({ sigmaId: f.id, fc: textoFc(f), fecha: f.fecha, subtotal: Number(f.subtotal), clienteId: f.clienteId.trim().padStart(6, "0"), pagada: f.estado === "pagada" }));
+}
 
 /** Facturas de Sigma que pueden ser la FC de cada fila sin FC. */
 export function sugerirFc(filas: FilaCruce[], facturas: FacturaVentaSigma[]): Record<string, Sugerencia[]> {
   const agencia = facturas.filter((f) => esDeLaAgencia(f) && f.estado !== "anulada");
   // Las que ya están anotadas en alguna fila no se vuelven a sugerir.
-  const usada = (f: FacturaVentaSigma) =>
-    filas.some((x) => x.fc?.trim() && mismoCliente(x.clienteSigma, f.clienteId) && numeroDeFc(x.fc) === Number(f.comprobanteNumero));
-  const libres = agencia.filter((f) => !usada(f));
+  const libres = agencia.filter((f) => !yaUsada(filas, f));
   const res: Record<string, Sugerencia[]> = {};
   for (const x of filas) {
     if (x.fc?.trim() || !x.clienteSigma || !(x.importe > 0)) continue;
