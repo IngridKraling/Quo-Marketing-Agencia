@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cuentasDeMovimientos, cuerpoImportCompras, prefijoArea, proveedoresDeFacturas, type MovimientoSigma } from "./compras-sigma";
+import { cuentasDeMovimientos, endpointCompra, cuerpoImportCompras, prefijoArea, proveedoresDeFacturas, type MovimientoSigma } from "./compras-sigma";
 
 describe("compras ↔ Sigma", () => {
   const cuentas = new Map([
@@ -88,5 +88,12 @@ describe("compras ↔ Sigma", () => {
       { sigma_id: "00031", nombre: "360 MEDIA SRL", cuit: "30-1" },
       { sigma_id: "00092", nombre: "VIA CARGO  SA", cuit: null },
     ]);
+  });
+  it("el endpoint dice quién la mandó", () => {
+    expect(endpointCompra("INGRID")).toBe("Quo presupuestos · INGRID");
+    expect(endpointCompra("  ")).toBe("Quo presupuestos");
+    expect(endpointCompra("x".repeat(80)).length).toBe(60);
+    const r = cuerpoImportCompras(factura, cuentas, "INGRID");
+    expect(r.ok && r.cuerpo.endpoint).toBe("Quo presupuestos · INGRID");
   });
 });

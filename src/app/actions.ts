@@ -1665,6 +1665,10 @@ export async function enviarCompraSigma(id: string): Promise<Resultado> {
   ]);
   if (e || !f) return error(e?.message ?? "No existe la factura");
   if (f.sigma_estado === "enviada") return error("Ya está enviada a Sigma.");
+  // Quién la manda: así en Sigma se distingue de lo que carga otra gente con el mismo usuario de la API.
+  const { data: yo } = await supabase.auth.getUser();
+  const { data: perfil } = yo.user ? await supabase.from("usuarios").select("nombre, email").eq("id", yo.user.id).maybeSingle() : { data: null };
+  const quien = perfil?.nombre?.trim() || (perfil?.email ?? yo.user?.email ?? "").split("@")[0] || null;
   const items = (f.facturas_compra_items as Record<string, unknown>[]).sort((a, b) => Number(a.orden) - Number(b.orden));
   const armado = cuerpoImportCompras(
     {
@@ -1678,6 +1682,7 @@ export async function enviarCompraSigma(id: string): Promise<Resultado> {
       items: items.map((i) => ({ cuenta_id: (i.cuenta_id as string | null) ?? null, descripcion: String(i.descripcion ?? ""), neto: Number(i.neto), imp: String(i.imp) })),
     },
     new Map((cuentas.data ?? []).map((c) => [c.id as string, { codigo: Number(c.codigo), subcuenta: c.subcuenta == null ? null : Number(c.subcuenta) }])),
+    quien,
   );
   if (!armado.ok) return error(armado.mensaje);
 
