@@ -29,6 +29,7 @@ import { COMPROBANTES, EMPRESAS, esPercepcion, IMPS, sumarMeses } from "@/lib/co
 import { cuentasDeMovimientos, cuerpoImportCompras, type MovimientoSigma } from "@/lib/compras-sigma";
 import { errorCostosCerrados } from "@/lib/servicios/costos-cerrados";
 import { cobradasEnSigma, sugerirFc, type FacturaVentaSigma, type FilaCruce, type Sugerencia } from "@/lib/sigma/ventas";
+import { comprasPagadasEnSigma, type FacturaCompraPendiente } from "@/lib/sigma/cuentas";
 
 export type Resultado = { ok: boolean; mensaje: string } | null;
 
@@ -814,6 +815,73 @@ export async function cruzarSigmaVentas(): Promise<{ sugerencias: Record<string,
     }
   }
   return { sugerencias, cobradas };
+}
+
+/**
+ * Compras: las facturas cargadas desde la app que en Sigma ya no tienen saldo → sus cuotas quedan pagadas, con la
+ * fecha del último pago a ese proveedor en Sigma (o hoy si no se encuentra).
+ */
+export async function cruzarSigmaCompras(): Promise<{ pagadas: number; error?: string }> {
+  const supabase = await db();
+  const { data, error: e } = await supabase
+    .from("facturas_compra")
+    .select("id, empresa, proveedor_sigma, numero, fecha, facturas_compra_cuotas(id, pagada)")
+    .eq("sigma_estado", "enviada");
+  if (e) return { pagadas: 0, error: e.message };
+  type Cuota = { id: string; pagada: boolean };
+  const app = (data ?? []).map((f) => ({
+    id: f.id as string,
+    empresa: f.empresa as string,
+    proveedorSigma: (f.proveedor_sigma as string | null) ?? null,
+    numero: f.numero as string,
+    fecha: f.fecha as string,
+    cuotasSinPagar: ((f.facturas_compra_cuotas as Cuota[]) ?? []).filter((q) => !q.pagada).map((q) => q.id),
+  }));
+  const conDeuda = app.filter((f) => f.cuotasSinPagar.length && f.proveedorSigma);
+  if (!conDeuda.length) return { pagadas: 0 };
+  const desde = conDeuda.map((f) => f.fecha).sort()[0];
+  let enSigma: FacturaCompraPendiente[];
+  let pagos: { cuentaProveedor: string; fecha: string }[] = [];
+  try {
+    [enSigma, pagos] = await Promise.all([
+      sigmaRequest<FacturaCompraPendiente[]>("ExportFacturasCompra", { query: { dde: desde, hta: hoy(), empresa: "0001,0003" } }).then((x) => x ?? []),
+      sigmaRequest<{ cuentaProveedor: string; fecha: string }[]>("ExportRecibosPagos", { query: { dde: desde, hta: hoy(), empresa: "0001,0003" } })
+        .then((x) => x ?? [])
+        .catch(() => []),
+    ]);
+  } catch (err) {
+    return { pagadas: 0, error: (err as Error).message };
+  }
+  const ids = new Set(comprasPagadasEnSigma(conDeuda, enSigma));
+  let pagadas = 0;
+  for (const f of conDeuda.filter((x) => ids.has(x.id))) {
+    const p5 = f.proveedorSigma!.trim().padStart(5, "0");
+    const fechaPago =
+      pagos
+        .filter((p) => p.cuentaProveedor?.trim().padStart(5, "0") === p5 && p.fecha >= f.fecha)
+        .map((p) => p.fecha)
+        .sort()
+        .at(-1) ?? hoy();
+    const u = await supabase.from("facturas_compra_cuotas").update({ pagada: true, fecha_pago: fechaPago }).in("id", f.cuotasSinPagar);
+    if (!u.error) pagadas++;
+  }
+  if (pagadas) {
+    revalidatePath("/compras");
+    revalidatePath("/pendientes");
+  }
+  return { pagadas };
+}
+
+/** Estado de cuenta: marca (o desmarca) un proveedor de Sigma como «no es de la agencia». */
+export async function marcarFueraAgencia(sigmaId: string, fuera: boolean): Promise<Resultado> {
+  if (!/^\d{1,10}$/.test(sigmaId.trim())) return error("Proveedor inválido");
+  const supabase = await db();
+  const id = sigmaId.trim().padStart(5, "0");
+  const { data, error: e } = await supabase.from("proveedores").update({ fuera_agencia: fuera }).in("sigma_id", [id, String(Number(id))]).select("id");
+  if (e) return error(/fuera_agencia/.test(e.message) ? "Falta correr el SQL de Cuentas en Supabase." : e.message);
+  if (!data?.length) return error("Ese proveedor no está en el Catálogo: traé los proveedores de Sigma desde Configuración.");
+  revalidatePath("/cuentas");
+  return { ok: true, mensaje: fuera ? "Oculto" : "Visible" };
 }
 
 /** Anota en la fila la FC que se encontró en Sigma. */
