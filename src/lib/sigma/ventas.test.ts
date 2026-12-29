@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { cobradasEnSigma, numeroDeFc, sugerirFc, textoFc, type FacturaVentaSigma } from "./ventas";
+
+const fs = (x: Partial<FacturaVentaSigma>): FacturaVentaSigma => ({
+  id: 1, fecha: "2026-12-10", comprobanteCodigo: "FA5", comprobanteNumero: "00001384", comprobanteTipo: "F", letra: "A", empresa: "0001",
+  puntoVenta: 1, clienteId: "007007", subtotal: 1000, totalComprobante: 1210, estado: "impaga", ...x,
+});
+
+describe("cruce con Sigma", () => {
+  it("escribe y lee el FC N°", () => {
+    expect(textoFc(fs({}))).toBe("FA A 0001-00001384");
+    expect(textoFc(fs({ comprobanteCodigo: "FAC5" }))).toBe("FAC A 0001-00001384");
+    expect(numeroDeFc("FA A 0001-00001384")).toBe(1384);
+    expect(numeroDeFc("1384")).toBe(1384);
+    expect(numeroDeFc("")).toBeNull();
+  });
+  it("sugiere por cliente y neto, sin repetir las ya anotadas ni las de otro negocio", () => {
+    const facturas = [
+      fs({ id: 1 }),
+      fs({ id: 2, comprobanteNumero: "1390", subtotal: 1000.5 }),
+      fs({ id: 3, comprobanteNumero: "1391", subtotal: 2000 }),
+      fs({ id: 4, comprobanteCodigo: "FA9", comprobanteNumero: "50" }),
+      fs({ id: 5, comprobanteNumero: "1392", estado: "anulada" }),
+    ];
+    const filas = [
+      { id: "a", clienteSigma: "7007", importe: 1000, fc: null, pagada: false },
+      { id: "b", clienteSigma: "007007", importe: 500, fc: "FA A 0001-00001384", pagada: false },
+    ];
+    const r = sugerirFc(filas, facturas);
+    expect(r.a.map((s) => s.sigmaId)).toEqual([2]);
+    expect(r.b).toBeUndefined();
+  });
+  it("marca cobradas las pagadas en Sigma", () => {
+    const filas = [
+      { id: "a", clienteSigma: "007007", importe: 1000, fc: "FA A 0001-00001384", pagada: false },
+      { id: "b", clienteSigma: "007007", importe: 1000, fc: "FA A 0001-00001385", pagada: false },
+    ];
+    const facturas = [fs({ id: 1, estado: "pagada" }), fs({ id: 2, comprobanteNumero: "1385" })];
+    expect(cobradasEnSigma(filas, facturas, new Map([[1, "2026-12-20"]]))).toEqual([{ id: "a", fecha: "2026-12-20" }]);
+  });
+});

@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useState, useTransition, type ReactNode } from "react";
-import { cambiarEstado, marcarCobrada, marcarCuotaPagada, marcarFcEnviada, registrarPedidoOC } from "@/app/actions";
+import { Fragment, useEffect, useState, useTransition, type ReactNode } from "react";
+import { cambiarEstado, cruzarSigmaVentas, marcarCobrada, marcarCuotaPagada, marcarFcEnviada, registrarPedidoOC, usarFcSigma } from "@/app/actions";
+import type { Sugerencia } from "@/lib/sigma/ventas";
 import { fecha, pesos } from "@/lib/formato";
 import { alfabetico } from "@/lib/opciones";
 import { DIAS_CERRAR_COSTOS, DIAS_PAGO, calcularPendientes, type Alerta, type PendCompra, type PendFactura, type PendPpto } from "@/lib/pendientes";
@@ -95,11 +96,40 @@ export function PendientesVista({ pptos, facturas, compras = [], hoy }: { pptos:
       {texto}
     </button>
   );
+  // Facturas de Sigma: FC sugeridas y cobranzas que se marcan solas.
+  const [sigma, setSigma] = useState<{ cargando: boolean; sugerencias: Record<string, Sugerencia[]>; error?: string; cobradas?: number }>({ cargando: true, sugerencias: {} });
+  useEffect(() => {
+    let vivo = true;
+    cruzarSigmaVentas()
+      .then((res) => {
+        if (!vivo) return;
+        setSigma({ cargando: false, sugerencias: res.sugerencias, error: res.error, cobradas: res.cobradas });
+        if (res.cobradas) router.refresh();
+      })
+      .catch((e) => vivo && setSigma({ cargando: false, sugerencias: {}, error: e instanceof Error ? e.message : String(e) }));
+    return () => {
+      vivo = false;
+    };
+  }, [router]);
+  const enSigma = (f: PendFactura) =>
+    (sigma.sugerencias[f.id] ?? []).map((s) => (
+      <span key={s.sigmaId} className="mt-1 flex flex-wrap items-center gap-2 rounded-md bg-blue-50 px-2 py-1 text-xs text-blue-900">
+        🔎 En Sigma: <b>{s.fc}</b> · {fecha(s.fecha)} · {pesos(s.subtotal)}
+        {boton("Usar esta", () => ejecutar(() => usarFcSigma(f.id, s.fc, s.fecha)), true)}
+      </span>
+    ));
   const colorAlerta = (a: Alerta) => (a === "rojo" ? "rojo" : a === "ambar" ? "ambar" : "gris");
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Pendientes</h1>
+      <h1 className="flex items-baseline gap-2 text-xl font-semibold">
+        Pendientes {sigma.cargando && <span className="text-xs font-normal text-zinc-500">· leyendo Sigma…</span>}
+      </h1>
+      {!sigma.cargando && (sigma.error || !!sigma.cobradas) && (
+        <p className={`rounded-md px-3 py-2 text-sm ${sigma.error ? "bg-amber-50 text-amber-900" : "bg-green-50 text-green-800"}`} role="status">
+          {sigma.error ? `No se pudo leer Sigma (${sigma.error}). Las FC y cobranzas se cargan a mano hasta que vuelva.` : `Sigma: ${sigma.cobradas} ${sigma.cobradas === 1 ? "factura cobrada se marcó" : "facturas cobradas se marcaron"} sola${sigma.cobradas === 1 ? "" : "s"}.`}
+        </p>
+      )}
       {aviso && (
         <p className={`rounded-md px-3 py-2 text-sm ${aviso.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`} role="status">{aviso.texto}</p>
       )}
@@ -133,7 +163,7 @@ export function PendientesVista({ pptos, facturas, compras = [], hoy }: { pptos:
               <div className="overflow-x-auto"><table className="w-full"><tbody>
                 {r.pedirOC.map(({ f, p, diasAprobado }) => (
                   <Fila key={f.id}>
-                    <Td><Nombre p={p} f={f} /></Td>
+                    <Td><Nombre p={p} f={f} />{enSigma(f)}</Td>
                     <Td className="text-center text-zinc-600">{diasAprobado != null ? `aprobado ${hace(diasAprobado)}` : "aprobado"}<Comentario f={f} /></Td>
                     <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
                     <Td className="text-right">{boton("Pedí la OC", () => ejecutar(() => registrarPedidoOC([f.id])), true)}</Td>
@@ -148,7 +178,7 @@ export function PendientesVista({ pptos, facturas, compras = [], hoy }: { pptos:
               <div className="overflow-x-auto"><table className="w-full"><tbody>
                 {r.esperandoOC.map(({ f, p, pedidos, desdePrimero, desdeUltimo, alerta }) => (
                   <Fila key={f.id}>
-                    <Td><Nombre p={p} f={f} /></Td>
+                    <Td><Nombre p={p} f={f} />{enSigma(f)}</Td>
                     <Td className="text-center">
                       <span className="text-sm">
                         Pedida <b>{pedidos.length} {pedidos.length === 1 ? "vez" : "veces"}</b> · última <b>{hace(desdeUltimo)}</b>{" "}
@@ -173,7 +203,7 @@ export function PendientesVista({ pptos, facturas, compras = [], hoy }: { pptos:
               <div className="overflow-x-auto"><table className="w-full"><tbody>
                 {r.facturar.map(({ f, p }) => (
                   <Fila key={f.id}>
-                    <Td><Nombre p={p} f={f} /></Td>
+                    <Td><Nombre p={p} f={f} />{enSigma(f)}</Td>
                     <Td className="text-center">OC <b>{f.oc}</b><Comentario f={f} /></Td>
                     <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
                     <Td className="text-right">
