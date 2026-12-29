@@ -32,7 +32,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
     catalogo(),
     supabase.from("facturacion").select("*").eq("presupuesto_id", id).order("fecha"),
     // Si todavía no se corrió el SQL de Compras, no hay estado de resultados (no rompe la página).
-    supabase.from("facturas_compra_items").select("descripcion, neto, linea_id, facturas_compra(id, proveedor_nombre, tipo, numero, fecha)").eq("presupuesto_id", id),
+    supabase.from("facturas_compra_items").select("*, facturas_compra(id, proveedor_nombre, tipo, numero, fecha)").eq("presupuesto_id", id),
     supabase.from("presupuesto_facturas").select("importe_neto, fc_numero").eq("presupuesto_id", id),
     personalDePresupuesto(id),
   ]);
@@ -46,7 +46,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   const imputadas: CompraImputada[] = (compras.error ? [] : compras.data).map((c) => {
     const fc = c.facturas_compra as unknown as { id: string; proveedor_nombre: string; tipo: string; numero: string; fecha: string };
     // Las notas de crédito restan.
-    return { facturaId: fc.id, proveedor: fc.proveedor_nombre, numero: `${fc.tipo} ${fc.numero}`, fecha: fc.fecha, descripcion: c.descripcion, neto: signo(fc.tipo) * Number(c.neto), lineaId: c.linea_id };
+    return { facturaId: fc.id, proveedor: fc.proveedor_nombre, numero: `${fc.tipo} ${fc.numero}`, fecha: fc.fecha, descripcion: c.descripcion, neto: signo(fc.tipo) * Number(c.neto), lineaId: c.linea_id, todo: !!c.todo_presupuesto };
   }).sort((a, b) => a.fecha.localeCompare(b.fecha));
   const conFc = (ventas.data ?? []).filter((v) => v.fc_numero?.trim());
 

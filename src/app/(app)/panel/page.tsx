@@ -35,7 +35,7 @@ async function Datos() {
     parametros(),
     tramos(),
     // Compras: si todavía no se corrió su SQL, el Panel sigue andando (sin costos reales ni gastos de Agencia).
-    supabase.from("facturas_compra_items").select("presupuesto_id, linea_id, neto, imp, cuenta_id, destino, facturas_compra(fecha, tipo)"),
+    supabase.from("facturas_compra_items").select("*, facturas_compra(fecha, tipo)"),
     supabase.from("cuentas_sigma").select("id, codigo, subcuenta, nombre, area_id"),
   ]);
   // De la A a la Z (sin importar tildes ni mayúsculas, OTROS al final).
@@ -47,10 +47,10 @@ async function Datos() {
   const items = (compras.error ? [] : (compras.data ?? []))
     .filter((i) => !esPercepcion(String(i.imp ?? "")))
     .map((i) => ({ ...i, neto: signo((i.facturas_compra as unknown as { tipo: string }).tipo) * Number(i.neto) }));
-  const itemsDe = new Map<string, { neto: number; linea_id: string | null }[]>();
+  const itemsDe = new Map<string, { neto: number; linea_id: string | null; todo?: boolean }[]>();
   for (const i of items) {
     if (!i.presupuesto_id) continue;
-    itemsDe.set(i.presupuesto_id, [...(itemsDe.get(i.presupuesto_id) ?? []), { neto: Number(i.neto), linea_id: i.linea_id }]);
+    itemsDe.set(i.presupuesto_id, [...(itemsDe.get(i.presupuesto_id) ?? []), { neto: Number(i.neto), linea_id: i.linea_id, todo: !!(i as { todo_presupuesto?: boolean }).todo_presupuesto }]);
   }
   // Gastos generales de Agencia: compras con cuenta de Agencia que no son de ningún presupuesto.
   const agencia = (areas ?? []).find((a) => a.nombre.trim().toLowerCase() === "agencia")?.id;

@@ -80,3 +80,25 @@ describe("compras", () => {
     expect(r).toMatchObject({ noPresupuestado: 40, costoPresupuestado: 1800, costoReal: 1890, conFactura: 1390, pendientes: 1 });
   });
 });
+
+describe("compra a todo el presupuesto", () => {
+  it("se reparte entre las líneas sin factura, en proporción a lo presupuestado", () => {
+    const lineas = [
+      { id: "a", rubroId: "r1", concepto: "A", costo: 300 },
+      { id: "b", rubroId: "r1", concepto: "B", costo: 100 },
+      { id: "c", rubroId: "r2", concepto: "C", costo: 600 },
+    ];
+    const r = eerrPorRubro(lineas, [
+      { neto: 650, linea_id: "c" },
+      { neto: 500, linea_id: null, todo: true },
+    ]);
+    expect(r.costoReal).toBe(1150);
+    expect(r.noPresupuestado).toBe(0);
+    expect(r.pendientes).toBe(0);
+    expect(r.rubros.find((x) => x.rubroId === "r1")?.real).toBe(500);
+  });
+  it("si todas las líneas tienen factura, cuenta como no presupuestado", () => {
+    const r = eerrPorRubro([{ id: "a", rubroId: null, concepto: "A", costo: 100 }], [{ neto: 100, linea_id: "a" }, { neto: 50, linea_id: null, todo: true }]);
+    expect(r.noPresupuestado).toBe(50);
+  });
+});

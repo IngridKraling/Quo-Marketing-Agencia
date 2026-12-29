@@ -1554,6 +1554,7 @@ const facturaCompraSchema = z.object({
         imp: z.enum(IMPS.map((i) => i.id) as [string, ...string[]]),
         presupuesto_id: uuidOpc,
         linea_id: uuidOpc,
+        todo_presupuesto: z.boolean().optional(),
         destino: z.enum(["activaciones", "agencia"]).nullish(),
       }),
     )
@@ -1637,10 +1638,11 @@ export async function guardarFacturaCompra(input: FacturaCompraInput): Promise<{
     if (d.error) return error(d.error.message);
   }
   const ins = await supabase.from("facturas_compra_items").insert(
-    items.map(({ destino, ...i }, orden) => {
+    items.map(({ destino, todo_presupuesto, ...i }, orden) => {
       const ppto = esPercepcion(i.imp) ? null : i.presupuesto_id;
-      // El destino (personal de activaciones o agencia) solo vale sin presupuesto.
-      return { ...i, factura_id: id, orden, presupuesto_id: ppto, linea_id: ppto ? i.linea_id : null, ...(destino && !ppto ? { destino } : {}) };
+      const linea = ppto ? i.linea_id : null;
+      // El destino (personal de activaciones o agencia) solo vale sin presupuesto; «todo el presupuesto», sin línea.
+      return { ...i, factura_id: id, orden, presupuesto_id: ppto, linea_id: linea, ...(ppto && !linea && todo_presupuesto ? { todo_presupuesto: true } : {}), ...(destino && !ppto ? { destino } : {}) };
     }),
   );
   if (ins.error) return error(ins.error.message);
