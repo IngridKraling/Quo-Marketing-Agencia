@@ -1548,9 +1548,18 @@ export async function facturarPresupuesto(_: Resultado, form: FormData): Promise
   // que corresponde a la marca del presupuesto; si tiene una sola, a esa.
   if (c && !c.sigma_cliente_id) {
     const { data: razones } = await supabase.from("clientes").select("*").eq("grupo_id", c.id).not("sigma_cliente_id", "is", null);
+    const { data: marcasGrupo } = await supabase.from("marcas").select("nombre").eq("cliente_id", c.id);
     const marca = String(p.marca ?? "").trim().toUpperCase();
     const lista = razones ?? [];
-    const elegida = lista.length === 1 ? lista[0] : marca ? lista.find((r) => String(r.nombre).toUpperCase().includes(marca)) : undefined;
+    const nombreDe = (r: { nombre: unknown }) => String(r.nombre).toUpperCase();
+    // Si ninguna razón social lleva el nombre de la marca, va a la «principal»: la única que no se llama como una marca
+    // del cliente (ej. ARCA: Monster Energy es la de la marca Monster; el resto, Salta Refrescos).
+    const marcas = (marcasGrupo ?? []).map((m) => String(m.nombre).toUpperCase());
+    const principales = lista.filter((r) => !marcas.some((m) => nombreDe(r).includes(m)));
+    const elegida =
+      lista.length === 1
+        ? lista[0]
+        : (marca ? lista.find((r) => nombreDe(r).includes(marca)) : undefined) ?? (principales.length === 1 ? principales[0] : undefined);
     if (!elegida && lista.length > 1) return error(`${c.nombre} tiene varias razones sociales en Sigma: poné la marca del presupuesto (${lista.map((r) => r.nombre).join(", ")})`);
     if (elegida) c = elegida;
   }

@@ -13,15 +13,22 @@ from (values
   ('007006', 'CCU'),    -- CIA INDUSTRIAL CERVECERA S A
   ('000003', 'ADO'),    -- AGUAS DE ORIGEN S.A
   ('007007', 'ARCA'),   -- SALTA REFRESCOS S A
+  ('080146', 'ARCA'),   -- MONSTER ENERGY ARGENTINA S.A.
   ('001086', 'ROMAR'),  -- GEMSA AUTOMOTORES S A
   ('008002', 'ROMAR'),  -- ROLCAR S.A.
   ('001033', 'ROMAR'),  -- BROOK MOTORS S. A.
   ('000056', 'ROMAR'),  -- BYD AUTO ARGENTINA S.A.U.
   ('000001', 'ROMAR'),  -- MATSU S. A. S.
-  ('001222', 'ROMAR')   -- TEILEN S.A.
+  ('001222', 'ROMAR'),  -- TEILEN S.A.
+  ('000053', 'ROMAR')   -- LOONG CARS S. A. S.
 ) as m(sigma, codigo)
 join public.clientes g on g.codigo = m.codigo
 where trim(r.sigma_cliente_id) = m.sigma and r.codigo is null and r.id <> g.id;
+
+-- Loong Cars es marca de ROMAR (al facturar, la marca elige la razón social).
+insert into public.marcas (cliente_id, nombre)
+select id, 'LOONG' from public.clientes where codigo = 'ROMAR'
+on conflict (cliente_id, nombre) do nothing;
 
 -- ---------- Clientes de la agencia que en Sigma son una sola razón social: llevan código propio ----------
 update public.clientes c
@@ -36,10 +43,8 @@ from (values
   ('000052', 'MARIPOSA'),    -- ESTABLECIMIENTO LA MARIPOSA S A
   ('080122', 'EUROSTIL'),    -- EUROSTIL ARGENTINA SA
   ('000054', 'MUNOZ'),       -- HIJOS DE SALVADOR MUÑOZ S. A.
-  ('000053', 'LOONG'),       -- LOONG CARS S. A. S.
   ('080138', 'MARTU'),       -- MARTU BEBIDAS S. A. S.
   ('080140', 'CANUELAS'),    -- MOLINO CAÑUELAS S.A.C.I.F.I.A.
-  ('080146', 'MONSTER'),     -- MONSTER ENERGY ARGENTINA S.A.
   ('080123', 'NOVALOOK'),    -- NOVALOOK ARGENTINA S.R.L.
   ('080121', 'PLUMARI'),     -- PLUMARI S A
   ('080132', 'ALPALO'),      -- PRODUCCIONES ALPALO S.A.S.
