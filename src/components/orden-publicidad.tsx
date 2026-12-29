@@ -488,6 +488,8 @@ function Calendario({
                 </th>
               ))}
               <th className="min-w-12 border border-zinc-200 px-2 py-1 text-right font-medium text-zinc-500">Pases</th>
+              <th className="min-w-14 border border-zinc-200 px-2 py-1 text-right font-medium text-zinc-500" title="Pases × duración del spot">Total seg.</th>
+              <th className="border border-zinc-200 px-2 py-1 text-right font-medium text-zinc-500" title={o.comisionPct ? `Costo del medio por segundo menos ${decimal(o.comisionPct)} % de comisión` : "Costo del medio por segundo"}>Costo x seg.</th>
               <th className="border border-zinc-200 bg-zinc-50 px-2 py-1 text-right font-medium text-zinc-500">Costo {mes.nombre.toLowerCase()}</th>
               <th className="border border-zinc-200 bg-zinc-50 px-2 py-1 text-right font-medium text-emerald-700">Venta {mes.nombre.toLowerCase()}</th>
             </tr>
@@ -496,7 +498,7 @@ function Calendario({
             {plazas.map((plaza) => (
               <Fragment key={plaza || "sin-provincia"}>
                 {plazas.length > 1 && (
-                  <tr><td colSpan={mes.dias.length + 4} className="border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-semibold">{plaza || "Sin provincia"}</td></tr>
+                  <tr><td colSpan={mes.dias.length + 6} className="border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-semibold">{plaza || "Sin provincia"}</td></tr>
                 )}
                 {gruposDeOrden(o.medios).find((g) => g.plaza === plaza)!.proveedores.flatMap((x) => x.medios).map((m) => (
                   <tr key={m.id} className={elegido === m.id ? "bg-sky-50" : ""}>
@@ -518,6 +520,8 @@ function Calendario({
                       </td>
                     ))}
                     <td className="border border-zinc-200 px-2 py-0.5 text-right font-semibold tabular-nums">{total(mes.dias, m)}</td>
+                    <td className="border border-zinc-200 px-2 py-0.5 text-right tabular-nums">{decimal(plata(m).segundos)}</td>
+                    <td className="whitespace-nowrap border border-zinc-200 px-2 py-0.5 text-right tabular-nums">{pesos(plata(m).costoSegReal)}</td>
                     <td className="whitespace-nowrap border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-right tabular-nums">{pesos(plata(m).costoReal)}</td>
                     <td className="whitespace-nowrap border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-right font-medium tabular-nums text-emerald-700">{pesos(plata(m).venta)}</td>
                   </tr>
@@ -531,6 +535,8 @@ function Calendario({
                 return <td key={d} className={`border border-zinc-200 text-center font-semibold tabular-nums ${esFinde(d) ? "bg-zinc-200" : ""}`}>{v || ""}</td>;
               })}
               <td className="border border-zinc-200 px-2 py-0.5 text-right font-bold tabular-nums">{total(mes.dias)}</td>
+              <td className="border border-zinc-200 px-2 py-0.5 text-right font-bold tabular-nums">{decimal(o.medios.reduce((t, m) => t + plata(m).segundos, 0))}</td>
+              <td className="border border-zinc-200" />
               <td className="whitespace-nowrap border border-zinc-200 bg-zinc-100 px-2 py-0.5 text-right font-bold tabular-nums">{pesos(plataMes.costo)}</td>
               <td className="whitespace-nowrap border border-zinc-200 bg-zinc-100 px-2 py-0.5 text-right font-bold tabular-nums text-emerald-700">{pesos(plataMes.venta)}</td>
             </tr>
