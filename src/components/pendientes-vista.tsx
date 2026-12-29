@@ -58,6 +58,18 @@ function Sub({ quien, titulo, desc }: { quien: "vos" | "cliente"; titulo: string
   );
 }
 
+/** Encabezado de cada tabla: qué es cada columna. */
+const Encabezado = ({ medio, accion = "Qué hacer" }: { medio: string; accion?: string }) => (
+  <thead>
+    <tr className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+      <th className="px-2 pb-1 text-left">Presupuesto</th>
+      <th className="px-2 pb-1 text-center">{medio}</th>
+      <th className="px-2 pb-1 text-right">Importe neto</th>
+      <th className="px-2 pb-1 text-right">{accion}</th>
+    </tr>
+  </thead>
+);
+
 const Fila = ({ children }: { children: ReactNode }) => <tr className="border-t border-zinc-100 align-middle">{children}</tr>;
 const Td = ({ children, className = "" }: { children?: ReactNode; className?: string }) => <td className={`px-2 py-2 text-sm ${className}`}>{children}</td>;
 
@@ -170,14 +182,14 @@ export function PendientesVista({ pptos, facturas, compras = [], hoy }: { pptos:
           {r.pedirOC.length > 0 && (
             <>
               <Sub quien="vos" titulo="Falta pedir la OC" desc="aprobados a los que todavía no les pediste la OC" />
-              <div className="overflow-x-auto"><table className="w-full"><tbody>
+              <div className="overflow-x-auto"><table className="w-full"><Encabezado medio="Aprobado" /><tbody>
                 {r.pedirOC.map(({ f, p, diasAprobado }) => (
                   <Fila key={f.id}>
                     <Td><Nombre p={p} f={f} />{enSigma(f)}</Td>
                     <Td className="text-center text-zinc-600">{diasAprobado != null ? `aprobado ${hace(diasAprobado)}` : "aprobado"}<Comentario f={f} /></Td>
                     <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
                     <Td className="text-right">
-                      {boton("Pedí la OC", () => ejecutar(() => registrarPedidoOC([f.id])), true)}
+                      {boton("Ya pedí la OC", () => ejecutar(() => registrarPedidoOC([f.id])), true)}
                       <span className="block">{yaFacture(f, p)}</span>
                     </Td>
                   </Fila>
@@ -188,7 +200,7 @@ export function PendientesVista({ pptos, facturas, compras = [], hoy }: { pptos:
           {r.esperandoOC.length > 0 && (
             <>
               <Sub quien="cliente" titulo="Esperando la OC" desc="ya la pediste y todavía no llegó" />
-              <div className="overflow-x-auto"><table className="w-full"><tbody>
+              <div className="overflow-x-auto"><table className="w-full"><Encabezado medio="Pedidos de OC al cliente" /><tbody>
                 {r.esperandoOC.map(({ f, p, pedidos, desdePrimero, desdeUltimo, alerta }) => (
                   <Fila key={f.id}>
                     <Td><Nombre p={p} f={f} />{enSigma(f)}</Td>
@@ -205,7 +217,7 @@ export function PendientesVista({ pptos, facturas, compras = [], hoy }: { pptos:
                     </Td>
                     <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
                     <Td className="text-right">
-                      {boton("La volví a pedir", () => ejecutar(() => registrarPedidoOC([f.id])))}
+                      {boton("Volví a pedir la OC", () => ejecutar(() => registrarPedidoOC([f.id])))}
                       <span className="block">{yaFacture(f, p)}</span>
                     </Td>
                   </Fila>
@@ -216,7 +228,7 @@ export function PendientesVista({ pptos, facturas, compras = [], hoy }: { pptos:
           {r.facturar.length > 0 && (
             <>
               <Sub quien="vos" titulo="Con OC, falta facturar" desc="el cliente ya mandó la OC" />
-              <div className="overflow-x-auto"><table className="w-full"><tbody>
+              <div className="overflow-x-auto"><table className="w-full"><Encabezado medio="OC del cliente" /><tbody>
                 {r.facturar.map(({ f, p }) => (
                   <Fila key={f.id}>
                     <Td><Nombre p={p} f={f} />{enSigma(f)}</Td>
