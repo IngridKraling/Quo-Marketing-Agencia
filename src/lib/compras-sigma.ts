@@ -27,9 +27,17 @@ export type CompraParaSigma = {
 const corto = (s: string | null | undefined, n: number) => (s?.trim() ? s.trim().slice(0, n) : undefined);
 
 /** Arma el cuerpo de ImportCompras (o el motivo por el que no se puede mandar). */
+/** «Quo presupuestos · INGRID» (Sigma acepta hasta 60 caracteres). */
+export function endpointCompra(quien?: string | null): string {
+  const nombre = (quien ?? "").trim().replace(/\s+/g, " ");
+  return nombre ? `Quo presupuestos · ${nombre}`.slice(0, 60) : "Quo presupuestos";
+}
+
 export function cuerpoImportCompras(
   f: CompraParaSigma,
   cuentas: Map<string, Pick<CuentaSigma, "codigo" | "subcuenta">>,
+  /** Quién la manda desde la app: Sigma lo muestra en la columna Endpoint de «Ingresar compras (API)». */
+  quien?: string | null,
 ): { ok: true; cuerpo: Record<string, unknown> } | { ok: false; mensaje: string } {
   if (!f.proveedor_sigma) return { ok: false, mensaje: "El proveedor no está en Sigma: elegilo de la lista (Configuración → Traer proveedores de Sigma)." };
   if (f.numero.trim().length > 20) return { ok: false, mensaje: "El número de comprobante tiene más de 20 caracteres." };
@@ -47,7 +55,7 @@ export function cuerpoImportCompras(
     ok: true,
     cuerpo: {
       id: `quo-compra-${f.id}`,
-      endpoint: "Quo presupuestos",
+      endpoint: endpointCompra(quien),
       empresa: f.empresa,
       sucursal: SUCURSAL,
       categoria: CATEGORIA,
