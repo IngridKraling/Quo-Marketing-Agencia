@@ -82,33 +82,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
         </p>
       )}
 
-      {personal && (personal.ayudantes.horas > 0 || personal.promotoras.horas > 0) && (
-        <section className="card space-y-1 text-sm">
-          <h2 className="font-medium">Horas de personal imputadas</h2>
-          {(["ayudantes", "promotoras"] as const).map((c) =>
-            personal[c].horas > 0 ? (
-              <p key={c} className="flex justify-between gap-2">
-                <span className="capitalize">{c}</span>
-                <span>
-                  <b>{textoHoras(personal[c].horas)}</b> · {pesos(personal[c].costo)}
-                </span>
-              </p>
-            ) : null,
-          )}
-          <p className="text-xs text-zinc-500">Lo cargado en Personal. Pasa a los costos reales cuando se manda la factura de la semana o quincena a Sigma.</p>
-        </section>
-      )}
 
-      {!compras.error && (
-        <EstadoResultados
-          rubros={cat.rubros}
-          lineas={filas.filter((f) => f.presupuestada !== false).map((f) => ({ id: f.id, rubroId: f.rubro_id, concepto: f.concepto, costo: costoLinea(lineaDesdeFila(f)) }))}
-          compras={imputadas}
-          ventaPresupuestada={resumen.venta}
-          ventaReal={conFc.length ? conFc.reduce((t, v) => t + Number(v.importe_neto), 0) : null}
-          impuestosPresupuestados={resumen.impuestos}
-        />
-      )}
 
       <EditorCostos
         presupuestoId={id}
@@ -143,6 +117,34 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
           }),
         )}
       />
+
+      {personal && (personal.ayudantes.horas > 0 || personal.promotoras.horas > 0) && (
+        <section className="card space-y-1 text-sm">
+          <h2 className="font-medium">Horas de personal imputadas</h2>
+          {(["ayudantes", "promotoras"] as const).map((c) =>
+            personal[c].horas > 0 ? (
+              <p key={c} className="flex justify-between gap-2">
+                <span className="capitalize">{c}</span>
+                <span>
+                  <b>{textoHoras(personal[c].horas)}</b> · {pesos(personal[c].costo)}
+                </span>
+              </p>
+            ) : null,
+          )}
+          <p className="text-xs text-zinc-500">Lo cargado en Personal. Pasa a los costos reales cuando se manda la factura de la semana o quincena a Sigma.</p>
+        </section>
+      )}
+
+      {!compras.error && (
+        <EstadoResultados
+          rubros={cat.rubros}
+          lineas={filas.filter((f) => f.presupuestada !== false).map((f) => ({ id: f.id, rubroId: f.rubro_id, concepto: f.concepto, costo: costoLinea(lineaDesdeFila(f)) }))}
+          compras={imputadas}
+          ventaPresupuestada={resumen.venta}
+          ventaReal={conFc.length ? conFc.reduce((t, v) => t + Number(v.importe_neto), 0) : null}
+          impuestosPresupuestados={resumen.impuestos}
+        />
+      )}
 
       <section className="card space-y-3">
         <h2 className="font-medium">Facturación del proyecto</h2>
