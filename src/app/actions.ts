@@ -28,7 +28,7 @@ import { codigoAgregado } from "@/lib/agregados";
 import { COMPROBANTES, EMPRESAS, esPercepcion, IMPS, sumarMeses } from "@/lib/compras";
 import { cuentasDeMovimientos, cuerpoImportCompras, type MovimientoSigma } from "@/lib/compras-sigma";
 import { errorCostosCerrados } from "@/lib/servicios/costos-cerrados";
-import { asociarPorOc, cobradasEnSigma, libresSigma, sugerirFc, type FacturaVentaSigma, type FilaCruce, type LibreSigma, type Sugerencia } from "@/lib/sigma/ventas";
+import { asociarPorOc, cobradasEnSigma, detalleFactura, libresSigma, sugerirFc, type FacturaVentaSigma, type FilaCruce, type LibreSigma, type Sugerencia } from "@/lib/sigma/ventas";
 import { claveComprobante, comprasPagadasEnSigma, type FacturaCompraPendiente } from "@/lib/sigma/cuentas";
 
 export type Resultado = { ok: boolean; mensaje: string } | null;
@@ -780,17 +780,47 @@ export type CruceSigmaVentas = {
 const articulosSigma = new Map<string, string>();
 async function nombresArticulos(facturas: FacturaVentaSigma[]): Promise<Map<string, string>> {
   const faltan = [...new Set(facturas.flatMap((f) => (f.items ?? []).map((i) => i.articuloId.trim())))].filter((id) => id && !articulosSigma.has(id));
-  await Promise.all(
-    faltan.slice(0, 40).map(async (id) => {
-      try {
-        const a = await sigmaRequest<{ id: string; descripcion: string }[]>("ExportArticulos", { query: { id } });
-        articulosSigma.set(id, a?.[0]?.descripcion?.trim() || id);
-      } catch {
-        /* sin nombre: se muestra el código */
-      }
-    }),
-  );
+  // De a uno: Sigma rechaza (429) más de 5 consultas a la vez.
+  for (const id of faltan.slice(0, 40)) {
+    try {
+      const a = await sigmaRequest<{ id: string; descripcion: string }[]>("ExportArticulos", { query: { id } });
+      articulosSigma.set(id, a?.[0]?.descripcion?.trim() || id);
+    } catch {
+      /* sin nombre: se muestra el código */
+    }
+  }
   return articulosSigma;
+}
+
+/**
+ * Lo que factura cada FC de Sigma de los últimos 4 meses (artículos y observación), para «Buscar en Sigma». Va
+ * aparte porque con el detalle Sigma tarda bastante más: se pide al abrir el buscador y se guarda 10 minutos.
+ */
+let detallesCache: { cuando: number; datos: Record<number, string> } | null = null;
+export async function detallesSigmaVentas(): Promise<Record<number, string>> {
+  await db(); // solo usuarios que entraron
+  if (detallesCache && Date.now() - detallesCache.cuando < 10 * 60_000) return detallesCache.datos;
+  try {
+    const facturas = (await sigmaRequest<FacturaVentaSigma[]>("ExportFacturas", { query: { dde: diasAtras(120), hta: hoy(), empresa: "0001", items: "S" } })) ?? [];
+    const articulos = await nombresArticulos(facturas);
+    const datos = Object.fromEntries(facturas.map((f) => [f.id, detalleFactura(f, articulos)]).filter(([, d]) => d));
+    detallesCache = { cuando: Date.now(), datos };
+    return datos;
+  } catch {
+    return detallesCache?.datos ?? {};
+  }
+}
+
+// Las facturas de venta de Sigma se comparten 30 segundos entre todos los que abren Facturación: Sigma rechaza (429)
+// dos consultas iguales casi al mismo tiempo, y así la segunda persona no se queda sin «Buscar en Sigma».
+let facturasCache: { cuando: number; promesa: Promise<FacturaVentaSigma[]> } | null = null;
+function facturasVentaSigma(): Promise<FacturaVentaSigma[]> {
+  if (!facturasCache || Date.now() - facturasCache.cuando > 30_000) {
+    const promesa = sigmaRequest<FacturaVentaSigma[]>("ExportFacturas", { query: { dde: diasAtras(400), hta: hoy(), empresa: "0001" } }).then((r) => r ?? []);
+    facturasCache = { cuando: Date.now(), promesa };
+    promesa.catch(() => (facturasCache = null)); // si falló, el próximo vuelve a pedir
+  }
+  return facturasCache.promesa;
 }
 
 export async function cruzarSigmaVentas(): Promise<CruceSigmaVentas> {
@@ -822,7 +852,7 @@ export async function cruzarSigmaVentas(): Promise<CruceSigmaVentas> {
   if (!filas.some((f) => !f.pagada)) return { ...vacio, clienteDeFila, nombreCliente };
   let facturas: FacturaVentaSigma[];
   try {
-    facturas = (await sigmaRequest<FacturaVentaSigma[]>("ExportFacturas", { query: { dde: diasAtras(400), hta: hoy(), empresa: "0001", items: "S" } })) ?? [];
+    facturas = await facturasVentaSigma();
   } catch (err) {
     return { ...vacio, clienteDeFila, nombreCliente, error: (err as Error).message };
   }
@@ -846,7 +876,7 @@ export async function cruzarSigmaVentas(): Promise<CruceSigmaVentas> {
     revalidatePath("/pendientes");
   }
   const sugerencias = sugerirFc(filas, facturas);
-  const libres = libresSigma(filas, facturas, await nombresArticulos(facturas));
+  const libres = libresSigma(filas, facturas);
 
   // Cobranzas: la fecha sale del recibo de Sigma.
   const posibles = cobradasEnSigma(filas, facturas, new Map());

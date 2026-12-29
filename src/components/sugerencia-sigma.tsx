@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { cruzarSigmaVentas, usarFcSigma, type CruceSigmaVentas } from "@/app/actions";
+import { cruzarSigmaVentas, detallesSigmaVentas, usarFcSigma, type CruceSigmaVentas } from "@/app/actions";
 import { fecha, pesos } from "@/lib/formato";
 import { toleranciaNeto } from "@/lib/sigma/ventas";
 
@@ -12,6 +12,10 @@ const leer = (deNuevo = false) => {
   if (deNuevo || !enCurso || Date.now() - enCurso.cuando > 60_000) enCurso = { cuando: Date.now(), promesa: cruzarSigmaVentas() };
   return enCurso.promesa;
 };
+
+// El detalle de cada FC (artículos y observación) se pide una vez, al abrir el buscador.
+let detallesEnCurso: Promise<Record<number, string>> | null = null;
+const leerDetalles = () => (detallesEnCurso ??= detallesSigmaVentas().catch(() => ((detallesEnCurso = null), {})));
 
 type EstadoSigma = { cargando: boolean; datos: CruceSigmaVentas | null; error?: string; recargar: () => void };
 
@@ -29,7 +33,13 @@ export function useSugerenciasSigma(activo = true): EstadoSigma {
       vivo = false;
     };
   }, [activo, vuelta]);
-  return { ...estado, recargar: () => setVuelta((v) => v + 1) };
+  return {
+    ...estado,
+    recargar: () => {
+      setEstado((e) => ({ ...e, cargando: !e.datos })); // si ya había datos, se siguen viendo mientras relee
+      setVuelta((v) => v + 1);
+    },
+  };
 }
 
 /**
@@ -43,8 +53,29 @@ export function SugerenciaFc({ filaId, importe, sigma, alUsar }: { filaId: strin
   const [todos, setTodos] = useState(false);
   const [busca, setBusca] = useState("");
   const [error, setError] = useState("");
+  const [detalles, setDetalles] = useState<Record<number, string>>({});
+  useEffect(() => {
+    if (!abierto) return;
+    let vivo = true;
+    leerDetalles().then((x) => vivo && setDetalles(x));
+    return () => {
+      vivo = false;
+    };
+  }, [abierto]);
   const d = sigma.datos;
-  if (!d || !(filaId in d.clienteDeFila)) return null;
+  // Mientras lee Sigma, o si no respondió, se avisa (antes el botón no aparecía y no se sabía por qué).
+  if (sigma.cargando) return <span className="mt-1 block text-[11px] text-zinc-400">🔎 Buscando en Sigma…</span>;
+  if (!d || (sigma.error && !d.libres.length)) {
+    return (
+      <span className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-zinc-500">
+        Sigma no respondió
+        <button type="button" className="rounded border border-zinc-300 px-1.5 py-px font-semibold text-zinc-700 hover:bg-zinc-50" onClick={sigma.recargar}>
+          Reintentar
+        </button>
+      </span>
+    );
+  }
+  if (!(filaId in d.clienteDeFila)) return null;
   const cliente = d.clienteDeFila[filaId];
   const coinciden = new Set((d.sugerencias[filaId] ?? []).map((s) => s.sigmaId));
   const porOc = new Set((d.sugerencias[filaId] ?? []).filter((s) => s.porOc).map((s) => s.sigmaId));
@@ -53,7 +84,7 @@ export function SugerenciaFc({ filaId, importe, sigma, alUsar }: { filaId: strin
   const qNum = q.replace(/[.$\s]/g, "").replace(",", ".");
   const lista = d.libres
     .filter((f) => todos || !cliente || f.clienteId === cliente || porOc.has(f.sigmaId))
-    .filter((f) => !q || f.fc.toLowerCase().includes(q) || (qNum && String(f.subtotal).includes(qNum)) || (d.nombreCliente[f.clienteId] ?? "").toLowerCase().includes(q) || f.detalle.toLowerCase().includes(q))
+    .filter((f) => !q || f.fc.toLowerCase().includes(q) || (qNum && String(f.subtotal).includes(qNum)) || (d.nombreCliente[f.clienteId] ?? "").toLowerCase().includes(q) || (detalles[f.sigmaId] ?? f.detalle).toLowerCase().includes(q))
     .sort(
       (a, b) =>
         Number(porOc.has(b.sigmaId)) - Number(porOc.has(a.sigmaId)) ||
@@ -103,7 +134,7 @@ export function SugerenciaFc({ filaId, importe, sigma, alUsar }: { filaId: strin
                   <span>
                     <b>{f.fc}</b> · {fecha(f.fecha)} · neto {pesos(f.subtotal)}
                     {ok && <span className="ml-1 whitespace-nowrap rounded-full bg-emerald-600 px-1.5 py-px text-[10px] font-semibold text-white">{porOc.has(f.sigmaId) ? "coincide la OC" : "coincide el monto"}</span>}
-                    {f.detalle && <span className="block text-zinc-700">{f.detalle}</span>}
+                    {(detalles[f.sigmaId] ?? f.detalle) && <span className="block text-zinc-700">{detalles[f.sigmaId] ?? f.detalle}</span>}
                     <span className="block text-zinc-500">
                       {f.pagada ? "Pagada en Sigma" : "Impaga"}
                       {(todos || !cliente) && ` · ${d.nombreCliente[f.clienteId] ?? `cliente ${f.clienteId}`}`}
@@ -126,7 +157,6 @@ export function SugerenciaFc({ filaId, importe, sigma, alUsar }: { filaId: strin
           {error && <p className="mt-1 text-red-700">{error}</p>}
         </div>
       )}
-      {sigma.error && !abierto && <span className="mt-1 block text-[11px] text-zinc-400">Sigma no respondió</span>}
     </div>
   );
 }
