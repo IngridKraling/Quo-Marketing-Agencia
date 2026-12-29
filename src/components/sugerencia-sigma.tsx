@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { cruzarSigmaVentas, detallesSigmaVentas, usarFcSigma, type CruceSigmaVentas } from "@/app/actions";
 import { fecha, pesos } from "@/lib/formato";
 import { toleranciaNeto } from "@/lib/sigma/ventas";
@@ -46,10 +46,28 @@ export function useSugerenciasSigma(activo = true): EstadoSigma {
  * «🔎 Buscar en Sigma» para una fila sin FC: lista las FC de Sigma que todavía no están en ninguna fila (primero las
  * del cliente; la de monto parecido arriba, en verde). «Usar esta» la anota en la fila y desaparece de la lista.
  */
-export function SugerenciaFc({ filaId, importe, sigma, alUsar }: { filaId: string; importe?: number; sigma: EstadoSigma; alUsar?: (fc: string) => void }) {
+export function SugerenciaFc({
+  filaId,
+  importe,
+  sigma,
+  alUsar,
+  abrirAlCargar = false,
+}: {
+  filaId: string;
+  importe?: number;
+  sigma: EstadoSigma;
+  alUsar?: (fc: string) => void;
+  /** Viene desde Pendientes: abre el buscador solo y lleva la pantalla hasta la fila. */
+  abrirAlCargar?: boolean;
+}) {
   const router = useRouter();
   const [pendiente, empezar] = useTransition();
-  const [abierto, setAbierto] = useState(false);
+  const [abierto, setAbierto] = useState(abrirAlCargar);
+  const caja = useRef<HTMLDivElement>(null);
+  const listo = !!sigma.datos;
+  useEffect(() => {
+    if (abrirAlCargar && listo) caja.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [abrirAlCargar, listo]);
   const [todos, setTodos] = useState(false);
   const [busca, setBusca] = useState("");
   const [error, setError] = useState("");
@@ -103,7 +121,7 @@ export function SugerenciaFc({ filaId, importe, sigma, alUsar }: { filaId: strin
     });
 
   return (
-    <div className="mt-1">
+    <div className="mt-1" ref={caja}>
       <button
         type="button"
         className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-blue-600 bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"

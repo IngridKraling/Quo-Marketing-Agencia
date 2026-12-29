@@ -142,6 +142,9 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
   const [periodo, setPeriodo] = useState(() => desdeUrl().periodo);
   const [mostrar, setMostrar] = useState<Mostrar>(() => desdeUrl().mostrar);
   // Si se vuelve a entrar con otros filtros en la URL (la pantalla queda en memoria), se aplican.
+  // Desde Pendientes («¿Ya la facturé?»): ?q=BTL-CCU-004&fila=<id> busca ese presupuesto y abre «Buscar en Sigma» en esa fila.
+  const [texto, setTexto] = useState(() => params.get("q") ?? "");
+  const [filaUrl, setFilaUrl] = useState<string | null>(() => params.get("fila"));
   const [url, setUrl] = useState(params.toString());
   if (url !== params.toString()) {
     const d = desdeUrl();
@@ -151,8 +154,9 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
     setPeriodo(d.periodo);
     setMostrar(d.mostrar);
     setMarca("");
+    setTexto(params.get("q") ?? "");
+    setFilaUrl(params.get("fila"));
   }
-  const [texto, setTexto] = useState("");
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   const [verDetalle, setVerDetalle] = useState(false);
   const [copiado, setCopiado] = useState("");
@@ -464,7 +468,7 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
               const suma = sumaPorPpto.get(f.presupuestoId) ?? 0;
               const descuadre = Math.round((suma - f.ventaPresupuesto) * 100) / 100;
               return (
-                <tr key={f.id} className="align-top">
+                <tr key={f.id} className={`align-top ${f.id === filaUrl ? "bg-amber-50" : ""}`}>
                   <td className="td">
                     {congelada(f) ? (
                       <span className={BLOQUEADO}>{f.periodo ? nombreMes(f.periodo) : "—"}</span>
@@ -544,7 +548,7 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                     ) : (
                       <input className="input min-w-28" aria-label="FC N°" value={f.fc} placeholder="—" onChange={(e) => set(f.id, { fc: e.target.value })} onBlur={() => guardar(f.id)} />
                     )}
-                    {!facturada(f) && <SugerenciaFc filaId={f.id} importe={f.importe} sigma={sigma} />}
+                    {!facturada(f) && <SugerenciaFc filaId={f.id} importe={f.importe} sigma={sigma} abrirAlCargar={f.id === filaUrl} />}
                     <span className={`mt-1 inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${facturada(f) ? VERDE : AMBAR}`}>
                       {facturada(f) ? "Facturado" : "Pendiente de facturar"}
                     </span>

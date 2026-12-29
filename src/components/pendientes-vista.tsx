@@ -118,6 +118,16 @@ export function PendientesVista({ pptos, facturas, compras = [], hoy }: { pptos:
         {boton("Usar esta", () => ejecutar(() => usarFcSigma(f.id, s.fc, s.fecha)), true)}
       </span>
     ));
+  /** Lleva a esa fila de Facturación, con «Buscar en Sigma» abierto, para poner la FC si ya se facturó. */
+  const yaFacture = (f: PendFactura, p: { codigo?: string | null; titulo: string }, principal = false) => (
+    <Link
+      className={`${principal ? "btn" : "btn-sec"} mt-1 inline-block whitespace-nowrap px-2.5 py-1 text-xs`}
+      href={`/facturacion?mostrar=pendiente&q=${encodeURIComponent(p.codigo || p.titulo)}&fila=${f.id}`}
+      title="Si ya está facturada en Sigma, te lleva a Facturación para asociar la FC"
+    >
+      {principal ? "Ir a Facturación" : "¿Ya la facturé? →"}
+    </Link>
+  );
   const colorAlerta = (a: Alerta) => (a === "rojo" ? "rojo" : a === "ambar" ? "ambar" : "gris");
 
   return (
@@ -166,7 +176,10 @@ export function PendientesVista({ pptos, facturas, compras = [], hoy }: { pptos:
                     <Td><Nombre p={p} f={f} />{enSigma(f)}</Td>
                     <Td className="text-center text-zinc-600">{diasAprobado != null ? `aprobado ${hace(diasAprobado)}` : "aprobado"}<Comentario f={f} /></Td>
                     <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
-                    <Td className="text-right">{boton("Pedí la OC", () => ejecutar(() => registrarPedidoOC([f.id])), true)}</Td>
+                    <Td className="text-right">
+                      {boton("Pedí la OC", () => ejecutar(() => registrarPedidoOC([f.id])), true)}
+                      <span className="block">{yaFacture(f, p)}</span>
+                    </Td>
                   </Fila>
                 ))}
               </tbody></table></div>
@@ -191,7 +204,10 @@ export function PendientesVista({ pptos, facturas, compras = [], hoy }: { pptos:
                       <Comentario f={f} />
                     </Td>
                     <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
-                    <Td className="text-right">{boton("La volví a pedir", () => ejecutar(() => registrarPedidoOC([f.id])))}</Td>
+                    <Td className="text-right">
+                      {boton("La volví a pedir", () => ejecutar(() => registrarPedidoOC([f.id])))}
+                      <span className="block">{yaFacture(f, p)}</span>
+                    </Td>
                   </Fila>
                 ))}
               </tbody></table></div>
@@ -207,9 +223,7 @@ export function PendientesVista({ pptos, facturas, compras = [], hoy }: { pptos:
                     <Td className="text-center">OC <b>{f.oc}</b><Comentario f={f} /></Td>
                     <Td className="text-right tabular-nums">{pesos(f.importe)}</Td>
                     <Td className="text-right">
-                      <Link className="btn whitespace-nowrap px-2.5 py-1 text-xs" href={`/facturacion?mostrar=pendiente&cliente=${encodeURIComponent(p.cliente ?? "")}`}>
-                        Ir a Facturación
-                      </Link>
+                      {yaFacture(f, p, true)}
                     </Td>
                   </Fila>
                 ))}
