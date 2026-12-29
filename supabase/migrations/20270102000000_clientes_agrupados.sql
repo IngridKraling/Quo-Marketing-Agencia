@@ -12,8 +12,7 @@ set grupo_id = g.id
 from (values
   ('007006', 'CCU'),    -- CIA INDUSTRIAL CERVECERA S A
   ('000003', 'ADO'),    -- AGUAS DE ORIGEN S.A
-  ('007007', 'ARCA'),   -- SALTA REFRESCOS S A
-  ('080146', 'ARCA'),   -- MONSTER ENERGY ARGENTINA S.A.
+  ('007007', 'ARCA'),   -- SALTA REFRESCOS S A (Monster Energy Argentina ya no se usa: queda afuera)
   ('001086', 'ROMAR'),  -- GEMSA AUTOMOTORES S A
   ('008002', 'ROMAR'),  -- ROLCAR S.A.
   ('001033', 'ROMAR'),  -- BROOK MOTORS S. A.
