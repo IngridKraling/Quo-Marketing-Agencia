@@ -24,6 +24,7 @@ import {
   proveedorHorasExtras,
   proveedorLiquidacion,
   repartirExtras,
+  cuentaLiquidacion,
   sedeDeTurnos,
   sedeDeUbicacion,
   sumarDias,
@@ -341,14 +342,23 @@ const TIPOS_FACTURA = COMPROBANTES.filter((c) => c.id.startsWith("F")).map((c) =
 
 /** Proveedor de Sigma (sincronizado en Catálogo) y su subcuenta, por el nombre (p. ej. «LIQ AYUDANTES TUCUMAN»). */
 async function proveedorYCuenta(supabase: Db, nombre: string) {
-  const [{ data: prov }, { data: cuentas }] = await Promise.all([
+  const c = cuentaLiquidacion(nombre);
+  if (!c) return { error: `No sé a qué cuenta va «${nombre}».` } as const;
+  const [{ data: prov }, { data: cuenta }] = await Promise.all([
     supabase.from("proveedores").select("id, nombre, sigma_id").ilike("nombre", escaparLike(nombre)).limit(1).maybeSingle(),
-    supabase.from("cuentas_sigma").select("id, nombre, activo").ilike("nombre", `%${escaparLike(nombre).replace(/\s+/g, "%")}%`),
+    supabase.from("cuentas_sigma").select("id").eq("codigo", c.codigo).eq("subcuenta", c.subcuenta).maybeSingle(),
   ]);
   if (!prov?.sigma_id) return { error: `No encontré el proveedor «${nombre}» de Sigma. Tocá «Sincronizar desde Sigma» en Catálogo › Proveedores.` } as const;
-  const cuenta = (cuentas ?? []).find((c) => c.activo !== false) ?? cuentas?.[0];
-  if (!cuenta) return { error: `No encontré la subcuenta «${nombre}». En Configuración tocá «Traer cuentas de Sigma» (o cargala en Cuentas de Sigma).` } as const;
-  return { prov: prov as { id: string; nombre: string; sigma_id: string }, cuenta: cuenta as { id: string } };
+  if (cuenta) return { prov: prov as { id: string; nombre: string; sigma_id: string }, cuenta: cuenta as { id: string } };
+  // Si la cuenta todavía no está en la lista, se agrega (CMV BTL).
+  const { data: btl } = await supabase.from("areas").select("id").eq("prefijo", "BTL").maybeSingle();
+  const ins = await supabase
+    .from("cuentas_sigma")
+    .insert({ codigo: c.codigo, cuenta: "CMV BTL", subcuenta: c.subcuenta, nombre: c.nombre, area_id: btl?.id ?? null, orden: 900 + c.subcuenta })
+    .select("id")
+    .single();
+  if (ins.error) return { error: `No pude agregar la cuenta ${c.codigo}-${c.subcuenta} (${c.nombre}): ${ins.error.message}` } as const;
+  return { prov: prov as { id: string; nombre: string; sigma_id: string }, cuenta: ins.data as { id: string } };
 }
 
 /**
