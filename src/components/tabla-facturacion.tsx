@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SugerenciaFc, useSugerenciasSigma } from "@/components/sugerencia-sigma";
+import { SelectorBuscable } from "@/components/selector-buscable";
 import {
   dividirFacturaPresupuesto,
   registrarPedidoOC,
@@ -336,24 +337,21 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
         </label>
         <label className="text-xs text-zinc-500">
           Cliente
-          <select className="input mt-1 block w-48" value={cliente} onChange={(e) => { setCliente(e.target.value); setMarca(""); }}>
-            <option value="">Todos</option>
-            {clientes.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+          <div className="mt-1 w-48 text-sm text-zinc-900">
+            <SelectorBuscable etiqueta="Cliente" valor={cliente} opciones={[{ valor: "", texto: "Todos" }, ...clientes.map((c) => ({ valor: c, texto: c }))]} onCambio={(v) => { setCliente(v ?? ""); setMarca(""); }} />
+          </div>
         </label>
         <label className="text-xs text-zinc-500">
           Marca
-          <select className="input mt-1 block w-44" value={marca} onChange={(e) => setMarca(e.target.value)}>
-            <option value="">Todas</option>
-            {marcas.map((m) => <option key={m} value={m}>{m}</option>)}
-          </select>
+          <div className="mt-1 w-44 text-sm text-zinc-900">
+            <SelectorBuscable etiqueta="Marca" valor={marca} opciones={[{ valor: "", texto: "Todas" }, ...marcas.map((m) => ({ valor: m, texto: m }))]} onCambio={(v) => setMarca(v ?? "")} />
+          </div>
         </label>
         <label className="text-xs text-zinc-500">
           Área
-          <select className="input mt-1 block w-44" value={area} onChange={(e) => setArea(e.target.value)}>
-            <option value="">Todas</option>
-            {areas.map((a) => <option key={a} value={a}>{a}</option>)}
-          </select>
+          <div className="mt-1 w-44 text-sm text-zinc-900">
+            <SelectorBuscable etiqueta="Área" valor={area} opciones={[{ valor: "", texto: "Todas" }, ...areas.map((a) => ({ valor: a, texto: a }))]} onCambio={(v) => setArea(v ?? "")} />
+          </div>
         </label>
         <label className="text-xs text-zinc-500">
           Mostrar
@@ -366,10 +364,9 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
         </label>
         <label className="text-xs text-zinc-500">
           Período
-          <select className="input mt-1 block w-28" value={periodo} onChange={(e) => setPeriodo(e.target.value)}>
-            <option value="">Todos</option>
-            {periodos.map((m) => <option key={m} value={m}>{nombreMes(m)}</option>)}
-          </select>
+          <div className="mt-1 w-32 text-sm text-zinc-900">
+            <SelectorBuscable etiqueta="Período" ordenar={false} valor={periodo} opciones={[{ valor: "", texto: "Todos" }, ...periodos.map((m) => ({ valor: m, texto: nombreMes(m) }))]} onCambio={(v) => setPeriodo(v ?? "")} />
+          </div>
         </label>
         <span className="flex-1" />
         <button type="button" className="btn-sec" onClick={() => setVerDetalle((v) => !v)} aria-expanded={verDetalle}>
@@ -472,12 +469,17 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                     {congelada(f) ? (
                       <span className={BLOQUEADO}>{f.periodo ? nombreMes(f.periodo) : "—"}</span>
                     ) : (
-                      <select className="input w-24 px-1.5 text-xs" aria-label="Período de facturación" value={f.periodo} onChange={(e) => guardar(f.id, { periodo: e.target.value })}>
-                        <option value="">—</option>
-                        {mesesDe(meses, f).map((m) => (
-                          <option key={m.valor} value={m.valor}>{m.nombre}</option>
-                        ))}
-                      </select>
+                      <div className="w-28">
+                        <SelectorBuscable
+                          etiqueta="Período de facturación"
+                          ordenar={false}
+                          className="px-1.5 text-xs"
+                          placeholder="—"
+                          valor={f.periodo || null}
+                          opciones={[{ valor: "", texto: "—" }, ...mesesDe(meses, f).map((m) => ({ valor: m.valor, texto: m.nombre }))]}
+                          onCambio={(v) => guardar(f.id, { periodo: v ?? "" })}
+                        />
+                      </div>
                     )}
                   </td>
                   <td className="td bg-zinc-50">

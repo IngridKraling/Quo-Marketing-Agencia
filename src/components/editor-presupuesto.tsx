@@ -401,10 +401,9 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               <datalist id="lista-marcas-cliente">{opcionesMarca.map((m) => <option key={m} value={m} />)}</datalist>
             </label>
             <label className="text-sm">Área
-              <select className="input mt-1" value={p.area_id ?? ""} onChange={(e) => cambiarArea(e.target.value || null)} disabled={!!p.id}>
-                <option value="">— Elegir —</option>
-                {cat.areas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
-              </select>
+              <div className="mt-1">
+                <SelectorBuscable etiqueta="Área" valor={p.area_id ?? null} disabled={!!p.id} opciones={cat.areas.map((a) => ({ valor: a.id, texto: a.nombre }))} onCambio={(v) => cambiarArea(v || null)} />
+              </div>
             </label>
             {congelado && p.id ? (
               <div className="text-sm sm:col-span-2">
@@ -510,10 +509,9 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               </label>
             )}
             <label className="text-sm">Responsable
-              <select className="input mt-1" value={p.responsable ?? ""} disabled={congelado} onChange={(e) => set("responsable", e.target.value || null)}>
-                <option value="">— Elegir —</option>
-                {opcionesResponsable.map((r) => <option key={r} value={r}>{r}</option>)}
-              </select>
+              <div className="mt-1">
+                <SelectorBuscable etiqueta="Responsable" valor={p.responsable ?? null} disabled={congelado} opciones={opcionesResponsable.map((r) => ({ valor: r, texto: r }))} onCambio={(v) => set("responsable", v || null)} />
+              </div>
             </label>
             {/* Orden de publicidad: una orden es de un proveedor (razón social de Sigma), para todas sus emisoras. */}
             {ordenes.length > 0 && (
@@ -963,6 +961,13 @@ function SeccionRubro({
     setLinea(l.id, s ? { observaciones: v, proveedor: s.proveedor, ...(l.concepto.trim() ? {} : { concepto: s.tipo ?? "" }) } : { observaciones: v });
   };
   const conceptos = rubroId ? delArea.filter((c) => c.rubro_id === rubroId) : delArea;
+  // Concepto según el proveedor elegido en la línea: si ese proveedor tiene conceptos, solo esos; si no, todos.
+  const clave = (t: string | null | undefined) => (t ?? "").trim().toLowerCase();
+  const provsConConceptos = [...new Set(conceptos.map((c) => clave(c.proveedor)).filter(Boolean))];
+  const listaDe = (l: { proveedor?: string | null }) => {
+    const i = provsConConceptos.indexOf(clave(l.proveedor));
+    return i >= 0 ? `${listaId}-p${i}` : listaId;
+  };
   // Las órdenes de publicidad se muestran aparte (con su calendario); en la tabla quedan las demás líneas.
   const ordenes = todas.filter((l) => l.orden_publicidad);
   const lineas = todas.filter((l) => !l.orden_publicidad);
@@ -1005,6 +1010,11 @@ function SeccionRubro({
         </span>
       </div>
       <datalist id={listaId}>{conceptos.map((c) => <option key={c.id} value={c.nombre} />)}</datalist>
+      {provsConConceptos.map((pv, i) => (
+        <datalist key={pv} id={`${listaId}-p${i}`}>
+          {conceptos.filter((c) => clave(c.proveedor) === pv).map((c) => <option key={c.id} value={c.nombre} />)}
+        </datalist>
+      ))}
       {soportes.length > 0 && (
         <datalist id={listaSoportesId}>{soportes.map((x) => <option key={x.id} value={descripcionSoporte(x)} label={x.proveedor} />)}</datalist>
       )}
@@ -1037,6 +1047,7 @@ function SeccionRubro({
               params={params}
               congelado={congelado}
               listaId={listaId}
+              listaDe={listaDe}
               proveedores={provs}
               conMedidas={modo === "medida"}
               filaDnd={filaDnd}
@@ -1083,7 +1094,7 @@ function SeccionRubro({
                       )}
                     </td>
                     <td className="td">
-                      <input className="input" title={l.concepto || undefined} list={listaId} value={l.concepto} aria-label="Concepto" placeholder="Elegí o escribí" onChange={(e) => cambiarConcepto(l, e.target.value)} />
+                      <input className="input" title={l.concepto || undefined} list={listaDe(l)} value={l.concepto} aria-label="Concepto" placeholder={l.proveedor && listaDe(l) !== listaId ? `Conceptos de ${l.proveedor}` : "Elegí o escribí"} onChange={(e) => cambiarConcepto(l, e.target.value)} />
                     </td>
                     <td className="td"><CampoComentario etiqueta="Observaciones" className="input" valor={l.observaciones ?? ""} lista={soportes.length ? listaSoportesId : undefined} placeholder={soportes.length ? "Elegí el soporte o escribí" : undefined} onCambio={(v) => cambiarObservaciones(l, v)} /></td>
                     <td className="td"><input className="input" list="lista-unidades" value={l.unidad ?? ""} aria-label="Unidad" onChange={(e) => setLinea(l.id, usaHoras(e.target.value) ? { unidad: e.target.value } : { unidad: e.target.value, horas: null })} /></td>

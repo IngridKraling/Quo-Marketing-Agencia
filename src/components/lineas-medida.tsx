@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectorBuscable } from "@/components/selector-buscable";
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import type { LineaInput } from "@/app/actions";
@@ -159,6 +160,7 @@ export function TablaMedidas({
   params,
   congelado,
   listaId,
+  listaDe,
   proveedores,
   setLinea,
   quitar,
@@ -174,6 +176,8 @@ export function TablaMedidas({
   params: Parametros;
   congelado: boolean;
   listaId: string;
+  /** Lista de conceptos de la línea (los de su proveedor, si tiene). */
+  listaDe?: (l: { proveedor?: string | null }) => string;
   /** Proveedores del rubro y, aparte, los que no tienen rubro asignado. */
   proveedores: { delRubro: string[]; sinAsignar: string[] };
   setLinea: (id: string, c: Partial<LineaInput>) => void;
@@ -244,20 +248,21 @@ export function TablaMedidas({
                   {corregirProveedor ? (
                     <ProveedorAprobado valor={l.proveedor ?? null} delRubro={proveedores.delRubro} sinAsignar={proveedores.sinAsignar} className="input" onElegir={(v) => corregirProveedor(l, v)} />
                   ) : (
-                  <select className="input" title={l.proveedor ?? undefined} value={l.proveedor ?? ""} aria-label="Proveedor" onChange={(e) => setLinea(l.id, { proveedor: e.target.value || null })}>
-                    <option value="">— Elegir —</option>
-                    {l.proveedor && !enLista && <option value={l.proveedor}>{l.proveedor}</option>}
-                    {proveedores.delRubro.map((x) => <option key={x} value={x}>{x}</option>)}
-                    {proveedores.sinAsignar.length > 0 && (
-                      <optgroup label={proveedores.delRubro.length ? "Otros" : "Proveedores"}>
-                        {proveedores.sinAsignar.map((x) => <option key={x} value={x}>{x}</option>)}
-                      </optgroup>
-                    )}
-                  </select>
+                  <SelectorBuscable
+                    etiqueta="Proveedor"
+                    valor={l.proveedor ?? null}
+                    placeholder="— Elegir —"
+                    opciones={[
+                      ...(l.proveedor && !enLista ? [{ valor: l.proveedor, texto: l.proveedor }] : []),
+                      ...proveedores.delRubro.map((x) => ({ valor: x, texto: x, grupo: proveedores.sinAsignar.length && proveedores.delRubro.length ? "Del rubro" : undefined })),
+                      ...proveedores.sinAsignar.map((x) => ({ valor: x, texto: x, grupo: proveedores.delRubro.length ? "Otros" : undefined })),
+                    ]}
+                    onCambio={(v) => setLinea(l.id, { proveedor: v || null })}
+                  />
                   )}
                 </td>
                 <td className="td">
-                  <input className="input" title={l.concepto || undefined} list={listaId} value={l.concepto} aria-label="Concepto" placeholder="Elegí o escribí" onChange={(e) => cambiarConcepto(l, e.target.value)} />
+                  <input className="input" title={l.concepto || undefined} list={listaDe ? listaDe(l) : listaId} value={l.concepto} aria-label="Concepto" placeholder="Elegí o escribí" onChange={(e) => cambiarConcepto(l, e.target.value)} />
                 </td>
                 <td className="td"><CampoComentario etiqueta="Observaciones" className="input" valor={l.observaciones ?? ""} onCambio={(v) => setLinea(l.id, { observaciones: v })} /></td>
                 {conMedidas && <td className="td"><CampoNumero valor={aCm(l.base)} etiqueta="Base (cm)" placeholder="—" className="input" onCambio={(v) => setLinea(l.id, { base: aMetros(v) })} /></td>}

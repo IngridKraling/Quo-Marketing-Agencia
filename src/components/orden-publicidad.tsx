@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectorBuscable } from "@/components/selector-buscable";
 import { Fragment, useEffect, useState } from "react";
 import type { LineaInput } from "@/app/actions";
 import type { Catalogo } from "@/lib/servicios/datos";
@@ -461,10 +462,14 @@ function Calendario({
       {!congelado && o.medios.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-600">
           <span className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Carga rápida</span>
-          <select className="input w-auto" aria-label="Emisora para los atajos" value={elegido} onChange={(e) => setElegido(e.target.value)}>
-            <option value="todas">Todas las emisoras</option>
-            {o.medios.map((m) => <option key={m.id} value={m.id}>{[m.radio || "Sin nombre", m.plaza].filter(Boolean).join(" · ")}</option>)}
-          </select>
+          <div className="w-64">
+            <SelectorBuscable
+              etiqueta="Emisora para los atajos"
+              valor={elegido}
+              opciones={[{ valor: "todas", texto: "Todas las emisoras", fija: true }, ...o.medios.map((m) => ({ valor: m.id, texto: [m.radio || "Sin nombre", m.plaza].filter(Boolean).join(" · ") }))]}
+              onCambio={(v) => v && setElegido(v)}
+            />
+          </div>
           <span>L a V</span>
           <CampoNumero valor={patron.lv} etiqueta="Pases de lunes a viernes" className="input w-14 text-center" onCambio={(v) => setPatron({ ...patron, lv: v })} />
           <span>S</span>

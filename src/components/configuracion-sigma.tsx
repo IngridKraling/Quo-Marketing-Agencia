@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectorBuscable } from "@/components/selector-buscable";
 import { useState, useTransition } from "react";
 import { guardarCuentaSigma, probarSigma, traerCuentasSigma, traerProveedoresSigma, type Resultado } from "@/app/actions";
 import { FormAccion } from "@/components/form-accion";
@@ -32,10 +33,9 @@ export function CuentasSigma({ cuentas, areas }: { cuentas: Cuenta[]; areas: { i
   const grupos = [...new Map(cuentas.map((c) => [c.codigo, c.cuenta]))];
   const visibles = cuentas.filter((c) => !q || coincide(q, `${c.codigo}`, c.cuenta, `${c.codigo}-${c.subcuenta ?? ""}`, c.nombre));
   const areaSelect = (valor: string | null) => (
-    <select name="area_id" defaultValue={valor ?? ""} className="input w-44" aria-label="Área">
-      <option value="">Sin área</option>
-      {areas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
-    </select>
+    <div className="w-44">
+      <SelectorBuscable name="area_id" etiqueta="Área" defaultValor={valor ?? ""} opciones={[{ valor: "", texto: "Sin área" }, ...areas.map((a) => ({ valor: a.id, texto: a.nombre }))]} />
+    </div>
   );
   return (
     <div className="space-y-3">

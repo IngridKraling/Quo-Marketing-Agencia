@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SelectorBuscable } from "@/components/selector-buscable";
 import { guardarConcepto } from "@/app/actions";
 import { BotonEliminarConcepto } from "@/components/boton-eliminar-concepto";
 import { CampoPesosForm } from "@/components/campo-pesos-form";
@@ -185,10 +186,7 @@ function FormularioConcepto({
       </Campo>
       <div className="grid grid-cols-2 gap-3">
         <Campo etiqueta="Rubro">
-          <select name="rubro_id" defaultValue={v("rubro_id")} required className="input">
-            <option value="">Elegí…</option>
-            {rubros.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
-          </select>
+          <SelectorBuscable name="rubro_id" etiqueta="Rubro" required placeholder="Elegí…" defaultValor={v("rubro_id") || null} opciones={rubros.map((x) => ({ valor: x.id, texto: x.nombre }))} />
         </Campo>
         <Campo etiqueta="Unidad">
           <input name="unidad" defaultValue={v("unidad")} list="unidades" className="input" />
@@ -200,10 +198,7 @@ function FormularioConcepto({
           <input name="markup" type="number" step="any" min="0" defaultValue={v("markup")} placeholder={porTramo ? "Por tramo" : "General"} className="input" />
         </Campo>
         <Campo etiqueta="Proveedor habitual">
-          <select name="proveedor_id" defaultValue={v("proveedor_id")} className="input">
-            <option value="">—</option>
-            {proveedores.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
-          </select>
+          <SelectorBuscable name="proveedor_id" etiqueta="Proveedor" placeholder="—" defaultValor={v("proveedor_id") || null} opciones={[{ valor: "", texto: "—" }, ...proveedores.map((x) => ({ valor: x.id, texto: x.nombre }))]} />
         </Campo>
         <Campo etiqueta="Origen">
           <select name="origen" defaultValue={v("origen") || "proveedor"} className="input">
