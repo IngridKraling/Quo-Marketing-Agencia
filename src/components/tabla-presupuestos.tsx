@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { VolverAlPanel } from "@/components/volver-al-panel";
+import { SelectorBuscable } from "@/components/selector-buscable";
 import { fechaHora, useBorradoresSinGuardar } from "@/components/borradores-sin-guardar";
 import { descargarXlsx, type ColumnaExcel } from "@/lib/excel";
 import { aprobarPresupuesto, cambiarEstado, desaprobarPresupuesto } from "@/app/actions";
@@ -251,10 +252,9 @@ export function TablaPresupuestos({
   const desplegable = (k: keyof Filtros, etiqueta: string, valores: readonly string[], mostrar = (v: string) => v) => (
     <label key={k} className="text-xs text-zinc-500">
       {etiqueta}
-      <select className="input mt-1 block w-44" value={f[k]} onChange={(e) => set(k, e.target.value)}>
-        <option value="">Todos</option>
-        {valores.map((v) => <option key={v} value={v}>{mostrar(v)}</option>)}
-      </select>
+      <div className="mt-1 w-44 text-sm text-zinc-900">
+        <SelectorBuscable etiqueta={etiqueta} ordenar={k !== "estado" && k !== "ejecucion"} valor={f[k]} opciones={[{ valor: "", texto: "Todos" }, ...valores.map((v) => ({ valor: v, texto: mostrar(v) }))]} onCambio={(v) => set(k, v ?? "")} />
+      </div>
     </label>
   );
 
@@ -375,7 +375,7 @@ export function TablaPresupuestos({
                 className={`cursor-pointer ${sinGuardar.borradores[p.id] ? "bg-amber-100/70 hover:bg-amber-100" : "hover:bg-zinc-50"}`}
                 onClick={() => router.push(`/presupuestos/${p.id}`)}
               >
-                <td className={`td whitespace-nowrap font-mono text-xs ${sinGuardar.borradores[p.id] ? "border-l-4 border-l-amber-400" : ""}`}>
+                <td className={`td max-w-[8.5rem] font-mono text-xs ${sinGuardar.borradores[p.id] ? "border-l-4 border-l-amber-400" : ""}`}>
                   {p.agregadoDe && <span className="text-zinc-400">↳ </span>}
                   <Link className="hover:underline" href={`/presupuestos/${p.id}`}>{p.codigo}</Link>
                 </td>
@@ -401,7 +401,7 @@ export function TablaPresupuestos({
                     <>
                       <td className="td whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <select
-                          className={`${clase} w-28 ${COLOR_ESTADO[comercial]}`}
+                          className={`${clase} w-[6.5rem] ${COLOR_ESTADO[comercial]}`}
                           value={comercial}
                           disabled={guardando}
                           aria-label={`Estado de ${p.codigo ?? p.titulo}`}

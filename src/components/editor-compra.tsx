@@ -232,9 +232,9 @@ export function EditorCompra({
           </div>
           <label className="text-sm">
             Comprobante
-            <select className="input mt-1" disabled={enviada} value={f.tipo} onChange={(e) => cambiarTipo(e.target.value)}>
-              {COMPROBANTES.map((c) => <option key={c.id} value={c.id}>{c.id} · {c.nombre}</option>)}
-            </select>
+            <div className="mt-1">
+              <SelectorBuscable etiqueta="Comprobante" disabled={enviada} valor={f.tipo} opciones={COMPROBANTES.map((c) => ({ valor: c.id, texto: `${c.id} · ${c.nombre}` }))} onCambio={(v) => v && cambiarTipo(v)} />
+            </div>
           </label>
           <label className="text-sm">
             Número
@@ -291,9 +291,13 @@ export function EditorCompra({
                   </label>
                   <label className="block min-w-0">
                     <Rotulo>Imp.</Rotulo>
-                    <select className="input" disabled={enviada} value={it.imp} onChange={(e) => cambiarItem(i, { imp: e.target.value, ...(esPercepcion(e.target.value) ? { presupuesto_id: null, linea_id: null } : {}) }, true)}>
-                      {IMPS.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
-                    </select>
+                    <SelectorBuscable
+                      etiqueta="Imp."
+                      disabled={enviada}
+                      valor={it.imp}
+                      opciones={IMPS.map((x) => ({ valor: x.id, texto: x.nombre }))}
+                      onCambio={(v) => v && cambiarItem(i, { imp: v, ...(esPercepcion(v) ? { presupuesto_id: null, linea_id: null } : {}) }, true)}
+                    />
                   </label>
                   <div className="min-w-0">
                     <Rotulo>Monto</Rotulo>
@@ -309,33 +313,27 @@ export function EditorCompra({
                       <span className="block py-1.5 text-sm text-zinc-400">— (impuesto)</span>
                     ) : (
                       <>
-                        <select
-                          aria-label="Presupuesto"
-                          className={`input ${!it.presupuesto_id && !esAgencia ? "border-amber-400" : ""}`}
-                          value={it.presupuesto_id ?? ""}
-                          onChange={(e) => elegirPresupuesto(i, e.target.value || null)}
-                        >
-                          <option value="">{esAgencia ? "🏢 Agencia · gasto general" : "— Elegí el presupuesto —"}</option>
-                          {opciones.map((p) => (
-                            <option key={p.id} value={p.id}>{p.codigo ?? "s/código"} · {p.titulo}</option>
-                          ))}
-                        </select>
+                        <SelectorBuscable
+                          etiqueta="Presupuesto"
+                          className={!it.presupuesto_id && !esAgencia ? "border-amber-400" : ""}
+                          valor={it.presupuesto_id ?? ""}
+                          opciones={[{ valor: "", texto: esAgencia ? "🏢 Agencia · gasto general" : "— Elegí el presupuesto —" }, ...opciones.map((p) => ({ valor: p.id, texto: `${p.codigo ?? "s/código"} · ${p.titulo}` }))]}
+                          onCambio={(v) => elegirPresupuesto(i, v || null)}
+                        />
                         {it.presupuesto_id &&
                           (!ls ? (
                             <span className="block text-xs text-zinc-400">Cargando líneas…</span>
                           ) : (
-                            <select
-                              aria-label="Línea del presupuesto"
-                              className="input"
-                              value={it.linea_id ?? (it.todo_presupuesto ? "todo" : "")}
-                              onChange={(e) => cambiarItem(i, e.target.value === "todo" ? { linea_id: null, todo_presupuesto: true } : { linea_id: e.target.value || null, todo_presupuesto: false })}
-                            >
-                              <option value="todo">Todo el presupuesto (la factura no detalla)</option>
-                              <option value="">Línea: no estaba presupuestado</option>
-                              {ls.map((l) => (
-                                <option key={l.id} value={l.id}>Línea: {l.concepto} · ppto {pesos(l.costo)}</option>
-                              ))}
-                            </select>
+                            <SelectorBuscable
+                              etiqueta="Línea del presupuesto"
+                              valor={it.linea_id ?? (it.todo_presupuesto ? "todo" : "")}
+                              opciones={[
+                                { valor: "todo", texto: "Todo el presupuesto (la factura no detalla)", fija: true },
+                                { valor: "", texto: "Línea: no estaba presupuestado" },
+                                ...ls.map((l) => ({ valor: l.id, texto: `Línea: ${l.concepto} · ppto ${pesos(l.costo)}` })),
+                              ]}
+                              onCambio={(v) => cambiarItem(i, v === "todo" ? { linea_id: null, todo_presupuesto: true } : { linea_id: v || null, todo_presupuesto: false })}
+                            />
                           ))}
                       </>
                     )}

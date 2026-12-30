@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SugerenciaFc, useSugerenciasSigma } from "@/components/sugerencia-sigma";
+import { SelectorBuscable } from "@/components/selector-buscable";
 import {
   dividirFacturaPresupuesto,
   registrarPedidoOC,
@@ -80,16 +81,16 @@ const COLUMNAS: { col: Columna; titulo: string; clase?: string; numero?: boolean
   { col: "area", titulo: "Área" },
   { col: "cliente", titulo: "Cliente", clase: "min-w-36" },
   { col: "marca", titulo: "Marca" },
-  { col: "detalle", titulo: "Detalle", clase: "min-w-48" },
+  { col: "detalle", titulo: "Detalle", clase: "min-w-40" },
   { col: "importe", titulo: "Importe neto", numero: true },
   { col: "oc", titulo: "OC N°", clase: "w-32" },
   { col: "fc", titulo: "FC N°", clase: "w-36" },
-  { col: "fcEnviada", titulo: "FC enviada", clase: "w-24" },
+  { col: "fcEnviada", titulo: "FC enviada", clase: "w-28" },
   { col: "pagada", titulo: "Estado de pago", clase: "w-28" },
 ];
 
 /** Columnas que se muestran dentro de otra (marca y área debajo del cliente), para que la tabla entre sin barra al costado. */
-const JUNTO_A: Partial<Record<Columna, Columna>> = { marca: "cliente", area: "cliente" };
+const JUNTO_A: Partial<Record<Columna, Columna>> = { marca: "cliente", area: "cliente", pagada: "fcEnviada" };
 
 /** Valor con el que se ordena cada columna (null = sin dato, va siempre al final). */
 function valorOrden(f: FilaFactura, col: Columna): string | number | null {
@@ -141,6 +142,9 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
   const [periodo, setPeriodo] = useState(() => desdeUrl().periodo);
   const [mostrar, setMostrar] = useState<Mostrar>(() => desdeUrl().mostrar);
   // Si se vuelve a entrar con otros filtros en la URL (la pantalla queda en memoria), se aplican.
+  // Desde Pendientes («¿Ya la facturé?»): ?q=BTL-CCU-004&fila=<id> busca ese presupuesto y abre «Buscar en Sigma» en esa fila.
+  const [texto, setTexto] = useState(() => params.get("q") ?? "");
+  const [filaUrl, setFilaUrl] = useState<string | null>(() => params.get("fila"));
   const [url, setUrl] = useState(params.toString());
   if (url !== params.toString()) {
     const d = desdeUrl();
@@ -150,8 +154,9 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
     setPeriodo(d.periodo);
     setMostrar(d.mostrar);
     setMarca("");
+    setTexto(params.get("q") ?? "");
+    setFilaUrl(params.get("fila"));
   }
-  const [texto, setTexto] = useState("");
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   const [verDetalle, setVerDetalle] = useState(false);
   const [copiado, setCopiado] = useState("");
@@ -336,24 +341,21 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
         </label>
         <label className="text-xs text-zinc-500">
           Cliente
-          <select className="input mt-1 block w-48" value={cliente} onChange={(e) => { setCliente(e.target.value); setMarca(""); }}>
-            <option value="">Todos</option>
-            {clientes.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+          <div className="mt-1 w-48 text-sm text-zinc-900">
+            <SelectorBuscable etiqueta="Cliente" valor={cliente} opciones={[{ valor: "", texto: "Todos" }, ...clientes.map((c) => ({ valor: c, texto: c }))]} onCambio={(v) => { setCliente(v ?? ""); setMarca(""); }} />
+          </div>
         </label>
         <label className="text-xs text-zinc-500">
           Marca
-          <select className="input mt-1 block w-44" value={marca} onChange={(e) => setMarca(e.target.value)}>
-            <option value="">Todas</option>
-            {marcas.map((m) => <option key={m} value={m}>{m}</option>)}
-          </select>
+          <div className="mt-1 w-44 text-sm text-zinc-900">
+            <SelectorBuscable etiqueta="Marca" valor={marca} opciones={[{ valor: "", texto: "Todas" }, ...marcas.map((m) => ({ valor: m, texto: m }))]} onCambio={(v) => setMarca(v ?? "")} />
+          </div>
         </label>
         <label className="text-xs text-zinc-500">
           Área
-          <select className="input mt-1 block w-44" value={area} onChange={(e) => setArea(e.target.value)}>
-            <option value="">Todas</option>
-            {areas.map((a) => <option key={a} value={a}>{a}</option>)}
-          </select>
+          <div className="mt-1 w-44 text-sm text-zinc-900">
+            <SelectorBuscable etiqueta="Área" valor={area} opciones={[{ valor: "", texto: "Todas" }, ...areas.map((a) => ({ valor: a, texto: a }))]} onCambio={(v) => setArea(v ?? "")} />
+          </div>
         </label>
         <label className="text-xs text-zinc-500">
           Mostrar
@@ -366,10 +368,9 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
         </label>
         <label className="text-xs text-zinc-500">
           Período
-          <select className="input mt-1 block w-28" value={periodo} onChange={(e) => setPeriodo(e.target.value)}>
-            <option value="">Todos</option>
-            {periodos.map((m) => <option key={m} value={m}>{nombreMes(m)}</option>)}
-          </select>
+          <div className="mt-1 w-32 text-sm text-zinc-900">
+            <SelectorBuscable etiqueta="Período" ordenar={false} valor={periodo} opciones={[{ valor: "", texto: "Todos" }, ...periodos.map((m) => ({ valor: m, texto: nombreMes(m) }))]} onCambio={(v) => setPeriodo(v ?? "")} />
+          </div>
         </label>
         <span className="flex-1" />
         <button type="button" className="btn-sec" onClick={() => setVerDetalle((v) => !v)} aria-expanded={verDetalle}>
@@ -458,7 +459,6 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                 );
               })}
               <th className="th text-center">Comentarios</th>
-              <th className="th w-24" />
             </tr>
           </thead>
           <tbody>
@@ -467,17 +467,22 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
               const suma = sumaPorPpto.get(f.presupuestoId) ?? 0;
               const descuadre = Math.round((suma - f.ventaPresupuesto) * 100) / 100;
               return (
-                <tr key={f.id} className="align-top">
+                <tr key={f.id} className={`align-top ${f.id === filaUrl ? "bg-amber-50" : ""}`}>
                   <td className="td">
                     {congelada(f) ? (
                       <span className={BLOQUEADO}>{f.periodo ? nombreMes(f.periodo) : "—"}</span>
                     ) : (
-                      <select className="input w-24 px-1.5 text-xs" aria-label="Período de facturación" value={f.periodo} onChange={(e) => guardar(f.id, { periodo: e.target.value })}>
-                        <option value="">—</option>
-                        {mesesDe(meses, f).map((m) => (
-                          <option key={m.valor} value={m.valor}>{m.nombre}</option>
-                        ))}
-                      </select>
+                      <div className="w-28">
+                        <SelectorBuscable
+                          etiqueta="Período de facturación"
+                          ordenar={false}
+                          className="px-1.5 text-xs"
+                          placeholder="—"
+                          valor={f.periodo || null}
+                          opciones={[{ valor: "", texto: "—" }, ...mesesDe(meses, f).map((m) => ({ valor: m.valor, texto: m.nombre }))]}
+                          onCambio={(v) => guardar(f.id, { periodo: v ?? "" })}
+                        />
+                      </div>
                     )}
                   </td>
                   <td className="td bg-zinc-50">
@@ -542,27 +547,27 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                     ) : (
                       <input className="input min-w-28" aria-label="FC N°" value={f.fc} placeholder="—" onChange={(e) => set(f.id, { fc: e.target.value })} onBlur={() => guardar(f.id)} />
                     )}
-                    {!facturada(f) && <SugerenciaFc filaId={f.id} importe={f.importe} sigma={sigma} />}
+                    {!facturada(f) && <SugerenciaFc filaId={f.id} importe={f.importe} sigma={sigma} abrirAlCargar={f.id === filaUrl} />}
                     <span className={`mt-1 inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${facturada(f) ? VERDE : AMBAR}`}>
                       {facturada(f) ? "Facturado" : "Pendiente de facturar"}
                     </span>
                   </td>
                   <td className="td">
+                    <span className="block text-[10px] uppercase tracking-wide text-zinc-500">Enviada</span>
                     <select className={`${SI_NO} ${f.fcEnviada ? VERDE : AMBAR}`} aria-label="FC enviada" value={f.fcEnviada ? "si" : "no"} onChange={(e) => guardar(f.id, { fcEnviada: e.target.value === "si" })}>
                       <option value="no" className="bg-white text-zinc-900">No</option>
                       <option value="si" className="bg-white text-zinc-900">Sí</option>
                     </select>
-                  </td>
-                  <td className="td">
+                    <span className="mt-1.5 block text-[10px] uppercase tracking-wide text-zinc-500">Pago</span>
                     <select className={`${SI_NO} ${f.pagada ? VERDE : AMBAR}`} aria-label="Estado de pago" value={f.pagada ? "pagada" : "pendiente"} onChange={(e) => guardar(f.id, { pagada: e.target.value === "pagada" })}>
                       <option value="pendiente" className="bg-white text-zinc-900">Pendiente</option>
                       <option value="pagada" className="bg-white text-zinc-900">Pagada</option>
                     </select>
                   </td>
-                  <td className="td">
-                    <CampoComentario className="input min-w-32" valor={f.comentarios} onCambio={(v) => set(f.id, { comentarios: v })} onSalir={() => guardar(f.id)} />
-                  </td>
-                  <td className="td whitespace-nowrap text-xs">
+                  <td className="td text-xs">
+                    <CampoComentario className="input min-w-28" valor={f.comentarios} onCambio={(v) => set(f.id, { comentarios: v })} onSalir={() => guardar(f.id)} />
+                    {/* Acciones de la fila debajo del comentario: así la tabla entra en pantallas de 1280 px. */}
+                    <span className="mt-1.5 block whitespace-nowrap">
                     {congelada(f) && (
                       <>
                         <span className="block font-medium text-zinc-600">🔒 Facturada</span>
@@ -585,12 +590,13 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                         ✕
                       </button>
                     )}
+                    </span>
                   </td>
                 </tr>
               );
             })}
             {!visibles.length && (
-              <tr><td colSpan={10} className="td py-6 text-center text-sm text-zinc-500">No hay filas con esos filtros.</td></tr>
+              <tr><td colSpan={8} className="td py-6 text-center text-sm text-zinc-500">No hay filas con esos filtros.</td></tr>
             )}
           </tbody>
           {visibles.length > 0 && (
@@ -598,7 +604,7 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
               <tr className="border-t border-zinc-200 font-semibold">
                 <td className="td" colSpan={3}>Total de lo que se ve</td>
                 <td className="td whitespace-nowrap text-right tabular-nums">{pesos(total)}</td>
-                <td className="td" colSpan={6} />
+                <td className="td" colSpan={4} />
               </tr>
             </tfoot>
           )}

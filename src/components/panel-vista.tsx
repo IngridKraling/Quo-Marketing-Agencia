@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectorBuscable } from "@/components/selector-buscable";
 import { colorDeArea } from "@/lib/colores-area";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -138,16 +139,15 @@ export function PanelVista({
         <div className="flex flex-wrap items-end gap-3">
           <label className="text-xs text-zinc-500">
             Mes
-            <select className="input mt-1 block w-32" value={mes} onChange={(e) => setMes(e.target.value)}>
-              {meses.map((m) => <option key={m} value={m}>{nombreMes(m)}</option>)}
-            </select>
+            <div className="mt-1 w-36 text-sm text-zinc-900">
+              <SelectorBuscable etiqueta="Mes" ordenar={false} valor={mes} opciones={meses.map((m) => ({ valor: m, texto: nombreMes(m) }))} onCambio={(v) => v && setMes(v)} />
+            </div>
           </label>
           <label className="text-xs text-zinc-500">
             Cliente
-            <select className="input mt-1 block w-48" value={cliente} onChange={(e) => setCliente(e.target.value)}>
-              <option value="">Todos</option>
-              {clientes.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
+            <div className="mt-1 w-48 text-sm text-zinc-900">
+              <SelectorBuscable etiqueta="Cliente" valor={cliente} opciones={[{ valor: "", texto: "Todos" }, ...clientes.map((c) => ({ valor: c, texto: c }))]} onCambio={(v) => setCliente(v ?? "")} />
+            </div>
           </label>
           <div className="text-xs text-zinc-500">
             Contar ventas por

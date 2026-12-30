@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectorBuscable } from "@/components/selector-buscable";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { guardarCostosReales, type RealInput } from "@/app/actions";
@@ -249,9 +250,7 @@ export function EditorCostos({
                         </>
                       ) : (
                         <div className="flex min-w-40 flex-col gap-1">
-                          <select className="input" value={f.rubro_id ?? ""} aria-label="Rubro" onChange={(e) => set(f.id, { rubro_id: e.target.value || null })}>
-                            {rubros.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}
-                          </select>
+                          <SelectorBuscable etiqueta="Rubro" valor={f.rubro_id ?? null} placeholder="Rubro" opciones={rubros.map((r) => ({ valor: r.id, texto: r.nombre }))} onCambio={(v) => set(f.id, { rubro_id: v || null })} />
                           <input className="input" value={f.concepto} placeholder="Gasto no presupuestado" aria-label="Concepto" onChange={(e) => set(f.id, { concepto: e.target.value })} />
                         </div>
                       )}

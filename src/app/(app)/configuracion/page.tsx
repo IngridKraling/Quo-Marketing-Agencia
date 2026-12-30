@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SelectorBuscable } from "@/components/selector-buscable";
 import { PALETA_AREAS, colorDeArea } from "@/lib/colores-area";
 import { Suspense } from "react";
 import {
@@ -57,10 +58,9 @@ async function Contenido() {
       .filter((t) => t.area_id === areaId)
       .sort((a, b) => (a.hasta == null ? Infinity : Number(a.hasta)) - (b.hasta == null ? Infinity : Number(b.hasta)));
   const areaSelect = (valor: string | null) => (
-    <select name="area_id" defaultValue={valor ?? ""} className="input w-40" aria-label="Área">
-      <option value="">Común (todas)</option>
-      {areas?.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
-    </select>
+    <div className="w-44">
+      <SelectorBuscable name="area_id" etiqueta="Área" defaultValor={valor ?? ""} opciones={[{ valor: "", texto: "Común (todas)" }, ...(areas ?? []).map((a) => ({ valor: a.id as string, texto: a.nombre as string }))]} />
+    </div>
   );
 
   return (

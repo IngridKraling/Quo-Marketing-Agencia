@@ -28,7 +28,7 @@ import { codigoAgregado } from "@/lib/agregados";
 import { COMPROBANTES, EMPRESAS, esPercepcion, IMPS, sumarMeses } from "@/lib/compras";
 import { cuentasDeMovimientos, cuerpoImportCompras, type MovimientoSigma } from "@/lib/compras-sigma";
 import { errorCostosCerrados } from "@/lib/servicios/costos-cerrados";
-import { asociarPorOc, cobradasEnSigma, libresSigma, sugerirFc, type FacturaVentaSigma, type FilaCruce, type LibreSigma, type Sugerencia } from "@/lib/sigma/ventas";
+import { asociarPorOc, cobradasEnSigma, detalleFactura, libresSigma, sugerirFc, type FacturaVentaSigma, type FilaCruce, type LibreSigma, type Sugerencia } from "@/lib/sigma/ventas";
 import { claveComprobante, comprasPagadasEnSigma, type FacturaCompraPendiente } from "@/lib/sigma/cuentas";
 
 export type Resultado = { ok: boolean; mensaje: string } | null;
@@ -767,7 +767,8 @@ export type CruceSigmaVentas = {
   /** FC de Sigma que no están en ninguna fila («Buscar en Sigma»). */
   libres: LibreSigma[];
   /** Cliente de Sigma de cada fila (id de fila → código de 6 dígitos). */
-  clienteDeFila: Record<string, string | null>;
+  /** Razones sociales de Sigma del cliente de cada fila (un cliente de la agencia puede agrupar varias) y su nombre. */
+  clienteDeFila: Record<string, { ids: string[]; nombre: string } | null>;
   /** Nombre en la app de cada cliente de Sigma (código de 6 dígitos → nombre). */
   nombreCliente: Record<string, string>;
   cobradas: number;
@@ -780,30 +781,67 @@ export type CruceSigmaVentas = {
 const articulosSigma = new Map<string, string>();
 async function nombresArticulos(facturas: FacturaVentaSigma[]): Promise<Map<string, string>> {
   const faltan = [...new Set(facturas.flatMap((f) => (f.items ?? []).map((i) => i.articuloId.trim())))].filter((id) => id && !articulosSigma.has(id));
-  await Promise.all(
-    faltan.slice(0, 40).map(async (id) => {
-      try {
-        const a = await sigmaRequest<{ id: string; descripcion: string }[]>("ExportArticulos", { query: { id } });
-        articulosSigma.set(id, a?.[0]?.descripcion?.trim() || id);
-      } catch {
-        /* sin nombre: se muestra el código */
-      }
-    }),
-  );
+  // De a uno: Sigma rechaza (429) más de 5 consultas a la vez.
+  for (const id of faltan.slice(0, 40)) {
+    try {
+      const a = await sigmaRequest<{ id: string; descripcion: string }[]>("ExportArticulos", { query: { id } });
+      articulosSigma.set(id, a?.[0]?.descripcion?.trim() || id);
+    } catch {
+      /* sin nombre: se muestra el código */
+    }
+  }
   return articulosSigma;
+}
+
+/**
+ * Lo que factura cada FC de Sigma de los últimos 4 meses (artículos y observación), para «Buscar en Sigma». Va
+ * aparte porque con el detalle Sigma tarda bastante más: se pide al abrir el buscador y se guarda 10 minutos.
+ */
+let detallesCache: { cuando: number; datos: Record<number, string> } | null = null;
+export async function detallesSigmaVentas(): Promise<Record<number, string>> {
+  await db(); // solo usuarios que entraron
+  if (detallesCache && Date.now() - detallesCache.cuando < 10 * 60_000) return detallesCache.datos;
+  try {
+    const facturas = (await sigmaRequest<FacturaVentaSigma[]>("ExportFacturas", { query: { dde: diasAtras(120), hta: hoy(), empresa: "0001", items: "S" } })) ?? [];
+    const articulos = await nombresArticulos(facturas);
+    const datos = Object.fromEntries(facturas.map((f) => [f.id, detalleFactura(f, articulos)]).filter(([, d]) => d));
+    detallesCache = { cuando: Date.now(), datos };
+    return datos;
+  } catch {
+    return detallesCache?.datos ?? {};
+  }
+}
+
+// Las facturas de venta de Sigma se comparten 30 segundos entre todos los que abren Facturación: Sigma rechaza (429)
+// dos consultas iguales casi al mismo tiempo, y así la segunda persona no se queda sin «Buscar en Sigma».
+let facturasCache: { cuando: number; promesa: Promise<FacturaVentaSigma[]> } | null = null;
+function facturasVentaSigma(): Promise<FacturaVentaSigma[]> {
+  if (!facturasCache || Date.now() - facturasCache.cuando > 30_000) {
+    const promesa = sigmaRequest<FacturaVentaSigma[]>("ExportFacturas", { query: { dde: diasAtras(400), hta: hoy(), empresa: "0001" } }).then((r) => r ?? []);
+    facturasCache = { cuando: Date.now(), promesa };
+    promesa.catch(() => (facturasCache = null)); // si falló, el próximo vuelve a pedir
+  }
+  return facturasCache.promesa;
 }
 
 export async function cruzarSigmaVentas(): Promise<CruceSigmaVentas> {
   const supabase = await db();
   const vacio: CruceSigmaVentas = { sugerencias: {}, libres: [], clienteDeFila: {}, nombreCliente: {}, cobradas: 0, asociadas: 0 };
   const [{ data, error: e }, { data: clientes }] = await Promise.all([
-    supabase.from("presupuesto_facturas").select("id, presupuesto_id, importe_neto, oc_numero, fc_numero, pagada, presupuestos!inner(estado, eliminado_at, clientes(sigma_cliente_id))"),
-    supabase.from("clientes").select("nombre, sigma_cliente_id").not("sigma_cliente_id", "is", null),
+    supabase.from("presupuesto_facturas").select("id, presupuesto_id, importe_neto, oc_numero, fc_numero, pagada, presupuestos!inner(estado, eliminado_at, clientes(id, nombre, sigma_cliente_id))"),
+    supabase.from("clientes").select("nombre, sigma_cliente_id, grupo_id").not("sigma_cliente_id", "is", null),
   ]);
   if (e) return { ...vacio, error: e.message };
   const seis = (c: string | null | undefined) => (c?.trim() ? c.trim().padStart(6, "0") : null);
   const nombreCliente = Object.fromEntries((clientes ?? []).map((c) => [seis(c.sigma_cliente_id as string)!, c.nombre as string]));
-  type P = { estado: Estado; eliminado_at: string | null; clientes: { sigma_cliente_id: string | null } | null };
+  // Razones sociales de cada cliente de la agencia: la suya (si tiene) y las que tienen a ese cliente como grupo.
+  const razones = new Map<string, string[]>();
+  for (const c of clientes ?? []) {
+    const g = c.grupo_id as string | null;
+    if (g) razones.set(g, [...(razones.get(g) ?? []), seis(c.sigma_cliente_id as string)!]);
+  }
+  type P = { estado: Estado; eliminado_at: string | null; clientes: { id: string; nombre: string; sigma_cliente_id: string | null } | null };
+  const idsDe = (c: P["clientes"]) => (c ? [...new Set([...(c.sigma_cliente_id ? [seis(c.sigma_cliente_id)!] : []), ...(razones.get(c.id) ?? [])])] : []);
   const filas: FilaCruce[] = (data ?? [])
     .filter((f) => {
       const p = f.presupuestos as unknown as P;
@@ -811,18 +849,24 @@ export async function cruzarSigmaVentas(): Promise<CruceSigmaVentas> {
     })
     .map((f) => ({
       id: f.id as string,
-      clienteSigma: (f.presupuestos as unknown as P).clientes?.sigma_cliente_id ?? null,
+      clienteSigma: idsDe((f.presupuestos as unknown as P).clientes),
       importe: Number(f.importe_neto),
       fc: (f.fc_numero as string | null) ?? null,
       pagada: !!f.pagada,
       oc: (f.oc_numero as string | null) ?? null,
     }));
   const presupuestoDe = new Map((data ?? []).map((f) => [f.id as string, f.presupuesto_id as string]));
-  const clienteDeFila = Object.fromEntries(filas.map((f) => [f.id, seis(f.clienteSigma)]));
+  const clienteDeFila = Object.fromEntries(
+    (data ?? []).map((f) => {
+      const c = (f.presupuestos as unknown as P).clientes;
+      const ids = idsDe(c);
+      return [f.id as string, ids.length ? { ids, nombre: c!.nombre } : null];
+    }),
+  );
   if (!filas.some((f) => !f.pagada)) return { ...vacio, clienteDeFila, nombreCliente };
   let facturas: FacturaVentaSigma[];
   try {
-    facturas = (await sigmaRequest<FacturaVentaSigma[]>("ExportFacturas", { query: { dde: diasAtras(400), hta: hoy(), empresa: "0001", items: "S" } })) ?? [];
+    facturas = await facturasVentaSigma();
   } catch (err) {
     return { ...vacio, clienteDeFila, nombreCliente, error: (err as Error).message };
   }
@@ -846,7 +890,7 @@ export async function cruzarSigmaVentas(): Promise<CruceSigmaVentas> {
     revalidatePath("/pendientes");
   }
   const sugerencias = sugerirFc(filas, facturas);
-  const libres = libresSigma(filas, facturas, await nombresArticulos(facturas));
+  const libres = libresSigma(filas, facturas);
 
   // Cobranzas: la fecha sale del recibo de Sigma.
   const posibles = cobradasEnSigma(filas, facturas, new Map());
@@ -1434,6 +1478,19 @@ export async function guardarMarca(_: Resultado, form: FormData): Promise<Result
   return guardarFila("marcas", id, { ...fila, activo: activoDe(form) }, "/catalogo", "Marca guardada");
 }
 
+/** Une una razón social de Sigma con el cliente de la agencia al que pertenece (ej. Gemsa Automotores → ROMAR). */
+export async function guardarGrupoCliente(_: Resultado, form: FormData): Promise<Resultado> {
+  const parsed = z.object({ id: z.string().uuid(), grupo_id: z.union([z.string().uuid(), z.literal("")]) }).safeParse(Object.fromEntries(form));
+  if (!parsed.success) return error("Datos inválidos");
+  const { id, grupo_id } = parsed.data;
+  if (grupo_id === id) return error("No puede pertenecer a sí mismo");
+  const supabase = await db();
+  const { error: e } = await supabase.from("clientes").update({ grupo_id: grupo_id || null }).eq("id", id);
+  if (e) return error(e.message.includes("grupo_id") ? "Falta correr el SQL de clientes agrupados en Supabase" : e.message);
+  revalidatePath("/catalogo");
+  return { ok: true, mensaje: grupo_id ? "Unido al cliente de la agencia" : "Quedó como cliente propio" };
+}
+
 export async function sincronizarClientes(): Promise<Resultado> {
   const supabase = await db();
   try {
@@ -1486,7 +1543,26 @@ export async function facturarPresupuesto(_: Resultado, form: FormData): Promise
   ]);
   if (!p) return error("Presupuesto no encontrado");
   if (p.estado === "facturado") return error("El presupuesto ya está facturado");
-  const c = p.clientes;
+  let c = p.clientes;
+  // Cliente de la agencia que agrupa varias razones sociales (ej. ROMAR → Gemsa, Rolcar, BYD…): se factura a la
+  // que corresponde a la marca del presupuesto; si tiene una sola, a esa.
+  if (c && !c.sigma_cliente_id) {
+    const { data: razones } = await supabase.from("clientes").select("*").eq("grupo_id", c.id).not("sigma_cliente_id", "is", null);
+    const { data: marcasGrupo } = await supabase.from("marcas").select("nombre").eq("cliente_id", c.id);
+    const marca = String(p.marca ?? "").trim().toUpperCase();
+    const lista = razones ?? [];
+    const nombreDe = (r: { nombre: unknown }) => String(r.nombre).toUpperCase();
+    // Si ninguna razón social lleva el nombre de la marca, va a la «principal»: la única que no se llama como una marca
+    // del cliente (ej. ARCA: Monster Energy es la de la marca Monster; el resto, Salta Refrescos).
+    const marcas = (marcasGrupo ?? []).map((m) => String(m.nombre).toUpperCase());
+    const principales = lista.filter((r) => !marcas.some((m) => nombreDe(r).includes(m)));
+    const elegida =
+      lista.length === 1
+        ? lista[0]
+        : (marca ? lista.find((r) => nombreDe(r).includes(marca)) : undefined) ?? (principales.length === 1 ? principales[0] : undefined);
+    if (!elegida && lista.length > 1) return error(`${c.nombre} tiene varias razones sociales en Sigma: poné la marca del presupuesto (${lista.map((r) => r.nombre).join(", ")})`);
+    if (elegida) c = elegida;
+  }
   if (!c?.sigma_cliente_id) return error("El cliente no está vinculado a Sigma");
   if (c.sigma_tipo_iva == null || !c.sigma_condicion_venta) {
     return error("Completá tipo de IVA y condición de venta del cliente en Clientes");

@@ -44,9 +44,12 @@ export function numeroDeFc(texto: string | null | undefined): number | null {
 /** Diferencia aceptada entre el neto de la fila y el de Sigma: redondeos al facturar (0,1 %, mínimo $1). */
 export const toleranciaNeto = (importe: number) => Math.max(1, Math.abs(importe) * 0.001);
 
-const mismoCliente = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.trim().padStart(6, "0") === b.trim().padStart(6, "0");
+const seis = (c: string) => c.trim().padStart(6, "0");
+/** a puede ser una lista: un cliente de la agencia (ej. ROMAR) agrupa varias razones sociales de Sigma (Gemsa, Rolcar…). */
+const mismoCliente = (a: string | string[] | null | undefined, b: string | null | undefined) =>
+  !!a && !!b && (Array.isArray(a) ? a : [a]).some((x) => !!x && seis(x) === seis(b));
 
-export type FilaCruce = { id: string; clienteSigma: string | null; importe: number; fc: string | null; pagada: boolean; oc?: string | null };
+export type FilaCruce = { id: string; clienteSigma: string | string[] | null; importe: number; fc: string | null; pagada: boolean; oc?: string | null };
 export type Sugerencia = { sigmaId: number; fc: string; fecha: string; subtotal: number; porOc?: boolean };
 
 /** Solo los dígitos de una OC («OC 4500-123456» → «4500123456»); las de menos de 4 dígitos no se usan para cruzar. */

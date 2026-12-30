@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectorBuscable } from "@/components/selector-buscable";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useRef, useState, useTransition } from "react";
 import {
@@ -114,13 +115,16 @@ function UnNombre({ nombre, horas, personas, sede }: { nombre: string; horas: nu
       <span>
         <b>«{nombre}»</b> <span className="text-zinc-600">({textoHoras(horas)})</span> es
       </span>
-      <select className="input py-0.5 w-56" value={eleccion} onChange={(e) => setEleccion(e.target.value)} aria-label={`Quién es ${nombre}`}>
-        <option value="">— Elegir —</option>
-        <option value="nueva">+ Es una persona nueva…</option>
-        {personas.map((p) => (
-          <option key={p.id} value={p.id}>{p.nombre}</option>
-        ))}
-      </select>
+      <div className="w-56">
+        <SelectorBuscable
+          etiqueta={`Quién es ${nombre}`}
+          className="py-0.5"
+          valor={eleccion || null}
+          placeholder="— Elegir —"
+          opciones={[{ valor: "nueva", texto: "+ Es una persona nueva…", fija: true }, ...personas.map((p) => ({ valor: p.id, texto: p.nombre }))]}
+          onCambio={(v) => setEleccion(v ?? "")}
+        />
+      </div>
       {eleccion === "nueva" && (
         <>
           <input className="input py-0.5 w-52" value={nuevo.nombre} onChange={(e) => setNuevo({ ...nuevo, nombre: e.target.value })} aria-label="Nombre y apellido" placeholder="Nombre y apellido" />
@@ -391,18 +395,17 @@ export function Periodo({
             aria-label="Imputación"
           />
           {destinoDeTexto(f.presupuesto) === "activaciones" && (
-            <select
-              className={`input py-0.5 w-44 shrink-0 ${f.cliente ? "border-blue-400 bg-blue-50" : "border-red-500"}`}
-              value={f.cliente}
-              disabled={bloqueado}
-              onChange={(ev) => set(f.key, { cliente: ev.target.value })}
-              aria-label="Cliente de la activación"
-            >
-              <option value="">¿Qué cliente?</option>
-              {clientes.map((c) => (
-                <option key={c.id} value={c.id}>{c.nombre}</option>
-              ))}
-            </select>
+            <div className="w-44 shrink-0">
+              <SelectorBuscable
+                etiqueta="Cliente de la activación"
+                className={`py-0.5 ${f.cliente ? "border-blue-400 bg-blue-50" : "border-red-500"}`}
+                valor={f.cliente || null}
+                disabled={bloqueado}
+                placeholder="¿Qué cliente?"
+                opciones={clientes.map((c) => ({ valor: c.id, texto: c.nombre }))}
+                onCambio={(v) => set(f.key, { cliente: v ?? "" })}
+              />
+            </div>
           )}
         </div>
       </td>
@@ -524,13 +527,18 @@ export function Periodo({
                   {filas.map((f) => (
                     <tr key={f.key}>
                       <td className="td py-1 w-56">
-                        <select className={`input py-0.5 ${f.persona_id ? "" : "border-red-500"}`} value={f.persona_id} disabled={bloqueado} onChange={(ev) => set(f.key, { persona_id: ev.target.value })} aria-label="Promotora">
-                          <option value="">— Elegir —</option>
-                          {personas.map((p) => (
-                            <option key={p.id} value={p.id}>{p.nombre}</option>
-                          ))}
-                          {f.persona_id && !personas.some((p) => p.id === f.persona_id) && <option value={f.persona_id}>{nombres.get(f.persona_id)}</option>}
-                        </select>
+                        <SelectorBuscable
+                          etiqueta="Promotora"
+                          className={`py-0.5 ${f.persona_id ? "" : "border-red-500"}`}
+                          valor={f.persona_id || null}
+                          disabled={bloqueado}
+                          placeholder="— Elegir —"
+                          opciones={[
+                            ...personas.map((p) => ({ valor: p.id, texto: p.nombre })),
+                            ...(f.persona_id && !personas.some((p) => p.id === f.persona_id) ? [{ valor: f.persona_id, texto: nombres.get(f.persona_id) ?? "" }] : []),
+                          ]}
+                          onCambio={(v) => set(f.key, { persona_id: v ?? "" })}
+                        />
                       </td>
                       {inputTrabajo(f)}
                     </tr>

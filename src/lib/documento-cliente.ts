@@ -138,7 +138,7 @@ export function htmlDocumento(d: DatosDoc): string {
   const datosEvento = [fechas && `<b>Fecha:</b> ${esc(fechas)}.`, d.lugar?.trim() && `<b>Lugar:</b> ${esc(d.lugar.trim().replace(/\.$/, ""))}.`].filter(Boolean);
   return [
     `<p style="text-align: right; font-family: Georgia, serif;">Yerba Buena – Tucumán – Argentina<br>${esc(fechaLarga(d.fechaElaboracion))}</p>`,
-    `<p style="text-indent: 48px;">La siguiente propuesta fue desarrollada según lo solicitado por el cliente ${esc(d.cliente ?? "")}, para desarrollar ${esc(d.titulo)}:</p>`,
+    `<p style="text-indent: 48px;">La siguiente propuesta fue desarrollada según lo solicitado por el cliente${d.cliente ? ` ${esc(d.cliente)}` : ""}, para desarrollar ${esc(d.titulo)}:</p>`,
     datosEvento.length ? `<p>${datosEvento.join("<br>")}</p>` : "",
     `<p>La misma incluye:</p>`,
     ...d.rubros.map(

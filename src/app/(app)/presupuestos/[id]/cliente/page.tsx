@@ -33,7 +33,7 @@ async function Vista({ params, searchParams }: { params: Promise<{ id: string }>
   const version = Number((await searchParams).version) || null;
   const supabase = await createClient();
   const [{ data: p }, paramsBase, { data: rubros }, listaTramos, guardado] = await Promise.all([
-    supabase.from("presupuestos").select("*, clientes(nombre), presupuesto_lineas(*)").eq("id", id).maybeSingle(),
+    supabase.from("presupuestos").select("*, clientes(nombre, email), presupuesto_lineas(*)").eq("id", id).maybeSingle(),
     parametros(),
     supabase.from("rubros").select("id, nombre, orden").order("orden"),
     tramos(),
@@ -75,7 +75,8 @@ async function Vista({ params, searchParams }: { params: Promise<{ id: string }>
   const redondo = (n: number) => Math.round(n * 100) / 100;
   const datos: DatosDoc = {
     fechaElaboracion: cab.fecha_elaboracion,
-    cliente: cab.marca || (p.clientes as { nombre: string } | null)?.nombre || null,
+    // Solo la marca: si el presupuesto no tiene, el documento no nombra a nadie.
+    cliente: cab.marca?.trim() || null,
     titulo: cab.titulo,
     fechaEvento: cab.fecha_evento ?? null,
     fechaEventoHasta: cab.fecha_evento_hasta ?? null,
@@ -111,6 +112,17 @@ async function Vista({ params, searchParams }: { params: Promise<{ id: string }>
         firmaGuardada={doc?.firma ?? null}
         editable={!version}
         nombreArchivo={`Presupuesto ${cab.codigo ?? ""} - ${cab.titulo}${version ? ` v${version}` : ""}`.trim()}
+        mail={
+          version
+            ? undefined
+            : {
+                emailCliente: (p.clientes as { email: string | null } | null)?.email ?? "",
+                asunto: `Presupuesto ${cab.codigo ?? ""} - ${cab.titulo}`.trim(),
+                quien: cab.marca?.trim() || (p.clientes as { nombre: string } | null)?.nombre || "",
+                total: datos.total,
+                borrador: p.estado === "borrador",
+              }
+        }
       />
     </div>
   );

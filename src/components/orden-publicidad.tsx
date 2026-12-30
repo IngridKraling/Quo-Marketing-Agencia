@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectorBuscable } from "@/components/selector-buscable";
 import { Fragment, useEffect, useState } from "react";
 import type { LineaInput } from "@/app/actions";
 import type { Catalogo } from "@/lib/servicios/datos";
@@ -235,8 +236,8 @@ export function OrdenPublicidad({
                                   <option value="tv">TV</option>
                                 </select>
                               </td>
-                              <td className="td"><input className="input w-full min-w-[15rem]" title={m.radio} list={listaEmisoras} aria-label="Emisora / programa" placeholder={m.tipo === "tv" ? "Ej. Canal 7" : "Ej. LA 100"} value={m.radio} onChange={(e) => cambiarEmisora(m, e.target.value)} /></td>
-                              <td className="td"><input className="input w-full min-w-[7rem]" title={m.horario} aria-label="Horario" value={m.horario} placeholder="Rotativos" onChange={(e) => setMedio(m.id, { horario: e.target.value })} /></td>
+                              <td className="td"><input className="input w-full min-w-[12.5rem]" title={m.radio} list={listaEmisoras} aria-label="Emisora / programa" placeholder={m.tipo === "tv" ? "Ej. Canal 7" : "Ej. LA 100"} value={m.radio} onChange={(e) => cambiarEmisora(m, e.target.value)} /></td>
+                              <td className="td"><input className="input w-full min-w-[6rem]" title={m.horario} aria-label="Horario" value={m.horario} placeholder="Rotativos" onChange={(e) => setMedio(m.id, { horario: e.target.value })} /></td>
                               <td className="td"><CampoNumero valor={m.duracion} etiqueta="Duración en segundos" className="input w-14 text-right" onCambio={(v) => setMedio(m.id, { duracion: v })} /></td>
                               <td className="td"><CampoPesos valor={m.costoSeg} etiqueta="Costo por segundo" className="input w-28 text-right" onCambio={(v) => setMedio(m.id, { costoSeg: v })} /></td>
                               <td className="td">
@@ -461,10 +462,14 @@ function Calendario({
       {!congelado && o.medios.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-600">
           <span className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Carga rápida</span>
-          <select className="input w-auto" aria-label="Emisora para los atajos" value={elegido} onChange={(e) => setElegido(e.target.value)}>
-            <option value="todas">Todas las emisoras</option>
-            {o.medios.map((m) => <option key={m.id} value={m.id}>{[m.radio || "Sin nombre", m.plaza].filter(Boolean).join(" · ")}</option>)}
-          </select>
+          <div className="w-64">
+            <SelectorBuscable
+              etiqueta="Emisora para los atajos"
+              valor={elegido}
+              opciones={[{ valor: "todas", texto: "Todas las emisoras", fija: true }, ...o.medios.map((m) => ({ valor: m.id, texto: [m.radio || "Sin nombre", m.plaza].filter(Boolean).join(" · ") }))]}
+              onCambio={(v) => v && setElegido(v)}
+            />
+          </div>
           <span>L a V</span>
           <CampoNumero valor={patron.lv} etiqueta="Pases de lunes a viernes" className="input w-14 text-center" onCambio={(v) => setPatron({ ...patron, lv: v })} />
           <span>S</span>

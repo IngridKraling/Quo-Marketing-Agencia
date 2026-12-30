@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { guardarCliente, guardarDatosFiscales, guardarMarca, sincronizarClientes } from "@/app/actions";
+import { guardarCliente, guardarDatosFiscales, guardarGrupoCliente, guardarMarca, sincronizarClientes } from "@/app/actions";
 import { FormAccion } from "@/components/form-accion";
 import { coincide, urlCatalogo, type Estado } from "@/lib/catalogo";
 import { ordenarPorNombre } from "@/lib/opciones";
@@ -17,6 +17,8 @@ type Cliente = {
   sigma_cliente_id?: string | number | null;
   sigma_tipo_iva?: number | null;
   sigma_condicion_venta?: string | null;
+  /** Razón social de Sigma que pertenece a un cliente de la agencia (ej. Gemsa → ROMAR). */
+  grupo_id?: string | null;
 };
 type Marca = { id: string; cliente_id: string; nombre: string; activo: boolean };
 
@@ -37,6 +39,10 @@ export function VistaClientes({ estado, clientes, marcas, sigma }: { estado: Est
     .filter((c) => coincide(estado.q, c.nombre, c.codigo, c.numero_documento, ...marcasDe(c.id).map((m) => m.nombre)))
     .sort((a, b) => Number(b.activo) - Number(a.activo));
   const editando = estado.editar === "nuevo" ? null : clientes.find((c) => c.id === estado.editar);
+  // Clientes de la agencia (los que tienen código): los que se eligen al armar un presupuesto.
+  const deLaAgencia = clientes.filter((c) => c.codigo);
+  const nombreDe = new Map(clientes.map((c) => [c.id, c.nombre]));
+  const razonesDe = (id: string) => clientes.filter((c) => c.grupo_id === id);
   const abierto = estado.editar === "nuevo" || !!editando;
 
   const panel = abierto && (
@@ -76,6 +82,26 @@ export function VistaClientes({ estado, clientes, marcas, sigma }: { estado: Est
             <input type="hidden" name="cliente_id" value={editando.id} />
             <input name="nombre" required placeholder="Marca nueva" className="input min-w-0 flex-1" aria-label="Marca nueva" />
           </FormAccion>
+        </div>
+      )}
+
+      {editando?.sigma_cliente_id && !editando.codigo && (
+        <FormAccion action={guardarGrupoCliente} boton="Guardar" variante="sec" className="space-y-2 border-t border-zinc-100 pt-3">
+          <p className="text-sm font-medium">¿De qué cliente de la agencia es esta razón social?</p>
+          <p className="text-xs text-zinc-500">Ej. Gemsa Automotores es de ROMAR. Así «Buscar en Sigma», Cuentas corrientes y la facturación lo reconocen dentro de ese cliente.</p>
+          <input type="hidden" name="id" value={editando.id} />
+          <select name="grupo_id" defaultValue={editando.grupo_id ?? ""} className="input">
+            <option value="">— Ninguno —</option>
+            {deLaAgencia.map((c) => <option key={c.id} value={c.id}>{c.nombre} ({c.codigo})</option>)}
+          </select>
+        </FormAccion>
+      )}
+      {editando?.codigo && razonesDe(editando.id).length > 0 && (
+        <div className="space-y-1 border-t border-zinc-100 pt-3 text-sm">
+          <p className="font-medium">Razones sociales en Sigma</p>
+          <ul className="list-disc pl-5 text-xs text-zinc-600">
+            {[...(editando.sigma_cliente_id ? [editando] : []), ...razonesDe(editando.id)].map((r) => <li key={r.id}>{r.nombre} <span className="text-zinc-400">({r.sigma_cliente_id})</span></li>)}
+          </ul>
         </div>
       )}
 
@@ -128,6 +154,7 @@ export function VistaClientes({ estado, clientes, marcas, sigma }: { estado: Est
                   <td className={tdClase}>
                     <Link href={href} scroll={false} className="hover:underline">{c.nombre}</Link>
                     {!c.activo && <span className="ml-2 text-xs">(inactivo)</span>}
+                    {c.grupo_id && <span className="ml-2 text-xs text-zinc-500">→ de {nombreDe.get(c.grupo_id) ?? "otro cliente"}</span>}
                   </td>
                   <td className={`${tdClase} font-mono text-xs`}>{c.codigo}</td>
                   <td className={`${tdClase} whitespace-nowrap text-zinc-500`}>{c.numero_documento || "—"}</td>

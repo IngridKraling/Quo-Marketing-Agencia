@@ -169,10 +169,16 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
 
   /** Al escribir un concepto que existe en el catálogo, se completan sus datos (como en el Excel). */
   function cambiarConcepto(l: LineaInput, texto: string) {
-    const c = conceptoPorNombre.get(texto.trim().toLowerCase());
+    // Si dos proveedores tienen un concepto con el mismo nombre, gana el del proveedor ya elegido en la línea.
+    const nombre = texto.trim().toLowerCase();
+    const prov = (l.proveedor ?? "").trim().toLowerCase();
+    const c =
+      (prov && cat.conceptos.find((x) => x.nombre.toLowerCase() === nombre && (x.proveedor ?? "").trim().toLowerCase() === prov)) ||
+      conceptoPorNombre.get(nombre);
     if (c && c.id !== l.concepto_id) {
       const base = lineaDesdeConcepto(c, l.cantidad);
-      setLinea(l.id, { ...base, id: l.id, observaciones: l.observaciones, markup: l.markup });
+      // Elegir el concepto completa el proveedor (el del Catálogo); si el concepto no tiene, queda el que ya estaba.
+      setLinea(l.id, { ...base, id: l.id, observaciones: l.observaciones, markup: l.markup, proveedor: base.proveedor || l.proveedor });
     } else if (!c && l.concepto_id) {
       setLinea(l.id, { concepto: texto, concepto_id: null, markup_concepto: null });
     } else {
@@ -200,7 +206,10 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
   // Marcas del cliente elegido. Si el valor guardado ya no está en la lista (dato viejo o marca desactivada), se agrega para no perderlo.
   // "OTROS" va siempre al final.
   const marcas = marcasDelCliente(cat.marcas, p.cliente_id);
-  const opcionesMarca = p.marca && !marcas.includes(p.marca) ? [p.marca, ...marcas] : marcas;
+  const opcionesMarca = marcas;
+  // Solo los clientes de la agencia: los que tienen código (el que va en el ID, ej. BTL-CCU-001). Los demás de Sigma
+  // son del otro negocio; si falta uno, se le pone código en Catálogo → Clientes.
+  const clientesAgencia = cat.clientes.filter((c) => c.codigo || c.id === p.cliente_id).map((c) => ({ valor: c.id, texto: c.nombre }));
   const opcionesResponsable = p.responsable && !cat.responsables.includes(p.responsable) ? [p.responsable, ...cat.responsables] : cat.responsables;
 
   // Presupuesto nuevo: al elegir el área se cargan sus conceptos "por defecto" (Conceptos → Por defecto en).
@@ -373,22 +382,34 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
           {/* Aprobado: todo bloqueado menos el nombre, que se puede cambiar con su propio Guardar. */}
           <fieldset className="card grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <label className="text-sm">Cliente
-              <select className="input mt-1" value={p.cliente_id ?? ""} onChange={(e) => cambiarCliente(e.target.value || null)} disabled={!!p.id}>
-                <option value="">— Elegir —</option>
-                {cat.clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-              </select>
+              <div className="mt-1">
+                <SelectorBuscable
+                  etiqueta="Cliente"
+                  placeholder="Escribí para buscar"
+                  valor={p.cliente_id ?? null}
+                  disabled={!!p.id}
+                  opciones={clientesAgencia}
+                  onCambio={cambiarCliente}
+                />
+              </div>
             </label>
             <label className="text-sm">Marca / cliente real
-              <select className="input mt-1" value={p.marca ?? ""} onChange={(e) => set("marca", e.target.value || null)} disabled={congelado || !p.cliente_id}>
-                <option value="">{p.cliente_id ? "— Elegir —" : "— Elegí primero el cliente —"}</option>
-                {opcionesMarca.map((m) => <option key={m} value={m}>{m}</option>)}
-              </select>
+              {/* Se elige de las marcas del cliente o se escribe a mano (si el cliente no tiene, o es otra). */}
+              <input
+                className="input mt-1"
+                list="lista-marcas-cliente"
+                value={p.marca ?? ""}
+                onChange={(e) => set("marca", e.target.value.trimStart() || null)}
+                onBlur={(e) => set("marca", e.target.value.trim() || null)}
+                disabled={congelado || !p.cliente_id}
+                placeholder={!p.cliente_id ? "— Elegí primero el cliente —" : opcionesMarca.length ? "Elegí o escribí la marca" : "Escribí la marca"}
+              />
+              <datalist id="lista-marcas-cliente">{opcionesMarca.map((m) => <option key={m} value={m} />)}</datalist>
             </label>
             <label className="text-sm">Área
-              <select className="input mt-1" value={p.area_id ?? ""} onChange={(e) => cambiarArea(e.target.value || null)} disabled={!!p.id}>
-                <option value="">— Elegir —</option>
-                {cat.areas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
-              </select>
+              <div className="mt-1">
+                <SelectorBuscable etiqueta="Área" valor={p.area_id ?? null} disabled={!!p.id} opciones={cat.areas.map((a) => ({ valor: a.id, texto: a.nombre }))} onCambio={(v) => cambiarArea(v || null)} />
+              </div>
             </label>
             {congelado && p.id ? (
               <div className="text-sm sm:col-span-2">
@@ -466,10 +487,11 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                       type="date"
                       disabled={congelado || !p.fecha_evento}
                       aria-label="Último día del evento"
-                      title="Si dura varios días, el último. Si es un solo día, dejalo vacío."
+                      title="Si dura varios días, cambiala por el último día. Si es un solo día, dejala igual que la de inicio."
                       className="input min-w-0"
                       min={p.fecha_evento ?? PRIMER_DIA}
-                      value={p.fecha_evento_hasta ?? ""}
+                      // Un solo día: muestra la misma fecha de inicio (en la base queda vacío).
+                      value={p.fecha_evento_hasta ?? p.fecha_evento ?? ""}
                       onChange={(e) => set("fecha_evento_hasta", e.target.value && p.fecha_evento && e.target.value > p.fecha_evento ? e.target.value : null)}
                     />
                   </div>
@@ -493,10 +515,9 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               </label>
             )}
             <label className="text-sm">Responsable
-              <select className="input mt-1" value={p.responsable ?? ""} disabled={congelado} onChange={(e) => set("responsable", e.target.value || null)}>
-                <option value="">— Elegir —</option>
-                {opcionesResponsable.map((r) => <option key={r} value={r}>{r}</option>)}
-              </select>
+              <div className="mt-1">
+                <SelectorBuscable etiqueta="Responsable" valor={p.responsable ?? null} disabled={congelado} opciones={opcionesResponsable.map((r) => ({ valor: r, texto: r }))} onCambio={(v) => set("responsable", v || null)} />
+              </div>
             </label>
             {/* Orden de publicidad: una orden es de un proveedor (razón social de Sigma), para todas sus emisoras. */}
             {ordenes.length > 0 && (
@@ -946,6 +967,13 @@ function SeccionRubro({
     setLinea(l.id, s ? { observaciones: v, proveedor: s.proveedor, ...(l.concepto.trim() ? {} : { concepto: s.tipo ?? "" }) } : { observaciones: v });
   };
   const conceptos = rubroId ? delArea.filter((c) => c.rubro_id === rubroId) : delArea;
+  // Concepto según el proveedor elegido en la línea: si ese proveedor tiene conceptos, solo esos; si no, todos.
+  const clave = (t: string | null | undefined) => (t ?? "").trim().toLowerCase();
+  const provsConConceptos = [...new Set(conceptos.map((c) => clave(c.proveedor)).filter(Boolean))];
+  const listaDe = (l: { proveedor?: string | null }) => {
+    const i = provsConConceptos.indexOf(clave(l.proveedor));
+    return i >= 0 ? `${listaId}-p${i}` : listaId;
+  };
   // Las órdenes de publicidad se muestran aparte (con su calendario); en la tabla quedan las demás líneas.
   const ordenes = todas.filter((l) => l.orden_publicidad);
   const lineas = todas.filter((l) => !l.orden_publicidad);
@@ -988,6 +1016,11 @@ function SeccionRubro({
         </span>
       </div>
       <datalist id={listaId}>{conceptos.map((c) => <option key={c.id} value={c.nombre} />)}</datalist>
+      {provsConConceptos.map((pv, i) => (
+        <datalist key={pv} id={`${listaId}-p${i}`}>
+          {conceptos.filter((c) => clave(c.proveedor) === pv).map((c) => <option key={c.id} value={c.nombre} />)}
+        </datalist>
+      ))}
       {soportes.length > 0 && (
         <datalist id={listaSoportesId}>{soportes.map((x) => <option key={x.id} value={descripcionSoporte(x)} label={x.proveedor} />)}</datalist>
       )}
@@ -1020,6 +1053,7 @@ function SeccionRubro({
               params={params}
               congelado={congelado}
               listaId={listaId}
+              listaDe={listaDe}
               proveedores={provs}
               conMedidas={modo === "medida"}
               filaDnd={filaDnd}
@@ -1066,7 +1100,7 @@ function SeccionRubro({
                       )}
                     </td>
                     <td className="td">
-                      <input className="input" title={l.concepto || undefined} list={listaId} value={l.concepto} aria-label="Concepto" placeholder="Elegí o escribí" onChange={(e) => cambiarConcepto(l, e.target.value)} />
+                      <input className="input" title={l.concepto || undefined} list={listaDe(l)} value={l.concepto} aria-label="Concepto" placeholder={l.proveedor && listaDe(l) !== listaId ? `Conceptos de ${l.proveedor}` : "Elegí o escribí"} onChange={(e) => cambiarConcepto(l, e.target.value)} />
                     </td>
                     <td className="td"><CampoComentario etiqueta="Observaciones" className="input" valor={l.observaciones ?? ""} lista={soportes.length ? listaSoportesId : undefined} placeholder={soportes.length ? "Elegí el soporte o escribí" : undefined} onCambio={(v) => cambiarObservaciones(l, v)} /></td>
                     <td className="td"><input className="input" list="lista-unidades" value={l.unidad ?? ""} aria-label="Unidad" onChange={(e) => setLinea(l.id, usaHoras(e.target.value) ? { unidad: e.target.value } : { unidad: e.target.value, horas: null })} /></td>
