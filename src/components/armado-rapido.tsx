@@ -45,6 +45,10 @@ export function ArmadoRapido({
     const ids = new Set(rubros.map((r) => r.id));
     return conceptosParaArea(cat.conceptos, areaId).filter((c) => ids.has(c.rubro_id));
   }, [cat.conceptos, areaId, rubros]);
+  // Lo que no está en el Catálogo va como cosa suelta (solo en este presupuesto) al rubro «Otros» o «Varios», salvo que se elija otro.
+  const sinCatalogo = (n: string) => /^(otros|varios)$/i.test(n.normalize("NFD").replace(/[̀-ͯ]/g, "").trim());
+  const rubroGenerico = rubros.find((r) => sinCatalogo(r.nombre) && lineas.some((l) => l.rubro_id === r.id))?.id ?? rubros.find((r) => sinCatalogo(r.nombre))?.id ?? "";
+  const rubroElegido = rubroNuevo || rubroGenerico;
   const resultados = buscarConceptos(conceptos, texto, (c) => nombreRubro.get(c.rubro_id) ?? "");
 
   const yaEstan = useMemo(() => new Set(lineas.map(claveConcepto)), [lineas]);
@@ -73,9 +77,9 @@ export function ArmadoRapido({
     setAbierto(false);
   }
   function agregarNuevo() {
-    if (!texto.trim() || !rubroNuevo) return;
-    onAgregar([{ ...lineaDesdeConcepto({ id: "", rubro_id: rubroNuevo, nombre: texto.trim(), unidad: null, origen: "proveedor", tarifa: null, proveedor: null, markup: null, por_defecto_areas: [], cantidad_def: 1, horas_def: null, dias_def: 1, areas_ocultas: [] }), concepto_id: null }]);
-    setHecho(`✓ ${texto.trim()} → ${nombreRubro.get(rubroNuevo)}`);
+    if (!texto.trim() || !rubroElegido) return;
+    onAgregar([{ ...lineaDesdeConcepto({ id: "", rubro_id: rubroElegido, nombre: texto.trim(), unidad: null, origen: "proveedor", tarifa: null, proveedor: null, markup: null, por_defecto_areas: [], cantidad_def: 1, horas_def: null, dias_def: 1, areas_ocultas: [] }), concepto_id: null }]);
+    setHecho(`✓ ${texto.trim()} → ${nombreRubro.get(rubroElegido)} (solo en este presupuesto: completale proveedor y precio)`);
     setTexto("");
     setRubroNuevo("");
     setAbierto(false);
@@ -128,11 +132,11 @@ export function ArmadoRapido({
             ))}
             <div className="flex flex-wrap items-center gap-2 border-t border-zinc-200 bg-zinc-50 px-3 py-2 text-sm">
               <span className="text-quo-600">＋ {resultados.length ? "¿No es ninguno?" : "No está en el Catálogo:"} agregar «{texto.trim()}» en</span>
-              <select className="input w-auto py-1 text-sm" value={rubroNuevo} onChange={(e) => setRubroNuevo(e.target.value)} aria-label="Rubro de lo nuevo">
+              <select className="input w-auto py-1 text-sm" value={rubroElegido} onChange={(e) => setRubroNuevo(e.target.value)} aria-label="Rubro de lo nuevo">
                 <option value="">elegí el rubro…</option>
                 {rubros.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}
               </select>
-              <button type="button" className="btn py-1" disabled={!rubroNuevo} onClick={agregarNuevo}>Agregar</button>
+              <button type="button" className="btn py-1" disabled={!rubroElegido} onClick={agregarNuevo}>Agregar</button>
             </div>
           </div>
         )}
