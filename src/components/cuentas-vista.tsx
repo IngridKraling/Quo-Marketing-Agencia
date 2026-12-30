@@ -4,6 +4,7 @@ import { fecha, pesos } from "@/lib/formato";
 import { tramoDias, type FilaCliente, type FilaProveedor, type Tramo } from "@/lib/sigma/cuentas";
 import type { datosCuentas } from "@/lib/servicios/cuentas";
 import { CruceSigma, OcultarProveedor } from "./cuentas-cliente";
+import { AyudaLinea } from "@/components/ayuda";
 
 const CHIP: Record<Tramo | "gris", string> = {
   verde: "bg-green-100 text-green-800",
@@ -55,7 +56,7 @@ export function CuentasVista({ tab, d }: { tab: "clientes" | "proveedores"; d: A
             <Encabezado cols={["Cliente", "Facturas", "La más vieja", "Saldo"]} />
             {c.filas.map((f) => <Cliente key={f.clienteId} f={f} />)}
             {!c.filas.length && <p className="py-4 text-sm text-zinc-500">Nadie te debe nada. 🎉</p>}
-            <p className="mt-2 text-xs text-zinc-500">Facturas de la agencia sin cobrar en Sigma. Los días se cuentan desde la fecha de la factura. Cuando des de baja la cobranza en Sigma, desaparece de acá y se marca cobrada en Facturación.</p>
+            <AyudaLinea texto="Facturas de la agencia sin cobrar en Sigma. Los días se cuentan desde la fecha de la factura. Cuando des de baja la cobranza en Sigma, desaparece de acá y se marca cobrada en Facturación." className="mt-2" />
           </section>
         </>
       ) : (

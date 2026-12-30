@@ -4,6 +4,7 @@ import { TabLiquidacion } from "@/components/personal/tab-liquidacion";
 import { TabPersonas } from "@/components/personal/tab-personas";
 import { hoy } from "@/lib/formato";
 import { SEDES, type Sede } from "@/lib/personal";
+import { Ayuda } from "@/components/ayuda";
 
 const PESTANAS = [
   { id: "ayudantes", titulo: "Ayudantes" },
@@ -16,11 +17,7 @@ export default function Page({ searchParams }: PageProps<"/personal">) {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-semibold">Personal</h1>
-        <p className="text-sm text-zinc-500">
-          Liquidación de ayudantes (con las horas de Connecteam), promotoras y fijos. Cada trabajo se imputa a un presupuesto o a Quo (interno), y la
-          liquidación sale como factura para Sigma: así el costo llega a cada presupuesto y al Panel.
-        </p>
+        <h1 className="flex items-center gap-2 text-xl font-semibold">Personal <Ayuda texto="Liquidación de ayudantes (con las horas de Connecteam), promotoras y fijos. Cada trabajo se imputa a un presupuesto o a Quo, y la liquidación sale como factura para Sigma." /></h1>
       </div>
       <Suspense fallback={<p className="text-sm text-zinc-500">Cargando…</p>}>
         <Contenido searchParams={searchParams} />

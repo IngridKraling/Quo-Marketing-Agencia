@@ -6,6 +6,7 @@ import { ordenarPorNombre } from "@/lib/opciones";
 import { createClient } from "@/lib/supabase/server";
 import { Buscador } from "./buscador";
 import { Campo, Lapiz, ListaYPanel, Panel, tdClase, thClase } from "./comun";
+import { AyudaLinea } from "@/components/ayuda";
 
 type Cliente = {
   id: string;
@@ -88,7 +89,7 @@ export function VistaClientes({ estado, clientes, marcas, sigma }: { estado: Est
       {editando?.sigma_cliente_id && !editando.codigo && (
         <FormAccion action={guardarGrupoCliente} boton="Guardar" variante="sec" className="space-y-2 border-t border-zinc-100 pt-3">
           <p className="text-sm font-medium">¿De qué cliente de la agencia es esta razón social?</p>
-          <p className="text-xs text-zinc-500">Ej. Gemsa Automotores es de ROMAR. Así «Buscar en Sigma», Cuentas corrientes y la facturación lo reconocen dentro de ese cliente.</p>
+          <AyudaLinea texto="Ej. Gemsa Automotores es de ROMAR. Así «Buscar en Sigma», Cuentas corrientes y la facturación lo reconocen dentro de ese cliente." />
           <input type="hidden" name="id" value={editando.id} />
           <select name="grupo_id" defaultValue={editando.grupo_id ?? ""} className="input">
             <option value="">— Ninguno —</option>

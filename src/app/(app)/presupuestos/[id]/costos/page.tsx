@@ -15,6 +15,7 @@ import { fecha, pesos } from "@/lib/formato";
 import { signo } from "@/lib/compras";
 import { textoHoras } from "@/lib/personal";
 import { personalDePresupuesto } from "@/lib/servicios/personal";
+import { AyudaLinea } from "@/components/ayuda";
 
 export default function Page({ params }: PageProps<"/presupuestos/[id]/costos">) {
   return (
@@ -97,7 +98,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
         </p>
       ) : (
         estaCongelado(p.estado as Estado) && (
-          <p className="text-sm text-zinc-500">Cuando ya estén cargadas todas las facturas, cerrá los costos: el presupuesto deja de aparecer para imputar en Compras y Personal.</p>
+          <AyudaLinea texto="Cuando ya estén cargadas todas las facturas, cerrá los costos: el presupuesto deja de aparecer para imputar en Compras y Personal." />
         )
       )}
 
@@ -156,7 +157,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
               </p>
             ) : null,
           )}
-          <p className="text-xs text-zinc-500">Lo cargado en Personal. Ya cuenta en el costo real (rubro Personal): hasta que se manda la factura de la semana o quincena, como estimado (horas × precio).</p>
+          <AyudaLinea texto="Lo cargado en Personal. Ya cuenta en el costo real (rubro Personal): hasta que se manda la factura de la semana o quincena, como estimado (horas × precio)." />
         </section>
       )}
 

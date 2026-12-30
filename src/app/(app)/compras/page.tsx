@@ -3,17 +3,14 @@ import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { estadoPago, itemSinAsignar, signo, totalesCompra, type CuentaSigma, type CuotaCompra } from "@/lib/compras";
 import { fecha, hoy, pesos } from "@/lib/formato";
+import { Ayuda } from "@/components/ayuda";
 
 export default function Page({ searchParams }: PageProps<"/compras">) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h1 className="text-xl font-semibold">Compras</h1>
-          <p className="text-sm text-zinc-500">
-            Las facturas de los proveedores, cargadas como en Sigma y enviadas a Sigma. Cada fila lleva su cuenta y a qué presupuesto pertenece: así se
-            arma lo real de cada presupuesto (en <b>Costos reales</b>).
-          </p>
+          <h1 className="flex items-center gap-2 text-xl font-semibold">Compras <Ayuda texto="Facturas de los proveedores, cargadas como en Sigma. Cada fila lleva su cuenta y a qué presupuesto pertenece: así se arma lo real de cada presupuesto (Costos reales)." /></h1>
         </div>
         <Link className="btn" href="/compras/nueva">+ Nueva factura</Link>
       </div>

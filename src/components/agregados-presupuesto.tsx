@@ -61,10 +61,9 @@ export function AgregadosPresupuesto({ presupuestoId, puedeAgregar, agregados }:
       )}
       {puedeAgregar && (
         <>
-          <button type="button" className="btn w-full" disabled={pendiente} onClick={crear}>
+          <button type="button" className="btn w-full" disabled={pendiente} onClick={crear} title="Se carga aparte y se le manda al cliente. Cuando lo aprueba, se suma a la factura de este presupuesto.">
             {pendiente ? "Creando…" : "+ El cliente pidió algo más"}
           </button>
-          <p className="text-xs text-zinc-500">Se carga aparte y se le manda al cliente. Cuando lo aprueba, se suma a la factura de este presupuesto.</p>
         </>
       )}
       {error && <p className="text-xs text-red-700">{error}</p>}

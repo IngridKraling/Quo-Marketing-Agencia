@@ -3,17 +3,14 @@ import { Suspense } from "react";
 import { AccionesPapelera } from "@/components/acciones-papelera";
 import { createClient } from "@/lib/supabase/server";
 import { fecha } from "@/lib/formato";
+import { Ayuda } from "@/components/ayuda";
 
 export default function Page() {
   return (
     <div className="space-y-4">
       <div>
         <Link href="/presupuestos" className="text-sm text-zinc-500 underline">← Presupuestos</Link>
-        <h1 className="mt-1 text-xl font-semibold">Papelera</h1>
-        <p className="text-sm text-zinc-500">
-          Presupuestos eliminados. No aparecen en Presupuestos, Facturación ni Panel. <b>Restaurar</b> los devuelve tal como estaban;
-          <b> Borrar definitivamente</b> no se puede deshacer.
-        </p>
+        <h1 className="flex items-center gap-2 mt-1 text-xl font-semibold">Papelera <Ayuda texto="Presupuestos eliminados: no aparecen en Presupuestos, Facturación ni Panel. Restaurar los devuelve tal como estaban; Borrar definitivamente no se puede deshacer." /></h1>
       </div>
       <Suspense fallback={<p className="text-sm text-zinc-500">Cargando…</p>}>
         <Listado />

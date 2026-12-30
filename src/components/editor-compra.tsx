@@ -1,5 +1,6 @@
 "use client";
 
+import { AyudaLinea } from "@/components/ayuda";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -430,7 +431,7 @@ export function EditorCompra({
                   ))}
                 </tbody>
               </table>
-              <p className="mt-1 text-xs text-zinc-500">Plazo en días desde la fecha de la factura. Los plazos quedan en la app (Sigma los toma del proveedor).</p>
+              <AyudaLinea texto="Plazo en días desde la fecha de la factura. Los plazos quedan en la app (Sigma los toma del proveedor)." className="mt-1" />
               {totalCuotas !== tot.total && (
                 <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
                   Las cuotas suman {pesos(totalCuotas)} y el total es {pesos(tot.total)}.
@@ -467,7 +468,7 @@ export function EditorCompra({
         )}
       </div>
       {!enviada && sigmaConectado && (
-        <p className="text-right text-xs text-zinc-500">Antes de mandar, la app le pregunta a Sigma si está todo bien. Si algo no cierra, avisa y no manda nada.</p>
+        <AyudaLinea texto="Antes de mandar, la app le pregunta a Sigma si está todo bien. Si algo no cierra, avisa y no manda nada." className="text-right" />
       )}
     </div>
   );

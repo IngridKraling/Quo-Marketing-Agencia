@@ -368,12 +368,12 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
           <button type="button" className="underline" onClick={borrador.descartar}>Descartarlos</button>
         </div>
       )}
-      {congelado ? (
-        <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          🔒 Versión {version} aprobada · solo lectura. El <b>proveedor</b> se puede cambiar tocándolo en la línea. Para cambiar precios o líneas, en <b>Estado</b> elegí <b>Desaprobar</b> (si todavía no tiene FC).
+      {congelado && (
+        <p className="w-fit rounded-lg bg-amber-50 px-3 py-1.5 text-sm text-amber-900">
+          <span title="El proveedor se puede cambiar tocándolo en la línea. Para cambiar precios o líneas, en Estado elegí Desaprobar (si todavía no tiene FC).">
+            🔒 Versión {version} aprobada · solo lectura <span className="cursor-help text-amber-700 underline decoration-dotted">¿cómo la cambio?</span>
+          </span>
         </p>
-      ) : (
-        <p className="text-sm text-zinc-500">Elegí el rubro, después el concepto: si está en Conceptos se completan origen, proveedor, unidad, precio y markup.</p>
       )}
 
       <datalist id="lista-unidades">{UNIDADES.map((x) => <option key={x} value={x} />)}</datalist>
@@ -773,7 +773,6 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                     <span className="text-lg" aria-hidden>📊</span>
                     <span>
                       <span className="block text-sm font-semibold">Costos reales y control</span>
-                      <span className="block text-xs text-blue-700/80">Todo desglosado: lo gastado y facturado vs. lo presupuestado</span>
                     </span>
                   </Link>
                   {soloOrdenes ? (
@@ -793,7 +792,6 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                         <span className="text-lg" aria-hidden>⬇</span>
                         <span>
                           <span className="block text-sm font-semibold">Excel para el cliente{ordenes.length > 1 ? ` · orden ${i + 1}` : ""}</span>
-                          <span className="block text-xs text-zinc-500">Lo que se le manda al cliente (con el precio de venta)</span>
                         </span>
                       </button>
                     ))
@@ -802,7 +800,6 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
                       <span className="text-lg" aria-hidden>👁️</span>
                       <span>
                         <span className="block text-sm font-semibold">Vista cliente</span>
-                        <span className="block text-xs text-zinc-500">Lo que se le manda al cliente</span>
                       </span>
                     </Link>
                   )}
