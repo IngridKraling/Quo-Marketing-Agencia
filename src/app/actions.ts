@@ -1546,9 +1546,10 @@ export async function guardarCliente(_: Resultado, form: FormData): Promise<Resu
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) return error(parsed.error.issues[0]?.message ?? "Revisá los datos");
   const { id, ...fila } = parsed.data;
-  // No se deja cargar dos veces el mismo cliente (nombre casi igual o mismo CUIT). Si se edita uno sin cambiar
-  // nombre ni CUIT, no se controla: los que vienen repetidos de Sigma (sucursales) se pueden seguir editando.
-  const { data: todos } = await (await db()).from("clientes").select("id, nombre, numero_documento");
+  // No se deja cargar dos veces el mismo cliente de la agencia (nombre casi igual o mismo CUIT). Se compara solo
+  // con los de la agencia (los que tienen código o están en un grupo): los de la distribuidora, que también vienen
+  // de Sigma, no cuentan. Si se edita uno sin cambiar nombre ni CUIT, no se controla.
+  const { data: todos } = await (await db()).from("clientes").select("id, nombre, numero_documento").or("codigo.not.is.null,grupo_id.not.is.null");
   const lista = (todos ?? []) as { id: string; nombre: string; numero_documento: string | null }[];
   const propio = id ? lista.find((c) => c.id === id) : null;
   if (!propio || claveRazonSocial(propio.nombre) !== claveRazonSocial(fila.nombre)) {
