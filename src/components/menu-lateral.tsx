@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
 const ICONOS: Record<string, ReactNode> = {
   pendientes: <path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" />,
@@ -26,15 +26,16 @@ const Icono = ({ nombre }: { nombre: string }) => (
   </svg>
 );
 
+/** Agrupado por tema, para que se entienda de un vistazo dónde está cada cosa. */
 const LINKS = [
   { href: "/pendientes", label: "Pendientes", icono: "pendientes" },
-  { href: "/presupuestos", label: "Presupuestos", icono: "presupuestos" },
+  { href: "/presupuestos", label: "Presupuestos", icono: "presupuestos", grupo: "Ventas" },
   { href: "/facturacion", label: "Facturación", icono: "facturacion" },
-  { href: "/compras", label: "Compras", icono: "compras" },
-  { href: "/personal", label: "Personal", icono: "personal" },
   { href: "/cuentas", label: "Cuentas corrientes", icono: "cuentas" },
-  { href: "/panel", label: "Panel", icono: "panel" },
-  { href: "/catalogo", label: "Catálogo", icono: "conceptos" },
+  { href: "/compras", label: "Compras", icono: "compras", grupo: "Gastos" },
+  { href: "/personal", label: "Personal", icono: "personal" },
+  { href: "/panel", label: "Panel", icono: "panel", grupo: "Análisis" },
+  { href: "/catalogo", label: "Catálogo", icono: "conceptos", grupo: "Ajustes" },
   { href: "/configuracion", label: "Configuración", icono: "configuracion" },
 ];
 
@@ -65,8 +66,10 @@ function MenuLateralVista({ salir, pathname, pendientes }: { salir: () => Promis
 
   useEffect(() => {
     try {
+      // Sin preferencia guardada: en pantallas anchas el menú queda abierto (con los nombres); en las chicas, plegado.
+      const guardado = localStorage.getItem(CLAVE);
       // eslint-disable-next-line react-hooks/set-state-in-effect -- preferencia guardada en este navegador
-      setFijo(localStorage.getItem(CLAVE) === "1");
+      setFijo(guardado ? guardado === "1" : window.innerWidth >= 1536);
     } catch {}
   }, []);
   // Un instante de espera para que no se abra ni se cierre por pasar el mouse de largo.
@@ -89,17 +92,18 @@ function MenuLateralVista({ salir, pathname, pendientes }: { salir: () => Promis
   }
 
   const enlaces = (compacto: boolean) => (
-    <nav className="flex flex-1 flex-col gap-1">
+    <nav className="flex flex-1 flex-col gap-0.5">
       {LINKS.map((l) => {
         const activo = !!pathname && (pathname === l.href || pathname.startsWith(`${l.href}/`));
         return (
+          <Fragment key={l.href}>
+          {l.grupo && (compacto ? <span className="mx-3 my-2 border-t border-zinc-100" /> : <span className="mb-1 mt-3 px-3 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400">{l.grupo}</span>)}
           <Link
-            key={l.href}
             href={l.href}
             title={compacto ? l.label : undefined}
             aria-current={activo ? "page" : undefined}
-            className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm ${
-              activo ? "bg-sky-50 font-medium text-sky-800" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
+            className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${
+              activo ? "bg-quo-50 text-quo-600" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
             } ${compacto ? "justify-center px-2" : ""}`}
           >
             <span className="relative">
@@ -114,6 +118,7 @@ function MenuLateralVista({ salir, pathname, pendientes }: { salir: () => Promis
               <span className="ml-auto rounded-full bg-red-600 px-1.5 text-[11px] font-bold leading-5 text-white">{pendientes}</span>
             )}
           </Link>
+          </Fragment>
         );
       })}
       <form action={salir} className="mt-auto">
