@@ -1,6 +1,6 @@
 "use client";
 
-import { EtiquetaArea } from "@/components/etiqueta-area";
+import { MenuMas } from "@/components/menu-mas";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -76,22 +76,6 @@ function opcionesMes(hoy = new Date()) {
 
 type Columna = "periodo" | "area" | "cliente" | "marca" | "detalle" | "importe" | "oc" | "fc" | "fcEnviada" | "pagada";
 
-const COLUMNAS: { col: Columna; titulo: string; clase?: string; numero?: boolean }[] = [
-  { col: "periodo", titulo: "Período", clase: "w-24" },
-  { col: "area", titulo: "Área" },
-  { col: "cliente", titulo: "Cliente", clase: "min-w-36" },
-  { col: "marca", titulo: "Marca" },
-  { col: "detalle", titulo: "Detalle", clase: "min-w-40" },
-  { col: "importe", titulo: "Importe neto", numero: true },
-  { col: "oc", titulo: "OC N°", clase: "w-32" },
-  { col: "fc", titulo: "FC N°", clase: "w-36" },
-  { col: "fcEnviada", titulo: "FC enviada", clase: "w-28" },
-  { col: "pagada", titulo: "Estado de pago", clase: "w-28" },
-];
-
-/** Columnas que se muestran dentro de otra (marca y área debajo del cliente), para que la tabla entre sin barra al costado. */
-const JUNTO_A: Partial<Record<Columna, Columna>> = { marca: "cliente", area: "cliente", pagada: "fcEnviada" };
-
 /** Valor con el que se ordena cada columna (null = sin dato, va siempre al final). */
 function valorOrden(f: FilaFactura, col: Columna): string | number | null {
   switch (col) {
@@ -106,13 +90,18 @@ function valorOrden(f: FilaFactura, col: Columna): string | number | null {
   }
 }
 
-const SI_NO = "rounded-md border px-2 py-1 text-xs font-medium";
+const SI_NO = "cursor-pointer rounded-full border px-2.5 py-1 text-xs font-semibold";
 const VERDE = "bg-green-100 text-green-800 border-green-300";
 const AMBAR = "bg-amber-50 text-amber-800 border-amber-200";
-/** Campo de una fila facturada (congelada): se ve, pero no se edita. */
-const BLOQUEADO = "block whitespace-nowrap rounded-md border border-zinc-200 bg-zinc-100 px-2.5 py-1.5 text-sm text-zinc-600";
 
-type Mostrar = "todo" | "pendiente" | "facturado" | "sin-cobrar";
+type Mostrar = "todo" | "pendiente" | "facturado" | "sin-cobrar" | "cobrado";
+
+const PESTANAS: { id: Mostrar; titulo: string }[] = [
+  { id: "pendiente", titulo: "Por facturar" },
+  { id: "sin-cobrar", titulo: "Facturadas sin cobrar" },
+  { id: "cobrado", titulo: "Cobradas" },
+  { id: "todo", titulo: "Todas" },
+];
 
 export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] }) {
   const router = useRouter();
@@ -134,7 +123,7 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
     cliente: params.get("cliente") ?? "",
     area: params.get("area") ?? "",
     periodo: params.get("periodo") ?? "",
-    mostrar: (["pendiente", "facturado", "sin-cobrar", "todo"].includes(params.get("mostrar") ?? "") ? params.get("mostrar") : "todo") as Mostrar,
+    mostrar: (["pendiente", "facturado", "sin-cobrar", "cobrado", "todo"].includes(params.get("mostrar") ?? "") ? params.get("mostrar") : "pendiente") as Mostrar,
   });
   const [cliente, setCliente] = useState(() => desdeUrl().cliente);
   const [area, setArea] = useState(() => desdeUrl().area);
@@ -196,6 +185,19 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
   );
   const clientes = useMemo(() => [...new Set(iniciales.map((f) => f.cliente).filter((c): c is string => !!c))].sort(alfabetico), [iniciales]);
 
+  const pasaFiltros = (f: FilaFactura, t: string) =>
+    (!cliente || f.cliente === cliente) &&
+    (!area || f.area === area) &&
+    (!marca || f.marca === marca) &&
+    (!periodo || f.periodo === periodo) &&
+    (!t || `${f.codigo} ${detalle(f)} ${f.oc} ${f.fc}`.toLowerCase().includes(t));
+  const enPestana = (f: FilaFactura, m: Mostrar) =>
+    m === "todo" ||
+    (m === "pendiente" && !facturadaGuardada(f)) ||
+    (m === "facturado" && facturadaGuardada(f)) ||
+    (m === "sin-cobrar" && facturadaGuardada(f) && !f.pagada) ||
+    (m === "cobrado" && facturadaGuardada(f) && f.pagada);
+
   // Sin orden elegido: partes del mismo presupuesto juntas, presupuestos por código. El orden por columna usa
   // lo ya guardado (iniciales), para que la fila no salte de lugar mientras se escribe.
   const guardadas = useMemo(() => new Map(iniciales.map((f) => [f.id, f])), [iniciales]);
@@ -211,21 +213,12 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
       return orden.asc ? c : -c;
     };
     return filas
-      .filter(
-        (f) =>
-          (!cliente || f.cliente === cliente) &&
-          (!area || f.area === area) &&
-          (!marca || f.marca === marca) &&
-          (!periodo || f.periodo === periodo) &&
-          (mostrar === "todo" ||
-            (mostrar === "pendiente" && !facturadaGuardada(f)) ||
-            (mostrar === "facturado" && facturadaGuardada(f)) ||
-            (mostrar === "sin-cobrar" && facturadaGuardada(f) && !f.pagada)) &&
-          (!t || `${f.codigo} ${detalle(f)} ${f.oc} ${f.fc}`.toLowerCase().includes(t)),
-      )
+      .filter((f) => pasaFiltros(f, t) && enPestana(f, mostrar))
       .sort((a, b) => porColumna(a, b) || porCodigo(a, b));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- facturadaGuardada depende de fcGuardado
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pasaFiltros y enPestana dependen de estos valores
   }, [filas, cliente, area, marca, periodo, mostrar, texto, fcGuardado, orden, guardadas]);
+  // Cuántas filas hay en cada pestaña (con los demás filtros).
+  const cuenta = (m: Mostrar) => filas.filter((f) => pasaFiltros(f, texto.trim().toLowerCase()) && enPestana(f, m)).length;
 
   // Primer clic: importe y período de mayor a menor, textos de A a Z. Segundo clic: al revés.
   function ordenarPor(col: Columna, numero?: boolean) {
@@ -331,80 +324,60 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
 
   const total = visibles.reduce((s, f) => s + importeConSumados(f), 0);
 
+  const porFacturar = mostrar === "pendiente";
+  const titulos: { col: Columna | null; titulo: string; numero?: boolean; clase?: string }[] = [
+    { col: "detalle", titulo: "Proyecto" },
+    { col: "cliente", titulo: "Cliente" },
+    { col: "importe", titulo: "Neto", numero: true, clase: "text-right" },
+    { col: "periodo", titulo: "Período" },
+    { col: "oc", titulo: "OC" },
+    { col: "fc", titulo: "Factura" },
+    porFacturar ? { col: null, titulo: "Avance" } : { col: "pagada" as Columna, titulo: "Enviada · Cobro" },
+    { col: null, titulo: "" },
+  ];
+  const filtroChico = "mt-0 w-40 text-sm text-zinc-900";
+
   return (
     <div className="space-y-3">
       <VolverAlPanel />
-      <div className="card flex flex-wrap items-end gap-3">
-        <label className="text-xs text-zinc-500">
-          Buscar
-          <input className="input mt-1 block w-56" placeholder="ID, cliente, proyecto, OC o FC" value={texto} onChange={(e) => setTexto(e.target.value)} />
-        </label>
-        <label className="text-xs text-zinc-500">
-          Cliente
-          <div className="mt-1 w-48 text-sm text-zinc-900">
-            <SelectorBuscable etiqueta="Cliente" valor={cliente} opciones={[{ valor: "", texto: "Todos" }, ...clientes.map((c) => ({ valor: c, texto: c }))]} onCambio={(v) => { setCliente(v ?? ""); setMarca(""); }} />
+      <nav className="flex gap-1 overflow-x-auto border-b border-zinc-200" aria-label="Qué facturas ver">
+        {PESTANAS.map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            onClick={() => setMostrar(x.id)}
+            aria-current={mostrar === x.id ? "page" : undefined}
+            className={`-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2 text-sm font-medium ${mostrar === x.id ? "border-quo-500 text-quo-600" : "border-transparent text-zinc-500 hover:text-zinc-900"}`}
+          >
+            {x.titulo}
+            <span className={`rounded-full px-1.5 text-[11px] ${mostrar === x.id ? "bg-quo-50 text-quo-600" : "bg-zinc-100 text-zinc-500"}`}>{cuenta(x.id)}</span>
+          </button>
+        ))}
+      </nav>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <input className="input w-64" placeholder="🔍 Buscar ID, proyecto, OC o FC" aria-label="Buscar" value={texto} onChange={(e) => setTexto(e.target.value)} />
+        <div className={filtroChico}>
+          <SelectorBuscable etiqueta="Cliente" placeholder="Cliente: todos" valor={cliente || null} opciones={[{ valor: "", texto: "Cliente: todos" }, ...clientes.map((c) => ({ valor: c, texto: c }))]} onCambio={(v) => { setCliente(v ?? ""); setMarca(""); }} />
+        </div>
+        {cliente && marcas.length > 1 && (
+          <div className={filtroChico}>
+            <SelectorBuscable etiqueta="Marca" placeholder="Marca: todas" valor={marca || null} opciones={[{ valor: "", texto: "Marca: todas" }, ...marcas.map((m) => ({ valor: m, texto: m }))]} onCambio={(v) => setMarca(v ?? "")} />
           </div>
-        </label>
-        <label className="text-xs text-zinc-500">
-          Marca
-          <div className="mt-1 w-44 text-sm text-zinc-900">
-            <SelectorBuscable etiqueta="Marca" valor={marca} opciones={[{ valor: "", texto: "Todas" }, ...marcas.map((m) => ({ valor: m, texto: m }))]} onCambio={(v) => setMarca(v ?? "")} />
-          </div>
-        </label>
-        <label className="text-xs text-zinc-500">
-          Área
-          <div className="mt-1 w-44 text-sm text-zinc-900">
-            <SelectorBuscable etiqueta="Área" valor={area} opciones={[{ valor: "", texto: "Todas" }, ...areas.map((a) => ({ valor: a, texto: a }))]} onCambio={(v) => setArea(v ?? "")} />
-          </div>
-        </label>
-        <label className="text-xs text-zinc-500">
-          Mostrar
-          <select className="input mt-1 block w-48" value={mostrar} onChange={(e) => setMostrar(e.target.value as typeof mostrar)}>
-            <option value="todo">Todo</option>
-            <option value="pendiente">Pendiente de facturar</option>
-            <option value="facturado">Facturado</option>
-            <option value="sin-cobrar">Facturado sin cobrar</option>
-          </select>
-        </label>
-        <label className="text-xs text-zinc-500">
-          Período
-          <div className="mt-1 w-32 text-sm text-zinc-900">
-            <SelectorBuscable etiqueta="Período" ordenar={false} valor={periodo} opciones={[{ valor: "", texto: "Todos" }, ...periodos.map((m) => ({ valor: m, texto: nombreMes(m) }))]} onCambio={(v) => setPeriodo(v ?? "")} />
-          </div>
-        </label>
+        )}
+        <div className={filtroChico}>
+          <SelectorBuscable etiqueta="Área" placeholder="Área: todas" valor={area || null} opciones={[{ valor: "", texto: "Área: todas" }, ...areas.map((a) => ({ valor: a, texto: a }))]} onCambio={(v) => setArea(v ?? "")} />
+        </div>
+        <div className="w-36 text-sm text-zinc-900">
+          <SelectorBuscable etiqueta="Período" placeholder="Período: todos" ordenar={false} valor={periodo || null} opciones={[{ valor: "", texto: "Período: todos" }, ...periodos.map((m) => ({ valor: m, texto: nombreMes(m) }))]} onCambio={(v) => setPeriodo(v ?? "")} />
+        </div>
+        {orden && (
+          <button type="button" className="text-xs text-zinc-500 underline" onClick={() => setOrden(null)}>Volver al orden por ID</button>
+        )}
         <span className="flex-1" />
         <button type="button" className="btn-sec" onClick={() => setVerDetalle((v) => !v)} aria-expanded={verDetalle}>
-          {verDetalle ? "Ocultar detalle para la OC" : "Detalle pendiente para pedir la OC"}
+          {verDetalle ? "Ocultar detalle" : "Detalle para pedir OC"}
         </button>
-      </div>
-
-      {verDetalle && (
-        <section className="card space-y-2">
-          <h2 className="text-sm font-medium">Pendiente de facturar{cliente ? ` · ${cliente}` : " · todos los clientes"}</h2>
-          {!cliente && <p className="text-xs text-amber-700">Elegí un cliente arriba para armar el detalle de ese cliente.</p>}
-          <textarea
-            readOnly
-            rows={textoOC.split("\n").length}
-            className="input max-w-xl resize-none font-normal leading-relaxed"
-            value={textoOC} aria-label="Detalle para pedir la OC" onFocus={(e) => e.target.select()} />
-          <div className="flex items-center gap-3">
-            <button type="button" className="btn" onClick={copiar}>Copiar</button>
-            {copiado && <span className="text-sm text-zinc-500">{copiado}</span>}
-          </div>
-        </section>
-      )}
-
-      {aviso && (
-        <p className={`rounded-md px-3 py-2 text-sm ${aviso.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`} role="status">{aviso.texto}</p>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-zinc-500">
-          {visibles.length} {visibles.length === 1 ? "fila" : "filas"} · Clic en el título de una columna para ordenar.
-          {orden && (
-            <button type="button" className="ml-2 underline" onClick={() => setOrden(null)}>Volver al orden por ID</button>
-          )}
-        </p>
         <button
           type="button"
           className="btn-sec"
@@ -432,33 +405,46 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
             descargarXlsx(`facturacion-${hoy()}`, "Facturación", columnas, visibles);
           }}
         >
-          Descargar Excel
+          ⬇ Excel
         </button>
       </div>
 
-      <div className="card overflow-x-auto p-0">
-        <table className="w-full min-w-[1000px]">
-          <thead>
+      {verDetalle && (
+        <section className="card space-y-2">
+          <h2 className="text-sm font-medium">Pendiente de facturar{cliente ? ` · ${cliente}` : " · todos los clientes"}</h2>
+          {!cliente && <p className="text-xs text-amber-700">Elegí un cliente arriba para armar el detalle de ese cliente.</p>}
+          <textarea
+            readOnly
+            rows={textoOC.split("\n").length}
+            className="input max-w-xl resize-none font-normal leading-relaxed"
+            value={textoOC} aria-label="Detalle para pedir la OC" onFocus={(e) => e.target.select()} />
+          <div className="flex items-center gap-3">
+            <button type="button" className="btn" onClick={copiar}>Copiar</button>
+            {copiado && <span className="text-sm text-zinc-500">{copiado}</span>}
+          </div>
+        </section>
+      )}
+
+      {aviso && (
+        <p className={`rounded-lg px-3 py-2 text-sm ${aviso.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`} role="status">{aviso.texto}</p>
+      )}
+
+      <div className="card p-0">
+        <table className="w-full text-sm">
+          <thead className="bg-zinc-50">
             <tr>
-              {COLUMNAS.filter(({ col }) => !JUNTO_A[col]).map(({ col, clase }) => {
-                const juntas = [col, ...(Object.keys(JUNTO_A) as Columna[]).filter((c) => JUNTO_A[c] === col)];
-                return (
-                  <th key={col} className={`th text-center ${clase ?? ""}`} aria-sort={juntas.includes(orden?.col as Columna) ? (orden!.asc ? "ascending" : "descending") : undefined}>
-                    <span className="inline-flex flex-col items-center gap-0.5">
-                      {juntas.map((c) => {
-                        const { titulo, numero } = COLUMNAS.find((x) => x.col === c)!;
-                        return (
-                          <button key={c} type="button" className="inline-flex items-center justify-center gap-1 text-center uppercase hover:text-zinc-900" onClick={() => ordenarPor(c, numero)}>
-                            {titulo}
-                            <span className={orden?.col === c ? "text-zinc-900" : "text-zinc-300"}>{orden?.col === c ? (orden.asc ? "▲" : "▼") : "↕"}</span>
-                          </button>
-                        );
-                      })}
-                    </span>
-                  </th>
-                );
-              })}
-              <th className="th text-center">Comentarios</th>
+              {titulos.map(({ col, titulo, numero, clase }, k) => (
+                <th key={k} className={`th py-1.5 text-[11px] ${clase ?? ""}`} aria-sort={col && orden?.col === col ? (orden.asc ? "ascending" : "descending") : undefined}>
+                  {col ? (
+                    <button type="button" className="inline-flex items-center gap-1 uppercase hover:text-zinc-900" onClick={() => ordenarPor(col, numero)} title="Ordenar">
+                      {titulo}
+                      {orden?.col === col && <span className="text-zinc-900">{orden.asc ? "▲" : "▼"}</span>}
+                    </button>
+                  ) : (
+                    titulo
+                  )}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -466,17 +452,44 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
               const partes = partesPorPpto.get(f.presupuestoId) ?? 1;
               const suma = sumaPorPpto.get(f.presupuestoId) ?? 0;
               const descuadre = Math.round((suma - f.ventaPresupuesto) * 100) / 100;
+              const pedidos = f.ocPedidos ?? [];
+              const celda = "td py-1.5 whitespace-nowrap";
               return (
-                <tr key={f.id} className={`align-top ${f.id === filaUrl ? "bg-amber-50" : ""}`}>
-                  <td className="td">
-                    {congelada(f) ? (
-                      <span className={BLOQUEADO}>{f.periodo ? nombreMes(f.periodo) : "—"}</span>
+                <tr key={f.id} className={`hover:bg-zinc-50/70 ${f.id === filaUrl ? "bg-amber-50" : ""}`}>
+                  <td className="td max-w-[14rem] py-1.5 min-[1500px]:max-w-[17rem] min-[1800px]:max-w-[24rem]">
+                    <div className="flex items-baseline gap-1.5 overflow-hidden">
+                      <span className="size-2 shrink-0 translate-y-[-1px] rounded-full" style={{ background: f.areaColor ?? "#a1a1aa" }} title={f.area ?? undefined} aria-label={f.area ?? undefined} />
+                      <span className="truncate font-medium" title={`${f.titulo} · ${f.codigo ?? ""}`}>{f.titulo}</span>
+                      {partes > 1 && <span className="shrink-0 text-xs text-zinc-500">parte {f.orden + 1}/{partes}</span>}
+                      <Link className="hidden shrink-0 font-mono text-[11px] text-zinc-400 min-[1800px]:inline hover:text-zinc-900 hover:underline" href={`/presupuestos/${f.presupuestoId}`}>{f.codigo}</Link>
+                    </div>
+                    {descuadre !== 0 && (
+                      <span className="block text-xs text-amber-700">
+                        Las partes suman {pesos(suma)} y el presupuesto vende {pesos(f.ventaPresupuesto)} ({descuadre > 0 ? "sobran" : "faltan"} {pesos(Math.abs(descuadre))}).
+                      </span>
+                    )}
+                  </td>
+                  <td className="td max-w-[8rem] truncate py-1.5 min-[1400px]:max-w-[11rem] min-[1800px]:max-w-[18rem]" title={[f.cliente, f.marca].filter(Boolean).join(" · ")}>
+                    {f.cliente ?? "—"}
+                    {f.marca && <span className="text-xs text-zinc-500"> · {f.marca}</span>}
+                  </td>
+                  <td className={`${celda} text-right`}>
+                    {partes > 1 && !congelada(f) ? (
+                      <CampoPesos valor={f.importe} etiqueta="Importe neto de esta parte" className="input w-32 py-1 text-right" onCambio={(v) => set(f.id, { importe: v ?? 0 })} onSalir={() => guardarImporte(f)} />
                     ) : (
-                      <div className="w-28">
+                      // Con agregados: solo el total; el detalle, al pasar el mouse.
+                      <span className="font-semibold tabular-nums" title={detalleSumados(f) ?? undefined}>{pesos(importeConSumados(f))}</span>
+                    )}
+                  </td>
+                  <td className={celda}>
+                    {congelada(f) ? (
+                      <span className="text-zinc-600">{f.periodo ? nombreMes(f.periodo) : "—"}</span>
+                    ) : (
+                      <div className="w-[5.5rem]">
                         <SelectorBuscable
                           etiqueta="Período de facturación"
                           ordenar={false}
-                          className="px-1.5 text-xs"
+                          className="px-1.5 py-1 text-xs"
                           placeholder="—"
                           valor={f.periodo || null}
                           opciones={[{ valor: "", texto: "—" }, ...mesesDe(meses, f).map((m) => ({ valor: m.valor, texto: m.nombre }))]}
@@ -485,126 +498,102 @@ export function TablaFacturacion({ filas: iniciales }: { filas: FilaFactura[] })
                       </div>
                     )}
                   </td>
-                  <td className="td bg-zinc-50">
-                    {f.cliente ?? "—"}
-                    {f.marca && <span className="block text-xs text-zinc-500">{f.marca}</span>}
-                    {f.area && <span className="mt-1 block"><EtiquetaArea nombre={f.area} color={f.areaColor} /></span>}
-                  </td>
-                  <td className="td bg-zinc-50">
-                    {partes > 1 && <span className="text-zinc-400">↳ </span>}
-                    <span className="font-medium">{f.titulo}</span>{" "}
-                    <Link className="whitespace-nowrap font-mono text-xs text-zinc-500 underline" href={`/presupuestos/${f.presupuestoId}`}>{f.codigo}</Link>
-                    {partes > 1 && <span className="ml-1 text-xs text-zinc-500">· parte {f.orden + 1} de {partes}</span>}
-                    {descuadre !== 0 && (
-                      <span className="mt-1 block text-xs text-amber-700">
-                        Las partes suman {pesos(suma)} y el presupuesto vende {pesos(f.ventaPresupuesto)} ({descuadre > 0 ? "sobran" : "faltan"} {pesos(Math.abs(descuadre))}).
-                      </span>
-                    )}
-                  </td>
-                  <td className="td bg-zinc-50">
-                    {partes > 1 && !congelada(f) ? (
-                      <CampoPesos valor={f.importe} etiqueta="Importe neto" className="input min-w-32" onCambio={(v) => set(f.id, { importe: v ?? 0 })} onSalir={() => guardarImporte(f)} />
-                    ) : (
-                      // Con agregados: solo el total; el detalle, al pasar el mouse.
-                      <span className="block whitespace-nowrap text-right tabular-nums" title={detalleSumados(f) ?? undefined}>{pesos(importeConSumados(f))}</span>
-                    )}
-                    {partes > 1 && !congelada(f) && <span className="mt-1 block text-[11px] text-zinc-500">Escribí el importe de esta parte</span>}
-                    {partes > 1 && !!f.sumados?.length && (
-                      <span className="mt-1 block text-[11px] text-zinc-500" title={detalleSumados(f) ?? undefined}>Con agregados: {pesos(importeConSumados(f))}</span>
-                    )}
-                  </td>
-                  <td className="td">
-                    {congelada(f) ? (
-                      <span className={BLOQUEADO}>{f.oc || "—"}</span>
-                    ) : (
-                      <input className="input min-w-24" aria-label="OC N°" value={f.oc} placeholder="—" onChange={(e) => set(f.id, { oc: e.target.value })} onBlur={() => guardar(f.id)} />
-                    )}
-                    {/* Sin OC: cuántas veces se le pidió al cliente (y botón para registrar el pedido de hoy). */}
-                    {!f.oc.trim() && !facturada(f) && (
-                      <span className="mt-1 block text-[11px] leading-tight">
-                        {(f.ocPedidos ?? []).length > 0 && (
-                          <span className="mr-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">
-                            OC pedida {f.ocPedidos!.length} {f.ocPedidos!.length === 1 ? "vez" : "veces"}
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          className="text-zinc-600 underline hover:text-zinc-900"
-                          onClick={() => accion(() => registrarPedidoOC([f.id]))}
-                          title="Registrar que hoy le pediste la OC al cliente"
+                  <td className={celda}>
+                    <span className="flex items-center gap-1.5">
+                      {congelada(f) ? (
+                        <span className="text-zinc-600">{f.oc || "—"}</span>
+                      ) : (
+                        <input className="input w-24 px-2 py-1 text-xs" aria-label="OC N°" value={f.oc} placeholder="+ cargar OC" onChange={(e) => set(f.id, { oc: e.target.value })} onBlur={() => guardar(f.id)} />
+                      )}
+                      {/* Sin OC: cuántas veces se le pidió al cliente. */}
+                      {!f.oc.trim() && !facturada(f) && pedidos.length > 0 && (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${pedidos.length > 1 ? "bg-amber-100 text-amber-900" : "bg-zinc-100 text-zinc-600"}`}
+                          title={`Pedida: ${pedidos.map((d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`).join(" · ")}`}
                         >
-                          + La pedí hoy
-                        </button>
-                        {(f.ocPedidos ?? []).length > 0 && (
-                          <span className="mt-0.5 block text-zinc-500">{f.ocPedidos!.map((d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`).join(" · ")}</span>
-                        )}
-                      </span>
-                    )}
-                  </td>
-                  <td className="td">
-                    {congelada(f) ? (
-                      <span className={BLOQUEADO}>{f.fc}</span>
-                    ) : (
-                      <input className="input min-w-28" aria-label="FC N°" value={f.fc} placeholder="—" onChange={(e) => set(f.id, { fc: e.target.value })} onBlur={() => guardar(f.id)} />
-                    )}
-                    {!facturada(f) && <SugerenciaFc filaId={f.id} importe={f.importe} sigma={sigma} abrirAlCargar={f.id === filaUrl} />}
-                    <span className={`mt-1 inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${facturada(f) ? VERDE : AMBAR}`}>
-                      {facturada(f) ? "Facturado" : "Pendiente de facturar"}
+                          pedida {pedidos.length}×
+                        </span>
+                      )}
                     </span>
                   </td>
-                  <td className="td">
-                    <span className="block text-[10px] uppercase tracking-wide text-zinc-500">Enviada</span>
-                    <select className={`${SI_NO} ${f.fcEnviada ? VERDE : AMBAR}`} aria-label="FC enviada" value={f.fcEnviada ? "si" : "no"} onChange={(e) => guardar(f.id, { fcEnviada: e.target.value === "si" })}>
-                      <option value="no" className="bg-white text-zinc-900">No</option>
-                      <option value="si" className="bg-white text-zinc-900">Sí</option>
-                    </select>
-                    <span className="mt-1.5 block text-[10px] uppercase tracking-wide text-zinc-500">Pago</span>
-                    <select className={`${SI_NO} ${f.pagada ? VERDE : AMBAR}`} aria-label="Estado de pago" value={f.pagada ? "pagada" : "pendiente"} onChange={(e) => guardar(f.id, { pagada: e.target.value === "pagada" })}>
-                      <option value="pendiente" className="bg-white text-zinc-900">Pendiente</option>
-                      <option value="pagada" className="bg-white text-zinc-900">Pagada</option>
-                    </select>
+                  <td className={celda}>
+                    {congelada(f) ? (
+                      <span>{f.fc}</span>
+                    ) : facturada(f) ? (
+                      <input className="input w-36 px-2 py-1 text-xs" aria-label="FC N°" value={f.fc} onChange={(e) => set(f.id, { fc: e.target.value })} onBlur={() => guardar(f.id)} />
+                    ) : (
+                      <SugerenciaFc filaId={f.id} importe={f.importe} sigma={sigma} abrirAlCargar={f.id === filaUrl} />
+                    )}
                   </td>
-                  <td className="td text-xs">
-                    <CampoComentario className="input min-w-28" valor={f.comentarios} onCambio={(v) => set(f.id, { comentarios: v })} onSalir={() => guardar(f.id)} />
-                    {/* Acciones de la fila debajo del comentario: así la tabla entra en pantallas de 1280 px. */}
-                    <span className="mt-1.5 block whitespace-nowrap">
-                    {congelada(f) && (
-                      <>
-                        <span className="block font-medium text-zinc-600">🔒 Facturada</span>
-                        <button type="button" className="text-zinc-500 underline hover:text-zinc-900" onClick={() => setADestrabar(f)}>Modificar</button>
-                      </>
+                  <td className={celda}>
+                    {facturada(f) ? (
+                      <span className="flex items-center gap-1">
+                        <select className={`${SI_NO} appearance-none py-0.5 ${f.fcEnviada ? VERDE : AMBAR}`} aria-label="FC enviada" title="¿Se le mandó la factura al cliente?" value={f.fcEnviada ? "si" : "no"} onChange={(e) => guardar(f.id, { fcEnviada: e.target.value === "si" })}>
+                          <option value="no" className="bg-white text-zinc-900">Sin enviar</option>
+                          <option value="si" className="bg-white text-zinc-900">Enviada</option>
+                        </select>
+                        <select className={`${SI_NO} appearance-none py-0.5 ${f.pagada ? VERDE : AMBAR}`} aria-label="Estado de pago" value={f.pagada ? "pagada" : "pendiente"} onChange={(e) => guardar(f.id, { pagada: e.target.value === "pagada" })}>
+                          <option value="pendiente" className="bg-white text-zinc-900">Sin cobrar</option>
+                          <option value="pagada" className="bg-white text-zinc-900">Cobrada</option>
+                        </select>
+                      </span>
+                    ) : (
+                      <Avance f={f} />
                     )}
-                    {facturadaGuardada(f) && !congelada(f) && (
-                      <>
-                        <span className="block font-medium text-amber-700">🔓 Modificando</span>
-                        <button type="button" className="text-zinc-600 underline hover:text-zinc-900" title="Volver a congelar la fila" onClick={() => trabar(f.id, true)}>Listo</button>
-                      </>
-                    )}
-                    {!facturada(f) && (
-                      <button type="button" className="text-zinc-600 underline" title="El cliente manda la OC en partes" onClick={() => accion(() => dividirFacturaPresupuesto(f.id))}>
-                        Dividir
-                      </button>
-                    )}
-                    {partes > 1 && !facturada(f) && (
-                      <button type="button" className="ml-2 text-zinc-400 hover:text-red-600" title="Quitar esta parte (su importe pasa a otra parte)" onClick={() => accion(() => quitarParteFacturaPresupuesto(f.id))}>
-                        ✕
-                      </button>
-                    )}
+                  </td>
+                  <td className={`${celda} text-right`}>
+                    <span className="inline-flex items-center gap-0.5">
+                      {f.comentarios.trim() && <span className="cursor-help text-sm" title={f.comentarios}>💬</span>}
+                      {congelada(f) && <span className="text-xs text-zinc-400" title="Facturada: para cambiar algo, ⋯ → Modificar">🔒</span>}
+                      <MenuMas ancho="w-64">
+                        {!facturada(f) && (
+                          <label className="px-1 text-[11px] text-zinc-500">
+                            FC N° a mano (si no está en Sigma)
+                            <input className="input mt-0.5 w-full px-2 py-1 text-xs" value={f.fc} placeholder="Ej. FA 5-1400" onChange={(e) => set(f.id, { fc: e.target.value })} onBlur={() => guardar(f.id)} />
+                          </label>
+                        )}
+                        <label className="px-1 text-[11px] text-zinc-500">
+                          Comentario
+                          <CampoComentario className="input mt-0.5 w-full text-xs" valor={f.comentarios} onCambio={(v) => set(f.id, { comentarios: v })} onSalir={() => guardar(f.id)} />
+                        </label>
+                        {!f.oc.trim() && !facturada(f) && (
+                          <button type="button" className="rounded px-2 py-1 text-left hover:bg-zinc-100" onClick={() => accion(() => registrarPedidoOC([f.id]))}>
+                            📨 Hoy le pedí la OC al cliente
+                          </button>
+                        )}
+                        {!facturada(f) && (
+                          <button type="button" className="rounded px-2 py-1 text-left hover:bg-zinc-100" title="El cliente manda la OC en partes" onClick={() => accion(() => dividirFacturaPresupuesto(f.id))}>
+                            ✂ Dividir en partes
+                          </button>
+                        )}
+                        {partes > 1 && !facturada(f) && (
+                          <button type="button" className="rounded px-2 py-1 text-left text-red-700 hover:bg-red-50" onClick={() => accion(() => quitarParteFacturaPresupuesto(f.id))}>
+                            ✕ Quitar esta parte
+                          </button>
+                        )}
+                        {congelada(f) && (
+                          <button type="button" className="rounded px-2 py-1 text-left hover:bg-zinc-100" onClick={() => setADestrabar(f)}>🔓 Modificar (ya facturada)</button>
+                        )}
+                        {facturadaGuardada(f) && !congelada(f) && (
+                          <button type="button" className="rounded px-2 py-1 text-left hover:bg-zinc-100" onClick={() => trabar(f.id, true)}>🔒 Listo, volver a trabar</button>
+                        )}
+                        <Link className="rounded px-2 py-1 hover:bg-zinc-100" href={`/presupuestos/${f.presupuestoId}`}>Abrir presupuesto</Link>
+                      </MenuMas>
                     </span>
                   </td>
                 </tr>
               );
             })}
             {!visibles.length && (
-              <tr><td colSpan={8} className="td py-6 text-center text-sm text-zinc-500">No hay filas con esos filtros.</td></tr>
+              <tr><td colSpan={titulos.length} className="td py-6 text-center text-sm text-zinc-500">No hay nada acá con esos filtros.</td></tr>
             )}
           </tbody>
           {visibles.length > 0 && (
             <tfoot>
               <tr className="border-t border-zinc-200 font-semibold">
-                <td className="td" colSpan={3}>Total de lo que se ve</td>
+                <td className="td text-zinc-500" colSpan={2}>{visibles.length} {visibles.length === 1 ? "fila" : "filas"}</td>
                 <td className="td whitespace-nowrap text-right tabular-nums">{pesos(total)}</td>
-                <td className="td" colSpan={4} />
+                <td className="td" colSpan={titulos.length - 3} />
               </tr>
             </tfoot>
           )}
@@ -653,4 +642,22 @@ function mesesDe(meses: { valor: string; nombre: string }[], f: FilaFactura) {
 function detalleSumados(f: FilaFactura) {
   if (!f.sumados?.length) return null;
   return [`Original ${pesos(f.importe)}`, ...f.sumados.map((x) => `+ ${x.titulo} (${x.codigo ?? "agregado"}) ${pesos(x.importe)}`)].join("\n");
+}
+
+/** En qué paso está una fila sin facturar: pedir la OC → esperando la OC → facturar. */
+function Avance({ f }: { f: FilaFactura }) {
+  const conOc = !!f.oc.trim();
+  const pedida = conOc || (f.ocPedidos ?? []).length > 0;
+  const paso = conOc ? 2 : pedida ? 1 : 0;
+  const texto = conOc ? "Facturar" : pedida ? "Esperando la OC" : "Pedir la OC";
+  return (
+    <span className="flex items-center gap-2" title={texto}>
+      <span className="flex gap-0.5" aria-label={texto}>
+        {[0, 1, 2].map((k) => (
+          <span key={k} className={`h-1.5 w-4 rounded-full ${k < paso ? "bg-quo-500" : "bg-zinc-200"}`} />
+        ))}
+      </span>
+      <span className="hidden text-xs text-zinc-500 min-[1400px]:inline">{texto}</span>
+    </span>
+  );
 }
