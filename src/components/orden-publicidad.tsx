@@ -1,5 +1,6 @@
 "use client";
 
+import { AyudaLinea } from "@/components/ayuda";
 import { SelectorBuscable } from "@/components/selector-buscable";
 import { Fragment, useEffect, useState } from "react";
 import type { LineaInput } from "@/app/actions";
@@ -457,7 +458,7 @@ function Calendario({
         ))}
       </div>
       {!congelado && o.medios.length > 0 && (
-        <p className="text-sm text-zinc-600">Escribí los pases en cada día del calendario. Para ir más rápido, usá la carga rápida y después corregí a mano los días que cambian.</p>
+        <AyudaLinea texto="Escribí los pases en cada día del calendario. Para ir más rápido, usá la carga rápida y después corregí a mano los días que cambian." />
       )}
       {!congelado && o.medios.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-600">

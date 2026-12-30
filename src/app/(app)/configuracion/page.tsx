@@ -1,3 +1,4 @@
+import { AyudaLinea } from "@/components/ayuda";
 import Link from "next/link";
 import { SelectorBuscable } from "@/components/selector-buscable";
 import { PALETA_AREAS, colorDeArea } from "@/lib/colores-area";
@@ -149,7 +150,7 @@ async function Contenido() {
       <section className="card space-y-3">
         <div>
           <h2 className="font-medium">Áreas</h2>
-          <p className="text-sm text-zinc-500">El prefijo arma el ID del proyecto: BTL-CCU-001. El color es el de sus etiquetas y gráficos: tocá el cuadradito para cambiarlo.</p>
+          <AyudaLinea texto="El prefijo arma el ID del proyecto: BTL-CCU-001. El color es el de sus etiquetas y gráficos: tocá el cuadradito para cambiarlo." />
         </div>
         {areas?.map((a) => (
           <FormAccion key={a.id} action={guardarArea} boton="Guardar" variante="sec" className="flex flex-wrap items-center gap-2">
@@ -223,7 +224,7 @@ async function Contenido() {
       <section className="card space-y-3 lg:col-span-2">
         <div>
           <h2 className="font-medium">Responsables</h2>
-          <p className="text-sm text-zinc-500">Aparecen en el desplegable “Responsable” del presupuesto. Destildá Activo para ocultar a alguien sin perder sus presupuestos.</p>
+          <AyudaLinea texto="Aparecen en el desplegable “Responsable” del presupuesto. Destildá Activo para ocultar a alguien sin perder sus presupuestos." />
         </div>
         <div className="grid gap-2 md:grid-cols-2">
           {responsables?.map((r) => (

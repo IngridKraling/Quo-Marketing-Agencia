@@ -1,5 +1,6 @@
 "use client";
 
+import { AyudaLinea } from "@/components/ayuda";
 import { SelectorBuscable } from "@/components/selector-buscable";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useRef, useState, useTransition } from "react";
@@ -830,7 +831,7 @@ export function Fijos({ fijos, sede, mes, factura, sigma }: { fijos: FijoVista[]
         <p>
           <b>Factura de horas extras para Sigma</b> <span className="text-zinc-500">· empresa 0003 · {proveedorHorasExtras(sede)}</span>
         </p>
-        <p className="text-xs text-zinc-500">El total de horas de más del mes, repartido entre los presupuestos según las horas que imputaron en las semanas.</p>
+        <AyudaLinea texto="El total de horas de más del mes, repartido entre los presupuestos según las horas que imputaron en las semanas." />
         {factura && (
           <p className="flex flex-wrap items-center gap-2">
             <span>Nº {factura.numero}</span>

@@ -2,15 +2,12 @@ import { Suspense } from "react";
 import { facturarPresupuesto } from "@/app/actions";
 import { FormAccion } from "@/components/form-accion";
 import { hoy, PRIMER_DIA } from "@/lib/formato";
+import { Ayuda } from "@/components/ayuda";
 
 export default function Page({ params }: PageProps<"/presupuestos/[id]/facturar">) {
   return (
     <div className="max-w-xl space-y-4">
-      <h1 className="text-xl font-semibold">Facturar en Sigma</h1>
-      <p className="text-sm text-zinc-600">
-        Se envía a <code>ImportFactura</code> con el total del presupuesto como un ítem de servicio.
-        Sigma registra facturas emitidas por otro sistema: el número de comprobante (y el CAE, si ya lo tenés) son los de AFIP.
-      </p>
+      <h1 className="flex items-center gap-2 text-xl font-semibold">Facturar en Sigma <Ayuda texto="Se envía a Sigma con el total del presupuesto como un ítem de servicio. El número de comprobante (y el CAE, si ya lo tenés) son los de AFIP." /></h1>
       <Suspense>
         <Formulario params={params} />
       </Suspense>

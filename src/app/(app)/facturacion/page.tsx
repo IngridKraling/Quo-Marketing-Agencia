@@ -4,16 +4,13 @@ import { createClient } from "@/lib/supabase/server";
 import { estaCongelado, lineaDesdeFila, paramsDeArea, resumenPresupuesto, type Estado } from "@/lib/presupuesto-calc";
 import { parametros, tramos } from "@/lib/servicios/datos";
 import { juntarSumadas } from "@/lib/agregados";
+import { Ayuda } from "@/components/ayuda";
 
 export default function Page() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-semibold">Facturación</h1>
-        <p className="text-sm text-zinc-500">
-          Cada presupuesto aprobado aparece acá solo, con su área, detalle e importe neto. Cargá el período, la OC, el número de factura y si se
-          envió y se pagó: con FC N° pasa a <b>Facturado</b>. Si el cliente manda la OC en partes, usá <b>Dividir</b>.
-        </p>
+        <h1 className="flex items-center gap-2 text-xl font-semibold">Facturación <Ayuda texto="Cada presupuesto aprobado aparece acá solo. Cargá el período, la OC, el número de factura y si se envió y se pagó: con FC N° pasa a Facturado. Si el cliente manda la OC en partes, usá Dividir." /></h1>
       </div>
       <Suspense fallback={<p className="text-sm text-zinc-500">Cargando…</p>}>
         <Listado />
