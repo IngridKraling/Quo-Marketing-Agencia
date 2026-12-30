@@ -1215,6 +1215,49 @@ export async function guardarConcepto(_: Resultado, form: FormData): Promise<Res
 }
 
 /**
+ * Desde un presupuesto: guarda en el Catálogo una línea escrita a mano (nombre, rubro, unidad, proveedor, precio y markup),
+ * para que la próxima vez aparezca en el buscador. Devuelve el id del concepto nuevo para vincular la línea.
+ */
+export async function guardarLineaEnCatalogo(input: {
+  rubro_id: string | null;
+  nombre: string;
+  unidad: string | null;
+  origen: string;
+  tarifa: number | null;
+  proveedor: string | null;
+  markup: number | null;
+}): Promise<{ ok: boolean; mensaje: string; id?: string }> {
+  const parsed = z
+    .object({
+      rubro_id: z.string().uuid("La línea necesita un rubro"),
+      nombre: z.string().trim().min(1, "Escribí el nombre del concepto"),
+      unidad: textoOpc,
+      origen: z.enum(["propio", "proveedor", "personal"]),
+      tarifa: numOpc.refine((v) => v == null || v >= 0, "El precio no puede ser negativo"),
+      proveedor: textoOpc,
+      markup: numOpc.refine((v) => v == null || v > 0, "El markup tiene que ser mayor que 0"),
+    })
+    .safeParse(input);
+  if (!parsed.success) return error(parsed.error.issues[0]?.message ?? "Datos inválidos");
+  const { proveedor, ...fila } = parsed.data;
+  const supabase = await db();
+  const repetido = await conceptoRepetido(supabase, fila.rubro_id, fila.nombre);
+  if (repetido) return error(repetido);
+  // El proveedor se vincula si existe con ese nombre; si no, el concepto queda sin proveedor.
+  const { data: prov } = proveedor
+    ? await supabase.from("proveedores").select("id").ilike("nombre", nombreExacto(proveedor)).limit(1)
+    : { data: null };
+  const { data, error: e } = await supabase
+    .from("conceptos")
+    .insert({ ...fila, proveedor_id: prov?.[0]?.id ?? null, activo: true, por_defecto_areas: [], areas_ocultas: [] })
+    .select("id")
+    .single();
+  if (e) return error(e.code === "23505" ? "Ya existe un concepto con ese nombre" : e.message);
+  revalidatePath("/catalogo");
+  return { ok: true, mensaje: `«${fila.nombre}» quedó guardado en el Catálogo${proveedor && !prov?.length ? " (sin proveedor: no existe uno con ese nombre)" : ""}`, id: data.id };
+}
+
+/**
  * Borra un concepto del catálogo. Los presupuestos que lo usaban no cambian: cada línea guarda su propio nombre,
  * precio y markup; solo pierde el vínculo con el concepto (no se ofrece "Actualizar precios" para esa línea).
  */

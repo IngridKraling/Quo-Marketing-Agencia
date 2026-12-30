@@ -16,6 +16,7 @@ import {
   cambiarEstado,
   crearNuevaVersion,
   guardarPresupuesto,
+  guardarLineaEnCatalogo,
   type LineaInput,
   type PresupuestoInput,
 } from "@/app/actions";
@@ -294,6 +295,16 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
 
   // Se guarda en el orden en que se ve (rubros y líneas como se acomodaron con las flechas).
   const ordenarLineas = () => agruparPorRubro(p.lineas);
+
+  /** Una línea escrita a mano se guarda en el Catálogo (con su proveedor y precio) y queda vinculada. */
+  const guardarEnCatalogo = (l: LineaInput) =>
+    ejecutar(
+      () => guardarLineaEnCatalogo({ rubro_id: l.rubro_id, nombre: l.concepto, unidad: l.unidad, origen: l.origen, tarifa: l.precio_unitario, proveedor: l.proveedor, markup: l.markup_concepto }),
+      (id) => {
+        if (id) setLinea(l.id, { concepto_id: id });
+        router.refresh();
+      },
+    );
 
   /** Aprobado: cambia el proveedor de una línea (se ve al instante y se guarda), sin tocar nada más. */
   const corregirProveedor = (l: LineaInput, proveedor: string | null) => {
@@ -579,6 +590,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               comparar={(l) => comparar(medidaDe(l), referencias, p.id ?? null, hoy)}
               areaId={p.area_id}
               {...{ cat, params, congelado, setLinea, quitar, cambiarConcepto }}
+              guardarEnCatalogo={congelado ? undefined : guardarEnCatalogo}
               corregirProveedor={congelado && p.id ? corregirProveedor : undefined}
               onAgregar={() => agregar(lineaVacia(r.id))}
               marca={p.marca}
@@ -606,6 +618,7 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               comparar={(l) => comparar(medidaDe(l), referencias, p.id ?? null, hoy)}
               areaId={p.area_id}
               {...{ cat, params, congelado, setLinea, quitar, cambiarConcepto }}
+              guardarEnCatalogo={congelado ? undefined : guardarEnCatalogo}
               corregirProveedor={congelado && p.id ? corregirProveedor : undefined}
               onAgregar={() => agregar(lineaVacia(null))}
             />
@@ -947,10 +960,13 @@ function SeccionRubro({
   areaId,
   arrastre,
   corregirProveedor,
+  guardarEnCatalogo,
   marca = null,
   onAgregarOrden,
   ordenPrincipal,
 }: {
+  /** Línea escrita a mano → Catálogo (no se ofrece si el presupuesto está congelado). */
+  guardarEnCatalogo?: (l: LineaInput) => void;
   /** Id de la primera orden del presupuesto: no repite campaña, fechas ni marca (están arriba). */
   ordenPrincipal?: string;
   /** Marca del presupuesto (va en el Excel de la orden de publicidad). */
@@ -1123,6 +1139,16 @@ function SeccionRubro({
                     </td>
                     <td className="td">
                       <input className="input" title={l.concepto || undefined} list={listaDe(l)} value={l.concepto} aria-label="Concepto" placeholder={l.proveedor && listaDe(l) !== listaId ? `Conceptos de ${l.proveedor}` : "Elegí o escribí"} onChange={(e) => cambiarConcepto(l, e.target.value)} />
+                      {guardarEnCatalogo && !l.concepto_id && l.concepto.trim() && l.rubro_id && (
+                        <button
+                          type="button"
+                          className="mt-0.5 block text-[11px] text-quo-600 hover:underline"
+                          title={`«${l.concepto}» no está en el Catálogo: queda solo en este presupuesto. Tocá para guardarlo en el Catálogo con este proveedor y precio.`}
+                          onClick={() => guardarEnCatalogo(l)}
+                        >
+                          ＋ guardar en Catálogo
+                        </button>
+                      )}
                     </td>
                     <td className="td"><CampoComentario etiqueta="Observaciones" className="input" valor={l.observaciones ?? ""} lista={soportes.length ? listaSoportesId : undefined} placeholder={soportes.length ? "Elegí el soporte o escribí" : undefined} onCambio={(v) => cambiarObservaciones(l, v)} /></td>
                     <td className="td"><input className="input" list="lista-unidades" value={l.unidad ?? ""} aria-label="Unidad" onChange={(e) => setLinea(l.id, usaHoras(e.target.value) ? { unidad: e.target.value } : { unidad: e.target.value, horas: null })} /></td>
