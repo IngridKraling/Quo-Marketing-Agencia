@@ -45,6 +45,8 @@ import { comparar, type Comparacion, type Referencia } from "@/lib/medidas";
 import { TablaMedidas, medidaDe } from "@/components/lineas-medida";
 import { AccionesLinea, useArrastre, type Arrastre } from "@/components/flechas-linea";
 import { useBorradorLocal } from "@/components/borrador-local";
+import { ArmadoRapido } from "@/components/armado-rapido";
+import type { LineaHistorial } from "@/lib/propuesta";
 import { CambiarNombre } from "@/components/cambiar-nombre";
 import { ProveedorAprobado } from "@/components/proveedor-aprobado";
 import { CampoComentario } from "@/components/campo-comentario";
@@ -108,6 +110,8 @@ type Props = {
   versiones?: { version: number; aprobadoAt: string; venta: number | null; estado: string }[];
   /** Líneas por medida de otros presupuestos, para comparar $/m² y respetar markups ya enviados. */
   referencias: Referencia[];
+  /** Líneas de presupuestos anteriores, para proponer lo que suelen llevar. */
+  historial?: LineaHistorial[];
   hoy: string;
   /** Nombre (o email) del usuario que creó el presupuesto. */
   elaboradoPor?: string | null;
@@ -125,7 +129,7 @@ type Props = {
   proyecto?: { costo: number; venta: number; contribucion: number; agregados: number } | null;
 };
 
-export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versiones = [], referencias, hoy, elaboradoPor, fechaCertificacion = null, actualizado = null, markupTramoFijo = null, agregados, proyecto = null, costoRealCargado = null }: Props) {
+export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versiones = [], referencias, historial = [], hoy, elaboradoPor, fechaCertificacion = null, actualizado = null, markupTramoFijo = null, agregados, proyecto = null, costoRealCargado = null }: Props) {
   // Un presupuesto nuevo siempre arranca con ids de línea nuevos: si se reutilizaran (por ejemplo, porque la
   // página quedó en memoria), al guardar se moverían las líneas de otro presupuesto con esos mismos ids.
   // Además, en las líneas por medida se aplica desde el arranque la regla de "mismo costo → mismo markup".
@@ -544,6 +548,25 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
             </div>
           </fieldset>
 
+          {!congelado && !soloOrdenes && (
+            <ArmadoRapido
+              cat={cat}
+              lineas={p.lineas}
+              presupuestoId={p.id ?? null}
+              clienteId={p.cliente_id}
+              areaId={p.area_id}
+              historial={historial}
+              nombreCliente={cat.clientes.find((c) => c.id === p.cliente_id)?.nombre ?? null}
+              onAgregar={(nuevas) =>
+                setP((prev) => {
+                  // Las líneas vacías que quedaron (rubro agregado sin completar) se reemplazan por lo que se agrega.
+                  const vacia = (l: LineaInput) => !l.orden_publicidad && !l.concepto.trim() && l.precio_unitario == null && l.cotizacion_total == null;
+                  return { ...prev, lineas: agruparPorRubro([...prev.lineas.filter((l) => !vacia(l)), ...nuevas]) };
+                })
+              }
+            />
+          )}
+
           {rubrosConLineas.map((r) => (
             <SeccionRubro
               key={r.id}
@@ -589,12 +612,14 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
           )}
 
           {!congelado && rubrosLibres.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm text-zinc-500">Agregar rubro:</span>
-              {rubrosLibres.map((r) => (
-                <button key={r.id} type="button" className="btn-sec" onClick={() => agregar(lineaVacia(r.id))}>+ {r.nombre}</button>
-              ))}
-            </div>
+            <details className="text-sm">
+              <summary className="w-fit cursor-pointer text-zinc-500 hover:text-zinc-900">+ Agregar un rubro vacío (para cargar a mano)</summary>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {rubrosLibres.map((r) => (
+                  <button key={r.id} type="button" className="btn-sec" onClick={() => agregar(lineaVacia(r.id))}>+ {r.nombre}</button>
+                ))}
+              </div>
+            </details>
           )}
 
           <fieldset disabled={congelado} className="card">

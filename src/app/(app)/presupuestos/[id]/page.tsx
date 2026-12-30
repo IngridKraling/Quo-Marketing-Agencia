@@ -10,7 +10,7 @@ import { costoLinea, costoReal, estaCongelado, lineaDesdeFila, numONull, paramsD
 import { AgregadosPresupuesto, AvisoAgregado } from "@/components/agregados-presupuesto";
 import type { Orden } from "@/lib/orden-publicidad";
 import { CambiarNombre } from "@/components/cambiar-nombre";
-import { catalogo, referenciasMedidas } from "@/lib/servicios/datos";
+import { catalogo, referenciasMedidas, historialLineas } from "@/lib/servicios/datos";
 import { fecha, hoy } from "@/lib/formato";
 import { AccionesPapelera } from "@/components/acciones-papelera";
 
@@ -25,11 +25,12 @@ export default function Page({ params }: PageProps<"/presupuestos/[id]">) {
 async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
-  const [{ data: p }, cat, { data: versiones }, referencias] = await Promise.all([
+  const [{ data: p }, cat, { data: versiones }, referencias, historial] = await Promise.all([
     supabase.from("presupuestos").select("*, presupuesto_lineas(*)").eq("id", id).maybeSingle(),
     catalogo(),
     supabase.from("presupuesto_versiones").select("id, version, aprobado_at, datos->totales, datos->estado").eq("presupuesto_id", id).order("version", { ascending: false }),
     referenciasMedidas(),
+    historialLineas(),
   ]);
   if (!p) notFound();
   const { data: autor } = p.created_by
@@ -158,6 +159,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
           estado: (v.estado as string | null) ?? "aprobado",
         }))}
         referencias={referencias}
+        historial={historial}
         hoy={hoy()}
         fechaCertificacion={p.fecha_certificacion}
         actualizado={p.updated_at}

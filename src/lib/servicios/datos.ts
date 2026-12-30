@@ -1,3 +1,4 @@
+import type { LineaHistorial } from "@/lib/propuesta";
 import "server-only";
 import type { ClaseMedio, MedioProveedor } from "@/lib/medios-proveedor";
 import { createClient } from "@/lib/supabase/server";
@@ -91,6 +92,45 @@ export async function referenciasMedidas(): Promise<Referencia[]> {
       codigo: p.codigo,
       estado: p.estado,
       fecha: p.fecha_elaboracion,
+    };
+  });
+}
+
+/** Líneas de los presupuestos anteriores (menos cancelados y eliminados), para proponer lo que suelen llevar. */
+export async function historialLineas(): Promise<LineaHistorial[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("presupuesto_lineas")
+    .select(
+      "rubro_id, concepto_id, concepto, observaciones, origen, proveedor, unidad, precio_unitario, cantidad, horas, dias, markup, markup_concepto, base, altura, cotizacion_total, presupuesto_id, presupuestos!inner(cliente_id, area_id, fecha_elaboracion, estado)",
+    )
+    .is("orden_publicidad", null)
+    .eq("presupuestada", true)
+    .neq("presupuestos.estado", "cancelado")
+    .is("presupuestos.eliminado_at", null);
+  return (data ?? []).map((l) => {
+    const p = l.presupuestos as unknown as { cliente_id: string | null; area_id: string | null; fecha_elaboracion: string | null };
+    return {
+      presupuestoId: l.presupuesto_id,
+      clienteId: p.cliente_id,
+      areaId: p.area_id,
+      fecha: p.fecha_elaboracion,
+      rubro_id: l.rubro_id,
+      concepto_id: l.concepto_id,
+      concepto: l.concepto,
+      observaciones: null,
+      origen: l.origen,
+      proveedor: l.proveedor,
+      unidad: l.unidad,
+      precio_unitario: numONull(l.precio_unitario),
+      cantidad: numONull(l.cantidad),
+      horas: numONull(l.horas),
+      dias: numONull(l.dias),
+      markup: numONull(l.markup),
+      markup_concepto: numONull(l.markup_concepto),
+      base: numONull(l.base),
+      altura: numONull(l.altura),
+      cotizacion_total: numONull(l.cotizacion_total),
     };
   });
 }
