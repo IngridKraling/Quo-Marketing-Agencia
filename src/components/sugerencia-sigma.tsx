@@ -121,17 +121,17 @@ export function SugerenciaFc({
     });
 
   return (
-    <div className="mt-1" ref={caja}>
+    <div className="relative" ref={caja}>
       <button
         type="button"
-        className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-blue-600 bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-quo-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-quo-600"
         onClick={() => setAbierto((v) => !v)}
         aria-expanded={abierto}
       >
         🔎 Buscar en Sigma{coinciden.size ? <span className="rounded-full bg-emerald-600 px-1.5 text-[10px] text-white">{coinciden.size} coincide</span> : null}
       </button>
       {abierto && (
-        <div className="relative z-20 mt-1 w-[30rem] max-w-[80vw] rounded-lg border border-zinc-300 bg-white p-2 text-xs shadow-lg">
+        <div className="absolute right-0 z-30 mt-1 w-[30rem] max-w-[80vw] rounded-lg border border-zinc-300 bg-white p-2 text-xs shadow-lg">
           <p className="mb-1.5 font-semibold text-zinc-800">Facturas de Sigma sin asociar a ningún presupuesto</p>
           <div className="mb-1.5 flex flex-wrap gap-1">
             {cliente && (
