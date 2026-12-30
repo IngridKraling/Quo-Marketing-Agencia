@@ -22,13 +22,44 @@ import { FormAccion } from "@/components/form-accion";
 import { createClient } from "@/lib/supabase/server";
 import { ordenarPorNombre } from "@/lib/opciones";
 
-export default function Page() {
+/** Pestañas: antes era una sola página larguísima. */
+const PESTANAS = [
+  { id: "general", titulo: "General" },
+  { id: "rubros", titulo: "Rubros, áreas y markup" },
+  { id: "personas", titulo: "Usuarios y responsables" },
+  { id: "sigma", titulo: "Cuentas de Sigma" },
+] as const;
+type Pestana = (typeof PESTANAS)[number]["id"];
+
+export default function Page({ searchParams }: PageProps<"/configuracion">) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <h1 className="text-xl font-semibold">Configuración</h1>
       <Suspense fallback={<p className="text-sm text-zinc-500">Cargando…</p>}>
-        <Contenido />
+        <ConPestana searchParams={searchParams} />
       </Suspense>
+    </div>
+  );
+}
+
+async function ConPestana({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const pedido = (await searchParams).tab;
+  const tab: Pestana = PESTANAS.some((x) => x.id === pedido) ? (pedido as Pestana) : "general";
+  return (
+    <div className="space-y-4">
+      <nav className="flex gap-1 overflow-x-auto border-b border-zinc-200" aria-label="Secciones de configuración">
+        {PESTANAS.map((x) => (
+          <Link
+            key={x.id}
+            href={`/configuracion?tab=${x.id}`}
+            aria-current={tab === x.id ? "page" : undefined}
+            className={`-mb-px whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium ${tab === x.id ? "border-quo-500 text-quo-600" : "border-transparent text-zinc-500 hover:text-zinc-900"}`}
+          >
+            {x.titulo}
+          </Link>
+        ))}
+      </nav>
+      <Contenido tab={tab} />
     </div>
   );
 }
@@ -37,7 +68,7 @@ const Activo = ({ valor }: { valor: boolean }) => (
   <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="activo" defaultChecked={valor} /> Activo</label>
 );
 
-async function Contenido() {
+async function Contenido({ tab }: { tab: Pestana }) {
   const supabase = await createClient();
   const [{ data: par }, { data: impuestos }, { data: rubros }, { data: areas }, { data: responsables }, { data: tramos }, { data: usuarios }, cuentas, provSigma] = await Promise.all([
     supabase.from("parametros").select("*").maybeSingle(),
@@ -66,6 +97,7 @@ async function Contenido() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
+      {tab === "general" && (
       <section className="card space-y-3 lg:col-span-2">
         <h2 className="font-medium">Conexión con Sigma</h2>
         {sigmaConectado ? (
@@ -79,7 +111,9 @@ async function Contenido() {
         )}
         {sigmaConectado && <ProbarSigma />}
       </section>
+      )}
 
+      {tab === "general" && (
       <section className="card space-y-3">
         <h2 className="font-medium">Parámetros</h2>
         <FormAccion action={guardarParametros} boton="Guardar parámetros" className="grid gap-3 sm:grid-cols-2">
@@ -94,11 +128,13 @@ async function Contenido() {
           </label>
         </FormAccion>
       </section>
+      )}
 
+      {tab === "general" && (
       <section className="card space-y-3">
         <div>
           <h2 className="font-medium">Impuestos sobre la venta</h2>
-          <p className="text-sm text-zinc-500">Se suman los activos y se descuentan de la venta para calcular la contribución.</p>
+          <AyudaLinea texto="Se suman los activos y se descuentan de la venta para calcular la contribución." />
         </div>
         {impuestos?.map((i) => (
           <FormAccion key={i.id} action={guardarImpuesto} boton="Guardar" variante="sec" className="flex flex-wrap items-center gap-2">
@@ -113,15 +149,13 @@ async function Contenido() {
           <input name="porcentaje" type="number" step="any" min="0" placeholder="%" required className="input w-20" />
         </FormAccion>
       </section>
+      )}
 
+      {tab === "rubros" && (
       <section className="card space-y-3">
         <div>
           <h2 className="font-medium">Rubros</h2>
-          <p className="text-sm text-zinc-500">
-            <b>Sin cotizar</b>: avisa si el rubro queda en 0 (logística, viáticos…). <b>Revisar si se usa</b>: avisa si tiene costo (ej. Otros).
-            El <b>área</b> define en qué presupuestos aparece; “Común” aparece en todos. <b>Cómo se cotiza</b> define las columnas: por medida
-            (Trade, base × altura y $/m²), por mes (Vía pública), por salidas (Plan de medios) o por unidad (Merchandising, con comparación por proveedor).
-          </p>
+          <AyudaLinea texto="Sin cotizar: avisa si el rubro queda en 0 (logística, viáticos…). Revisar si se usa: avisa si tiene costo (ej. Otros). El área define en qué presupuestos aparece; “Común” aparece en todos. Cómo se cotiza define las columnas: por medida (Trade, base × altura y $/m²), por mes (Vía pública), por salidas (Plan de medios) o por unidad (Merchandising, con comparación por proveedor)." />
         </div>
         {rubros?.map((r) => (
           <FormAccion key={r.id} action={guardarRubro} boton="Guardar" variante="sec" className="flex flex-wrap items-center gap-2">
@@ -146,7 +180,9 @@ async function Contenido() {
           {areaSelect(null)}
         </FormAccion>
       </section>
+      )}
 
+      {tab === "rubros" && (
       <section className="card space-y-3">
         <div>
           <h2 className="font-medium">Áreas</h2>
@@ -172,15 +208,13 @@ async function Contenido() {
           <input name="orden" type="number" defaultValue={50} className="input w-16" aria-label="Orden" />
         </FormAccion>
       </section>
+      )}
 
+      {tab === "rubros" && (
       <section className="card space-y-3 lg:col-span-2">
         <div>
           <h2 className="font-medium">Markup por tramo</h2>
-          <p className="text-sm text-zinc-500">
-            En las áreas con tramos, el markup de cada línea sale del <b>costo total</b> del presupuesto. “Hasta” incluye el monto; el
-            tramo sin tope es para todo lo que supere el último. Si una línea tiene markup cargado a mano, ese manda. Un área sin tramos usa el
-            markup de cada concepto.
-          </p>
+          <AyudaLinea texto="En las áreas con tramos, el markup de cada línea sale del costo total del presupuesto. “Hasta” incluye el monto; el tramo sin tope es para todo lo que supere el último. Si una línea tiene markup cargado a mano, ese manda. Un área sin tramos usa el markup de cada concepto." />
         </div>
         <div className="grid gap-4 md:grid-cols-2">
           {areas?.map((a) => {
@@ -220,7 +254,9 @@ async function Contenido() {
           })}
         </div>
       </section>
+      )}
 
+      {tab === "personas" && (
       <section className="card space-y-3 lg:col-span-2">
         <div>
           <h2 className="font-medium">Responsables</h2>
@@ -239,13 +275,13 @@ async function Contenido() {
           <input name="nombre" placeholder="Responsable nuevo" required className="input w-52" />
         </FormAccion>
       </section>
+      )}
 
+      {tab === "personas" && (
       <section className="card space-y-3 lg:col-span-2">
         <div>
           <h2 className="font-medium">Usuarios</h2>
-          <p className="text-sm text-zinc-500">
-            Las personas que entran a la app. El nombre aparece como “Elaboró” en cada presupuesto; si queda vacío, se muestra el email.
-          </p>
+          <AyudaLinea texto="Las personas que entran a la app. El nombre aparece como “Elaboró” en cada presupuesto; si queda vacío, se muestra el email." />
         </div>
         <div className="grid gap-2 md:grid-cols-2">
           {usuarios?.map((u) => (
@@ -276,14 +312,13 @@ async function Contenido() {
           )}
         </div>
       </section>
+      )}
 
+      {tab === "sigma" && (
       <section className="card space-y-3 lg:col-span-2">
         <div>
           <h2 className="font-medium">Cuentas y proveedores de Sigma (para Compras)</h2>
-          <p className="text-sm text-zinc-500">
-            Los que aparecen en los desplegables de Compras. Se traen de Sigma: las cuentas que usaron en facturas de proveedores del último año y los
-            proveedores de los últimos 2 años (van al Catálogo; los cargados a mano con el mismo nombre se unen solos). Traerlos de nuevo actualiza los nombres y suma los nuevos (no borra nada ni cambia las áreas).
-          </p>
+          <AyudaLinea texto="Los que aparecen en los desplegables de Compras. Se traen de Sigma: las cuentas que usaron en facturas de proveedores del último año y los proveedores de los últimos 2 años (van al Catálogo; los cargados a mano con el mismo nombre se unen solos). Traerlos de nuevo actualiza los nombres y suma los nuevos (no borra nada ni cambia las áreas)." />
         </div>
         {cuentas.error ? (
           <p className="text-sm text-zinc-500">Falta correr el SQL de Compras en Supabase.</p>
@@ -300,13 +335,16 @@ async function Contenido() {
           </>
         )}
       </section>
+      )}
 
+      {tab === "sigma" && (
       <section className="card space-y-1 lg:col-span-2">
         <h2 className="font-medium">Proveedores</h2>
         <p className="text-sm text-zinc-500">
           Están en <Link className="underline" href="/catalogo?tab=proveedores">Catálogo › Proveedores</Link>.
         </p>
       </section>
+      )}
     </div>
   );
 }
