@@ -1,6 +1,7 @@
 "use client";
 
 import { SelectorBuscable } from "@/components/selector-buscable";
+import { Ayuda } from "@/components/ayuda";
 import { colorDeArea } from "@/lib/colores-area";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -150,7 +151,7 @@ export function PanelVista({
             </div>
           </label>
           <div className="text-xs text-zinc-500">
-            Contar ventas por
+            <span className="inline-flex items-center gap-1">Contar ventas por <Ayuda texto={b.explicacion} /></span>
             <div className="mt-1 flex overflow-hidden rounded-md border border-zinc-300" role="group" aria-label="Contar ventas por">
               {(Object.keys(BASES) as Base[]).map((k) => (
                 <button
@@ -171,9 +172,8 @@ export function PanelVista({
           </label>
         </div>
       </div>
-      <p className="-mt-2 text-xs text-zinc-500">{b.explicacion}</p>
 
-      <nav className="flex flex-wrap gap-1 border-b border-zinc-200" role="tablist" aria-label="Área">
+      <nav className="flex flex-wrap gap-1.5" role="tablist" aria-label="Área">
         {[{ id: "", nombre: "Todas las áreas" }, ...areasUsadas].map((a) => (
           <button
             key={a.id}
@@ -181,8 +181,9 @@ export function PanelVista({
             role="tab"
             aria-selected={area === a.id}
             onClick={() => setArea(a.id)}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm ${area === a.id ? "border-zinc-900 font-semibold text-zinc-900" : "border-transparent text-zinc-500 hover:text-zinc-900"}`}
+            className={`flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm ${area === a.id ? "border-quo-500 bg-quo-500 font-semibold text-white" : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-400 hover:text-zinc-900"}`}
           >
+            {a.id && <span className="inline-block size-2 rounded-full ring-1 ring-white/70" style={{ background: colorDe(areas, a.id) }} aria-hidden />}
             {a.nombre}
           </button>
         ))}
@@ -193,42 +194,55 @@ export function PanelVista({
       <Rentabilidad panel={panel} mes={mes} gastos={conGastos ? gastosMes : null} agencia={area !== "" && area === agenciaId} />
 
       {!area && tarjetasArea.length > 1 && (
-        <section>
-          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Panel por área · {nombreMes(mes)}</h2>
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {tarjetasArea.map(({ a, panel: pa }) => {
-              // Sin movimiento: en gris y sin porcentajes.
-              const cero = !pa.venta && !pa.aFacturar && !pa.aCobrar && !pa.sinRespuesta && !pa.tasa.total && !(a.id === agenciaId && gastosDelMes(gastos, mes));
-              const pct = (n: number | null) => (cero || n == null ? "—" : porcentaje(n));
-              return (
-              <div key={a.id} className={`card ${cero ? "text-zinc-400" : ""}`}>
-                <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="flex items-center gap-2 font-semibold"><span className="inline-block size-2.5 rounded-sm" style={{ background: colorDe(areas, a.id) }} aria-hidden />{a.nombre}</h3>
-                  <button type="button" className="text-xs text-zinc-500 underline hover:text-zinc-900" onClick={() => { setArea(a.id); scrollTo(0, 0); }}>
-                    Ver panel →
-                  </button>
-                </div>
-                <p className="mt-1 text-xs text-zinc-500">{b.titulo} en el mes</p>
-                <p className="text-2xl font-bold tabular-nums">{pesos(pa.venta)}</p>
-                {anterior && <p className="text-xs text-zinc-500"><VsAnterior actual={pa.venta} anterior={anterior.porArea.get(a.id) ?? 0} mes={mesAnt} /></p>}
-                <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm">
-                  <dt className="text-zinc-500">Pendiente de facturar</dt><dd className="text-right font-medium tabular-nums">{pesos(pa.aFacturar)}</dd>
-                  <dt className="text-zinc-500">Sin cobrar</dt><dd className="text-right font-medium tabular-nums">{pesos(pa.aCobrar)}</dd>
-                  <dt className="text-zinc-500">Enviados sin respuesta</dt>
-                  <dd className={`text-right font-medium tabular-nums ${pa.sinRespuesta ? "text-red-700" : ""}`}>{pa.sinRespuesta}</dd>
-                  <dt className="text-zinc-500">Tasa de aprobación</dt><dd className="text-right font-medium tabular-nums">{pct(pa.tasa.pct)}</dd>
-                  <dt className="text-zinc-500">Costo real</dt><dd className="text-right font-medium tabular-nums">{!pa.venta ? "—" : pesos(pa.costoReal)}</dd>
-                  <dt className="text-zinc-500">Contribución</dt><dd className={`text-right font-semibold tabular-nums ${!pa.venta ? "" : pa.contribucionReal < 0 || (pa.margenRealPct ?? 0) < MARGEN_BAJO * 100 ? "text-red-700" : "text-green-700"}`}>{!pa.venta ? "—" : pesos(pa.contribucionReal)}</dd>
-                  {a.id === agenciaId && !cliente && (
-                    <><dt className="text-zinc-500">Gastos generales</dt><dd className="text-right font-medium tabular-nums">{pesos(gastosDelMes(gastos, mes))}</dd></>
-                  )}
-                  <dt className="text-zinc-500">Margen presupuestado</dt><dd className="text-right font-medium tabular-nums">{pct(pa.margenPct)}</dd>
-                  <dt className="text-zinc-500">Margen real</dt><dd className={`text-right font-semibold tabular-nums ${cero || pa.margenRealPct == null || !pa.venta ? "" : pa.margenRealPct < MARGEN_BAJO * 100 ? "text-red-700" : "text-green-700"}`}>{pct(pa.margenRealPct)}</dd>
-                </dl>
-              </div>
-              );
-            })}
-          </div>
+        <section className="card overflow-x-auto">
+          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Por área · {nombreMes(mes)}</h2>
+          <table className="w-full">
+            <thead>
+              <tr>
+                <th className="th">Área</th>
+                <th className="th text-right">{b.titulo}</th>
+                <th className="th text-right">Por facturar</th>
+                <th className="th text-right">Sin cobrar</th>
+                <th className="th text-right">Sin respuesta</th>
+                <th className="th text-right">Contribución</th>
+                <th className="th text-right">Margen real</th>
+                <th className="th" />
+              </tr>
+            </thead>
+            <tbody>
+              {tarjetasArea.map(({ a, panel: pa }) => {
+                const gastosA = a.id === agenciaId && !cliente ? gastosDelMes(gastos, mes) : 0;
+                const cero = !pa.venta && !pa.aFacturar && !pa.aCobrar && !pa.sinRespuesta && !gastosA;
+                const bajo = !!pa.venta && (pa.contribucionReal < 0 || (pa.margenRealPct ?? 0) < MARGEN_BAJO * 100);
+                const monto = (n: number) => (n ? pesos(n) : "—");
+                return (
+                  <tr key={a.id} className={cero ? "text-zinc-400" : ""}>
+                    <td className="td">
+                      <button type="button" className="flex items-center gap-2 font-semibold hover:underline" onClick={() => { setArea(a.id); scrollTo(0, 0); }}>
+                        <span className="inline-block size-2.5 rounded-full" style={{ background: colorDe(areas, a.id) }} aria-hidden />
+                        {a.nombre}
+                      </button>
+                    </td>
+                    <td className="td whitespace-nowrap text-right font-semibold tabular-nums">
+                      {monto(pa.venta)}
+                      {anterior && <div className="text-xs font-normal text-zinc-500"><VsAnterior actual={pa.venta} anterior={anterior.porArea.get(a.id) ?? 0} mes={mesAnt} /></div>}
+                    </td>
+                    <td className="td whitespace-nowrap text-right tabular-nums">{monto(pa.aFacturar)}</td>
+                    <td className="td whitespace-nowrap text-right tabular-nums">{monto(pa.aCobrar)}</td>
+                    <td className={`td text-right tabular-nums ${pa.sinRespuesta ? "font-semibold text-red-700" : ""}`}>{pa.sinRespuesta || "—"}</td>
+                    <td className={`td whitespace-nowrap text-right tabular-nums ${bajo ? "text-red-700" : pa.venta ? "text-green-700" : ""}`}>
+                      {pa.venta ? pesos(pa.contribucionReal) : "—"}
+                      {gastosA > 0 && <div className="text-xs text-zinc-500">gastos {pesos(gastosA)}</div>}
+                    </td>
+                    <td className={`td text-right font-semibold tabular-nums ${bajo ? "text-red-700" : pa.venta ? "text-green-700" : ""}`}>{pa.venta ? porcentaje(pa.margenRealPct) : "—"}</td>
+                    <td className="td text-right">
+                      <button type="button" className="text-xs text-quo-600 hover:underline" onClick={() => { setArea(a.id); scrollTo(0, 0); }}>Ver →</button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </section>
       )}
 
@@ -316,7 +330,16 @@ export function PanelVista({
 
       <PorPresupuesto panel={panel} mes={mes} />
 
-      <Nivel2 d={panel2} mes={mes} />
+      <details className="group">
+        <summary className="card flex cursor-pointer list-none items-center gap-2 py-3 text-sm hover:bg-zinc-50">
+          <span className="transition-transform group-open:rotate-90">▸</span>
+          <b>Más análisis</b>
+          <span className="text-zinc-500">tiempos · ranking de clientes · embudo · margen por rubro · proveedores</span>
+        </summary>
+        <div className="mt-4">
+          <Nivel2 d={panel2} mes={mes} />
+        </div>
+      </details>
     </div>
   );
 }
@@ -544,6 +567,8 @@ function Numeros({ panel, anterior, titulo, mes, base, filtros }: { panel: Panel
 
 function Enviados({ panel }: { panel: Panel }) {
   const router = useRouter();
+  // Sin enviados pendientes no ocupa lugar (la tarjeta de arriba ya dice "Ninguno").
+  if (!panel.enviados.length) return null;
   return (
     <section className="card overflow-x-auto">
       <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Enviados esperando respuesta</h2>
