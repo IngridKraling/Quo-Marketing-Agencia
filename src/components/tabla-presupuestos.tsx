@@ -1,5 +1,7 @@
 "use client";
 
+import { Ayuda } from "@/components/ayuda";
+
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -43,6 +45,8 @@ export type FilaPresupuesto = {
   /** Trade: fecha de certificación (se muestra en la columna Evento). */
   fechaCertificacion: string | null;
   costo: number;
+  /** Contribución / venta en % (igual que el Resumen del presupuesto). */
+  margenPct: number | null;
   venta: number;
   costoReal: number | null;
   /** Según Facturación: null si no está aprobado. */
@@ -98,8 +102,8 @@ function valorOrden(f: FilaPresupuesto, col: Columna): string | number | null {
   }
 }
 
-/** Margen presupuestado (venta − costo) / venta, en %. */
-const margenDe = (f: FilaPresupuesto) => (f.venta > 0 ? ((f.venta - f.costo) / f.venta) * 100 : null);
+/** Margen presupuestado: contribución (venta − costo − impuestos) / venta, en %. */
+const margenDe = (f: FilaPresupuesto) => f.margenPct;
 
 /** Pestañas de arriba: agrupan por estado. */
 const PESTANAS = [
@@ -330,7 +334,7 @@ export function TablaPresupuestos({
         {desplegable("responsable", "Responsable", opciones.responsable)}
         {f.estado && desplegable("estado", "Estado", opciones.estado, (e) => ETIQUETA_ESTADO[e as Estado])}
         {f.ejecucion && desplegable("ejecucion", "Ejecución", opciones.ejecucion, (e) => ETIQUETA_EJECUCION[e as (typeof ETAPAS_EJECUCION)[number]])}
-        <details className="relative">
+        <details className="relative" data-desplegable>
           <summary className={`input flex w-auto cursor-pointer list-none items-center gap-1 text-sm [&::-webkit-details-marker]:hidden ${conFechas ? "border-quo-500 text-quo-600" : "text-zinc-500"}`}>
             📅 Fechas{conFechas ? " (filtradas)" : ""} ▾
           </summary>
@@ -367,6 +371,7 @@ export function TablaPresupuestos({
                 <th key={col} className={`th py-1.5 text-[11px] ${clase ?? ""}`} aria-sort={orden?.col === col ? (orden.asc ? "ascending" : "descending") : undefined}>
                   <button type="button" className="inline-flex items-center gap-1 uppercase hover:text-zinc-900" onClick={() => ordenarPor(col, numero)} title="Ordenar">
                     {titulo}
+                    {col === "margen" && <Ayuda texto="Margen: lo que le queda a la agencia (venta − costo − impuestos) sobre la venta, igual que en el Resumen del presupuesto. No es el markup: el markup es por cuánto se multiplica el costo (ej. 1,4)." />}
                     {orden?.col === col && <span className="text-zinc-900">{orden.asc ? "▲" : "▼"}</span>}
                   </button>
                 </th>
@@ -485,10 +490,10 @@ export function TablaPresupuestos({
                         {p.facturacion && p.facturacion !== "facturado" && (
                           <Link
                             href={`/facturacion?mostrar=pendiente&cliente=${encodeURIComponent(p.cliente ?? "")}`}
-                            className="text-xs"
+                            className="whitespace-nowrap text-[11px] text-quo-600 hover:underline"
                             title={p.facturacion === "parcial" ? "Facturado en parte: ir a Facturación" : "Pendiente de facturar: ir a Facturación"}
                           >
-                            💲
+                            facturar →
                           </Link>
                         )}
                       </span>

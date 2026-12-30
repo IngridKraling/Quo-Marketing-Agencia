@@ -75,6 +75,7 @@ async function Listado() {
       costosCerrados: costosCerrados.has(p.id),
       fechaCertificacion: p.fecha_certificacion,
       costo: r.costo,
+      margenPct: r.venta > 0 ? r.margenPct : null,
       venta: r.venta,
       costoReal: reales.length ? reales.reduce((s, x) => s + x, 0) : null,
       // Cancelado o rechazado: no está pendiente de facturar.
