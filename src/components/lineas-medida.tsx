@@ -210,7 +210,7 @@ export function TablaMedidas({
   return (
     // Anchos fijos para los números; concepto y observaciones se reparten el resto: entra sin barra al costado.
     // Los m² van debajo del costo por m² y la venta unitaria debajo de la total.
-    <table className={`w-full table-fixed ${conMedidas ? "min-w-[1040px]" : "min-w-[900px]"}`}>
+    <table className={`tabla-liviana w-full table-fixed ${conMedidas ? "min-w-[1040px]" : "min-w-[900px]"}`}>
       <thead>
         <tr>
           {/* Quitar y arrastrar: solo si se puede editar (aprobado no deja el hueco en blanco). */}
