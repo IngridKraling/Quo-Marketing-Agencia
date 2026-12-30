@@ -11,8 +11,8 @@ export default function Page() {
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">Presupuestos</h1>
         <div className="flex items-center gap-4">
-          <Link href="/papelera" className="text-sm text-zinc-500 underline hover:text-zinc-900">Papelera</Link>
-          <Link href="/presupuestos/nuevo" className="btn">Nuevo presupuesto</Link>
+          <Link href="/papelera" className="text-sm text-zinc-500 hover:text-zinc-900">🗑 Papelera</Link>
+          <Link href="/presupuestos/nuevo" className="btn">+ Nuevo presupuesto</Link>
         </div>
       </div>
       <Suspense fallback={<p className="text-sm text-zinc-500">Cargando…</p>}>

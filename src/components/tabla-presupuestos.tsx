@@ -1,6 +1,5 @@
 "use client";
 
-import { EtiquetaArea } from "@/components/etiqueta-area";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -21,7 +20,7 @@ import {
   opcionesComerciales,
   type Estado,
 } from "@/lib/presupuesto-calc";
-import { DIAS_SIN_RESPUESTA, diasEntre, fecha, hoy, pesos, PRIMER_DIA, textoDias } from "@/lib/formato";
+import { DIAS_SIN_RESPUESTA, diasEntre, fecha, hoy, pesos, PRIMER_DIA } from "@/lib/formato";
 import { alfabetico } from "@/lib/opciones";
 
 export type FilaPresupuesto = {
@@ -64,26 +63,7 @@ function conAgregadosDebajo(lista: FilaPresupuesto[]) {
 
 type Columna =
   | "codigo" | "cliente" | "titulo" | "responsable" | "area" | "fechaElaboracion" | "fechaEvento"
-  | "estado" | "ejecucion" | "costo" | "venta" | "costoReal";
-
-const COLUMNAS: { col: Columna; titulo: string; numero?: boolean }[] = [
-  { col: "codigo", titulo: "ID" },
-  { col: "cliente", titulo: "Cliente / marca" },
-  { col: "titulo", titulo: "Proyecto" },
-  { col: "responsable", titulo: "Responsable" },
-  { col: "area", titulo: "Área" },
-  { col: "fechaElaboracion", titulo: "Elaboración" },
-  { col: "fechaEvento", titulo: "Evento" },
-  { col: "estado", titulo: "Estado" },
-  { col: "ejecucion", titulo: "Ejecución" },
-  { col: "costo", titulo: "Costo", numero: true },
-  { col: "venta", titulo: "Venta", numero: true },
-  { col: "costoReal", titulo: "Costo real", numero: true },
-];
-
-/** Columnas que se muestran dentro de otra (el área debajo del proyecto, el evento debajo de la elaboración). */
-const JUNTO_A: Partial<Record<Columna, Columna>> = { area: "titulo", fechaEvento: "fechaElaboracion", costoReal: "costo" };
-const COLUMNAS_VISIBLES = COLUMNAS.filter(({ col }) => !JUNTO_A[col]).length;
+  | "estado" | "ejecucion" | "costo" | "venta" | "costoReal" | "margen";
 
 const FACTURACION_TEXTO = { pendiente: "Pendiente", parcial: "Facturado en parte", facturado: "Facturado" } as const;
 /** Columnas del Excel: lo mismo que la tabla, con cliente y marca separados y las fechas de envío y certificación. */
@@ -112,10 +92,40 @@ function valorOrden(f: FilaPresupuesto, col: Columna): string | number | null {
   switch (col) {
     case "fechaEvento": return f.fechaEvento ?? f.fechaCertificacion;
     case "estado": return ESTADOS_COMERCIALES.indexOf(estadoComercial(f.estado));
+    case "margen": return margenDe(f);
     case "ejecucion": return estaCongelado(f.estado) ? ETAPAS_EJECUCION.indexOf(f.estado as (typeof ETAPAS_EJECUCION)[number]) : null;
     default: return f[col];
   }
 }
+
+/** Margen presupuestado (venta − costo) / venta, en %. */
+const margenDe = (f: FilaPresupuesto) => (f.venta > 0 ? ((f.venta - f.costo) / f.venta) * 100 : null);
+
+/** Pestañas de arriba: agrupan por estado. */
+const PESTANAS = [
+  { id: "activos", titulo: "En curso", ayuda: "Todo lo que no está facturado, rechazado ni cancelado" },
+  { id: "borrador", titulo: "Borradores" },
+  { id: "enviado", titulo: "Enviados" },
+  { id: "aprobados", titulo: "Aprobados" },
+  { id: "facturado", titulo: "Facturados" },
+  { id: "todos", titulo: "Todos" },
+] as const;
+type Pestana = (typeof PESTANAS)[number]["id"];
+function enPestana(e: Estado, t: Pestana) {
+  switch (t) {
+    case "activos": return !["facturado", "rechazado", "cancelado"].includes(e);
+    case "borrador": return e === "borrador";
+    case "enviado": return e === "enviado";
+    case "aprobados": return e === "aprobado" || e === "en_ejecucion" || e === "finalizado";
+    case "facturado": return e === "facturado";
+    default: return true;
+  }
+}
+/** Iniciales del responsable: "BIANCA" → "BI", "Ana Paz" → "AP". */
+const iniciales = (n: string) => {
+  const p = n.trim().split(/\s+/);
+  return (p.length > 1 ? p[0][0] + p[1][0] : n.trim().slice(0, 2)).toUpperCase();
+};
 
 const FILTROS_VACIOS = {
   texto: "",
@@ -152,12 +162,23 @@ export function TablaPresupuestos({
     ...FILTROS_VACIOS,
     ...Object.fromEntries((["estado", "area", "cliente", "marca", "responsable", "eventoDesde", "eventoHasta"] as const).map((k) => [k, params.get(k) ?? ""])),
   });
-  const [f, setF] = useState<Filtros>(desdeUrl);
+  const tabDeUrl = (): Pestana => {
+    const e = params.get("estado");
+    return e === "enviado" || e === "borrador" || e === "facturado" ? e : e === "aprobado" ? "aprobados" : e ? "todos" : "activos";
+  };
+  const [tab, setTab] = useState<Pestana>(tabDeUrl);
+  const [f, setF] = useState<Filtros>(() => {
+    const d = desdeUrl();
+    // Los estados que tienen pestaña se ven con la pestaña, no como filtro.
+    return ["enviado", "borrador", "facturado", "aprobado"].includes(d.estado) ? { ...d, estado: "" } : d;
+  });
   // Si se vuelve a entrar con otros filtros en la URL (la pantalla queda en memoria), se aplican.
   const [url, setUrl] = useState(params.toString());
   if (url !== params.toString()) {
     setUrl(params.toString());
-    setF(desdeUrl());
+    const d = desdeUrl();
+    setTab(tabDeUrl());
+    setF(["enviado", "borrador", "facturado", "aprobado"].includes(d.estado) ? { ...d, estado: "" } : d);
   }
   // Estado cambiado desde la lista: se muestra al instante mientras se guarda.
   const [estados, setEstados] = useState<Record<string, Estado>>({});
@@ -210,10 +231,9 @@ export function TablaPresupuestos({
     [filas, f.cliente],
   );
 
-  const visibles = useMemo(() => {
+  const pasa = (x: FilaPresupuesto) => {
     const texto = normalizar(f.texto.trim());
-    const filtradas = filas.filter(
-      (x) =>
+    return (
         (!texto || normalizar([x.codigo, x.titulo, x.cliente, x.marca].filter(Boolean).join(" ")).includes(texto)) &&
         (!f.cliente || x.cliente === f.cliente) &&
         (!f.marca || x.marca === f.marca) &&
@@ -222,8 +242,12 @@ export function TablaPresupuestos({
         (!f.ejecucion || x.estado === f.ejecucion) &&
         (!f.responsable || x.responsable === f.responsable) &&
         enRango(x.fechaElaboracion, f.elaboracionDesde, f.elaboracionHasta) &&
-        enRango(x.fechaEvento ?? x.fechaCertificacion, f.eventoDesde, f.eventoHasta),
+        enRango(x.fechaEvento ?? x.fechaCertificacion, f.eventoDesde, f.eventoHasta)
     );
+  };
+  const cuenta = (t: Pestana) => filas.filter((x) => pasa(x) && enPestana(estados[x.id] ?? x.estado, t)).length;
+  const visibles = useMemo(() => {
+    const filtradas = filas.filter((x) => pasa(x) && enPestana(x.estado, tab));
     if (!orden) return conAgregadosDebajo(filtradas);
     return conAgregadosDebajo([...filtradas].sort((a, b) => {
       const va = valorOrden(a, orden.col);
@@ -236,10 +260,10 @@ export function TablaPresupuestos({
             alfabetico(String(va), String(vb)) || (orden.col === "cliente" ? alfabetico(a.marca ?? "", b.marca ?? "") : 0);
       return orden.asc ? c : -c;
     }));
-  }, [filas, f, orden]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pasa depende de f
+  }, [filas, f, orden, tab]);
 
   const hayFiltros = Object.values(f).some(Boolean);
-  const totalCosto = visibles.reduce((s, x) => s + x.costo, 0);
   const totalVenta = visibles.reduce((s, x) => s + x.venta, 0);
 
   // Primer clic: montos y fechas de mayor a menor, textos de A a Z. Segundo clic: al revés.
@@ -250,12 +274,9 @@ export function TablaPresupuestos({
 
   // Funciones (no componentes) para que los inputs no se vuelvan a montar y pierdan el foco al escribir.
   const desplegable = (k: keyof Filtros, etiqueta: string, valores: readonly string[], mostrar = (v: string) => v) => (
-    <label key={k} className="text-xs text-zinc-500">
-      {etiqueta}
-      <div className="mt-1 w-44 text-sm text-zinc-900">
-        <SelectorBuscable etiqueta={etiqueta} ordenar={k !== "estado" && k !== "ejecucion"} valor={f[k]} opciones={[{ valor: "", texto: "Todos" }, ...valores.map((v) => ({ valor: v, texto: mostrar(v) }))]} onCambio={(v) => set(k, v ?? "")} />
-      </div>
-    </label>
+    <div key={k} className="w-40 text-sm text-zinc-900">
+      <SelectorBuscable etiqueta={etiqueta} placeholder={etiqueta} ordenar={k !== "estado" && k !== "ejecucion"} valor={f[k] || null} opciones={[{ valor: "", texto: `${etiqueta}: todos` }, ...valores.map((v) => ({ valor: v, texto: mostrar(v) }))]} onCambio={(v) => set(k, v ?? "")} />
+    </div>
   );
 
   const rango = (etiqueta: string, desde: keyof Filtros, hasta: keyof Filtros) => (
@@ -268,36 +289,59 @@ export function TablaPresupuestos({
       </div>
     </div>
   );
+  const conFechas = !!(f.elaboracionDesde || f.elaboracionHasta || f.eventoDesde || f.eventoHasta);
+  const titulos: { col: Columna; titulo: string; numero?: boolean; clase?: string }[] = [
+    { col: "titulo", titulo: "Proyecto" },
+    { col: "cliente", titulo: "Cliente" },
+    { col: "responsable", titulo: "Resp." },
+    { col: "fechaElaboracion", titulo: "Fecha" },
+    { col: "estado", titulo: "Estado" },
+    { col: "ejecucion", titulo: "Ejecución" },
+    { col: "venta", titulo: "Venta", numero: true, clase: "text-right" },
+    { col: "margen", titulo: "Margen", numero: true, clase: "text-right" },
+  ];
+  const celda = "td py-1.5 whitespace-nowrap";
+  const pill = "cursor-pointer appearance-none rounded-full border px-2.5 py-0.5 text-xs font-semibold";
 
   return (
     <div className="space-y-3">
       <VolverAlPanel />
-      <div className="card flex flex-wrap items-end gap-3">
-        <label className="text-xs text-zinc-500">
-          Buscar
-          <input className="input mt-1 block w-56" placeholder="ID, proyecto, cliente o marca" value={f.texto} onChange={(e) => set("texto", e.target.value)} />
-        </label>
-        {desplegable("cliente", "Cliente", opciones.cliente)}
-        {desplegable("marca", "Marca", opciones.marca)}
-        {desplegable("area", "Área", opciones.area)}
-        {desplegable("estado", "Estado", opciones.estado, (e) => ETIQUETA_ESTADO[e as Estado])}
-        {desplegable("ejecucion", "Ejecución", opciones.ejecucion, (e) => ETIQUETA_EJECUCION[e as (typeof ETAPAS_EJECUCION)[number]])}
-        {desplegable("responsable", "Responsable", opciones.responsable)}
-        {rango("Elaboración", "elaboracionDesde", "elaboracionHasta")}
-        {rango("Evento / certificación", "eventoDesde", "eventoHasta")}
-        {hayFiltros && <button type="button" className="btn-sec" onClick={() => setF(FILTROS_VACIOS)}>Limpiar filtros</button>}
-      </div>
+      <nav className="flex gap-1 overflow-x-auto border-b border-zinc-200" aria-label="Qué presupuestos ver">
+        {PESTANAS.map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            onClick={() => setTab(x.id)}
+            title={"ayuda" in x ? x.ayuda : undefined}
+            aria-current={tab === x.id ? "page" : undefined}
+            className={`-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2 text-sm font-medium ${tab === x.id ? "border-quo-500 text-quo-600" : "border-transparent text-zinc-500 hover:text-zinc-900"}`}
+          >
+            {x.titulo}
+            <span className={`rounded-full px-1.5 text-[11px] ${tab === x.id ? "bg-quo-50 text-quo-600" : "bg-zinc-100 text-zinc-500"}`}>{cuenta(x.id)}</span>
+          </button>
+        ))}
+      </nav>
 
-      {aviso && (
-        <p className={`rounded-md px-3 py-2 text-sm ${aviso.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`} role="status">
-          {aviso.texto}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-zinc-500">
-          {visibles.length === filas.length ? `${filas.length} presupuestos` : `${visibles.length} de ${filas.length} presupuestos`}
-          {" · "}Clic en el título de una columna para ordenar.
-        </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <input className="input w-64" placeholder="🔍 Buscar ID, proyecto, cliente o marca" aria-label="Buscar" value={f.texto} onChange={(e) => set("texto", e.target.value)} />
+        {desplegable("cliente", "Cliente", opciones.cliente)}
+        {f.cliente && opciones.marca.length > 1 && desplegable("marca", "Marca", opciones.marca)}
+        {desplegable("area", "Área", opciones.area)}
+        {desplegable("responsable", "Responsable", opciones.responsable)}
+        {f.estado && desplegable("estado", "Estado", opciones.estado, (e) => ETIQUETA_ESTADO[e as Estado])}
+        {f.ejecucion && desplegable("ejecucion", "Ejecución", opciones.ejecucion, (e) => ETIQUETA_EJECUCION[e as (typeof ETAPAS_EJECUCION)[number]])}
+        <details className="relative">
+          <summary className={`input flex w-auto cursor-pointer list-none items-center gap-1 text-sm [&::-webkit-details-marker]:hidden ${conFechas ? "border-quo-500 text-quo-600" : "text-zinc-500"}`}>
+            📅 Fechas{conFechas ? " (filtradas)" : ""} ▾
+          </summary>
+          <div className="absolute left-0 z-30 mt-1 space-y-3 rounded-lg border border-zinc-200 bg-white p-3 shadow-lg">
+            {rango("Elaboración", "elaboracionDesde", "elaboracionHasta")}
+            {rango("Evento / certificación", "eventoDesde", "eventoHasta")}
+          </div>
+        </details>
+        {hayFiltros && <button type="button" className="text-xs text-zinc-500 underline hover:text-zinc-900" onClick={() => setF(FILTROS_VACIOS)}>Limpiar filtros</button>}
+        {orden && <button type="button" className="text-xs text-zinc-500 underline hover:text-zinc-900" onClick={() => setOrden(null)}>Volver al orden por ID</button>}
+        <span className="flex-1" />
         <button
           type="button"
           className="btn-sec"
@@ -305,33 +349,28 @@ export function TablaPresupuestos({
           title="Baja a Excel los presupuestos que se ven, con los filtros y el orden elegidos"
           onClick={() => descargarXlsx(`presupuestos-${hoy()}`, "Presupuestos", COLUMNAS_EXCEL, visibles.map((x) => ({ ...x, estado: estados[x.id] ?? x.estado })))}
         >
-          Descargar Excel
+          ⬇ Excel
         </button>
       </div>
 
-      <div className="card overflow-x-auto p-0">
-        {/* Para que entre sin barra al costado: el área va debajo del proyecto y las dos fechas en una columna. */}
-        <table className="w-full min-w-[1000px]">
-          <thead>
+      {aviso && (
+        <p className={`rounded-lg px-3 py-2 text-sm ${aviso.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`} role="status">
+          {aviso.texto}
+        </p>
+      )}
+
+      <div className="card p-0">
+        <table className="w-full text-sm">
+          <thead className="bg-zinc-50">
             <tr>
-              {COLUMNAS.filter(({ col }) => !JUNTO_A[col]).map(({ col }) => {
-                const juntas = [col, ...COLUMNAS.filter((c) => JUNTO_A[c.col] === col).map((c) => c.col)];
-                return (
-                  <th key={col} className="th text-center" aria-sort={juntas.includes(orden?.col as Columna) ? (orden!.asc ? "ascending" : "descending") : undefined}>
-                    <span className="inline-flex flex-col items-center gap-0.5">
-                      {juntas.map((c) => {
-                        const { titulo, numero } = COLUMNAS.find((x) => x.col === c)!;
-                        return (
-                          <button key={c} type="button" className="inline-flex items-center justify-center gap-1 text-center uppercase hover:text-zinc-900" onClick={() => ordenarPor(c, numero)}>
-                            {titulo}
-                            <span className={orden?.col === c ? "text-zinc-900" : "text-zinc-300"}>{orden?.col === c ? (orden.asc ? "▲" : "▼") : "↕"}</span>
-                          </button>
-                        );
-                      })}
-                    </span>
-                  </th>
-                );
-              })}
+              {titulos.map(({ col, titulo, numero, clase }) => (
+                <th key={col} className={`th py-1.5 text-[11px] ${clase ?? ""}`} aria-sort={orden?.col === col ? (orden.asc ? "ascending" : "descending") : undefined}>
+                  <button type="button" className="inline-flex items-center gap-1 uppercase hover:text-zinc-900" onClick={() => ordenarPor(col, numero)} title="Ordenar">
+                    {titulo}
+                    {orden?.col === col && <span className="text-zinc-900">{orden.asc ? "▲" : "▼"}</span>}
+                  </button>
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -339,20 +378,18 @@ export function TablaPresupuestos({
             {sinGuardar.borradores.nuevo && (() => {
               const n = sinGuardar.borradores.nuevo;
               return (
-                <tr className="cursor-pointer bg-amber-100/70 hover:bg-amber-100" onClick={() => router.push("/presupuestos/nuevo")} title="Abrir y seguir cargándolo">
-                  <td className="td whitespace-nowrap border-l-4 border-l-amber-400 text-xs italic text-amber-800">sin ID</td>
-                  <td className="td">
-                    {(n.cliente_id && nombres.clientes[n.cliente_id]) || "—"}
-                    {n.marca && <span className="text-zinc-500"> · {n.marca}</span>}
-                  </td>
-                  <td className="td min-w-44 font-medium">
-                    {n.titulo || <i className="font-normal text-zinc-500">sin nombre</i>}
+                <tr className="cursor-pointer bg-amber-50 hover:bg-amber-100" onClick={() => router.push("/presupuestos/nuevo")} title="Abrir y seguir cargándolo">
+                  <td className="td border-l-4 border-l-amber-400 py-1.5">
+                    <span className="font-medium">{n.titulo || <i className="font-normal text-zinc-500">sin nombre</i>}</span>
                     <span className="ml-2 whitespace-nowrap rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-900">a medias · sin guardar</span>
-                    {n.area_id && <span className="mt-1 block font-normal"><EtiquetaArea nombre={nombres.areas[n.area_id]} color={nombres.coloresArea?.[n.area_id]} /></span>}
                   </td>
-                  <td className="td">{n.responsable ?? "—"}</td>
-                  <td className="td whitespace-nowrap"><Fechas elaboracion={n.fecha_elaboracion ?? null} evento={n.fecha_evento ?? null} certificacion={null} /></td>
-                  <td className="td text-xs text-amber-900" colSpan={2}>
+                  <td className={celda}>
+                    {(n.cliente_id && nombres.clientes[n.cliente_id]) || "—"}
+                    {n.marca && <span className="text-xs text-zinc-500"> · {n.marca}</span>}
+                  </td>
+                  <td className={celda}>{n.responsable ? <Iniciales nombre={n.responsable} /> : "—"}</td>
+                  <td className={celda}>{fechaCorta(n.fecha_elaboracion ?? null)}</td>
+                  <td className="td py-1.5 text-xs text-amber-900" colSpan={4}>
                     Empezado el {fechaHora(n.guardadoEn)} ·{" "}
                     <button
                       type="button"
@@ -365,111 +402,114 @@ export function TablaPresupuestos({
                       Descartar
                     </button>
                   </td>
-                  <td className="td text-right text-zinc-400" colSpan={2}>—</td>
                 </tr>
               );
             })()}
-            {visibles.map((p) => (
-              <tr
-                key={p.id}
-                className={`cursor-pointer ${sinGuardar.borradores[p.id] ? "bg-amber-100/70 hover:bg-amber-100" : "hover:bg-zinc-50"}`}
-                onClick={() => router.push(`/presupuestos/${p.id}`)}
-              >
-                <td className={`td max-w-[8.5rem] font-mono text-xs ${sinGuardar.borradores[p.id] ? "border-l-4 border-l-amber-400" : ""}`}>
-                  {p.agregadoDe && <span className="text-zinc-400">↳ </span>}
-                  <Link className="hover:underline" href={`/presupuestos/${p.id}`}>{p.codigo}</Link>
-                </td>
-                <td className="td">{p.cliente ?? "—"}{p.marca && <span className="text-zinc-500"> · {p.marca}</span>}</td>
-                <td className="td min-w-44 font-medium">
-                  {p.titulo}
-                  {p.agregadoDe && <span className="ml-2 whitespace-nowrap rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800" title="Pedido extra del cliente sobre otro presupuesto">agregado</span>}
-                  {sinGuardar.borradores[p.id] && (
-                    <span className="ml-2 whitespace-nowrap rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-900" title="Hay cambios sin guardar en este navegador: abrilo y tocá Guardar borrador">
-                      a medias · cambios sin guardar
+            {visibles.map((p) => {
+              const actual = estados[p.id] ?? p.estado;
+              const comercial = estadoComercial(actual);
+              const aprobado = estaCongelado(actual);
+              const margen = margenDe(p);
+              return (
+                <tr
+                  key={p.id}
+                  className={`cursor-pointer ${sinGuardar.borradores[p.id] ? "bg-amber-50 hover:bg-amber-100" : "hover:bg-zinc-50"}`}
+                  onClick={() => router.push(`/presupuestos/${p.id}`)}
+                >
+                  <td className={`td max-w-[18rem] py-1.5 min-[1500px]:max-w-[24rem] ${sinGuardar.borradores[p.id] ? "border-l-4 border-l-amber-400" : ""}`}>
+                    <div className="flex items-baseline gap-1.5 overflow-hidden">
+                      {p.agregadoDe && <span className="text-zinc-400">↳</span>}
+                      <span className="size-2 shrink-0 translate-y-[-1px] rounded-full" style={{ background: p.areaColor ?? "#a1a1aa" }} title={p.area ?? undefined} aria-label={p.area ?? undefined} />
+                      <Link className="truncate font-medium hover:underline" href={`/presupuestos/${p.id}`} title={`${p.titulo} · ${p.codigo ?? ""}`}>{p.titulo}</Link>
+                      <span className="hidden shrink-0 font-mono text-[11px] text-zinc-400 min-[1700px]:inline">{p.codigo}</span>
+                      {p.agregadoDe && <span className="shrink-0 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800" title="Pedido extra del cliente sobre otro presupuesto">agregado</span>}
+                      {sinGuardar.borradores[p.id] && (
+                        <span className="shrink-0 rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-900" title="Hay cambios sin guardar en este navegador: abrilo y tocá Guardar">sin guardar</span>
+                      )}
+                    </div>
+                  </td>
+                  <td className="td max-w-[11rem] truncate py-1.5 min-[1500px]:max-w-[16rem]" title={[p.cliente, p.marca].filter(Boolean).join(" · ")}>
+                    {p.cliente ?? "—"}
+                    {p.marca && <span className="text-xs text-zinc-500"> · {p.marca}</span>}
+                  </td>
+                  <td className={celda}>{p.responsable ? <Iniciales nombre={p.responsable} /> : <span className="text-zinc-300">—</span>}</td>
+                  <td className={celda} title={`Elaborado ${fecha(p.fechaElaboracion)}${p.fechaEvento ? ` · evento ${fecha(p.fechaEvento)}` : p.fechaCertificacion ? ` · certificación ${fecha(p.fechaCertificacion)}` : ""}`}>
+                    {fechaCorta(p.fechaElaboracion)}
+                  </td>
+                  <td className={celda} onClick={(e) => e.stopPropagation()}>
+                    <span className="inline-flex items-center gap-1">
+                      <select
+                        className={`${pill} w-[6.5rem] ${COLOR_ESTADO[comercial]}`}
+                        value={comercial}
+                        disabled={guardando}
+                        aria-label={`Estado de ${p.codigo ?? p.titulo}`}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (v === comercial) return;
+                          if (v === "desaprobar") {
+                            e.target.value = comercial;
+                            if (window.confirm("¿Desaprobar este presupuesto?\n\nVuelve a Enviado y se puede editar todo. Sale de Facturación hasta que lo vuelvas a aprobar (la OC y los comentarios se conservan). Solo se puede si todavía no tiene FC.")) desaprobar(p);
+                            return;
+                          }
+                          cambiar(p, v as Estado);
+                        }}
+                      >
+                        {opcionesComerciales(actual).map((e) => <option key={e} value={e} className="bg-white text-zinc-900">{ETIQUETA_ESTADO[e]}</option>)}
+                        {aprobado && <option value="desaprobar" className="bg-white text-zinc-900">Desaprobar (volver a Enviado)</option>}
+                      </select>
+                      {p.version > 1 && <span className="text-[11px] text-zinc-400">v{p.version}</span>}
+                      {p.costosCerrados && <span className="text-xs" title="Costos cerrados: ya no se le imputan compras ni horas">🔒</span>}
+                      {actual === "enviado" && p.fechaEnvio && (() => {
+                        const dias = diasEntre(p.fechaEnvio, hoy());
+                        const sinRespuesta = dias >= DIAS_SIN_RESPUESTA;
+                        return (
+                          <span className={`text-[11px] ${sinRespuesta ? "font-semibold text-red-700" : "text-zinc-400"}`} title={`Enviado el ${fecha(p.fechaEnvio)}${sinRespuesta ? " · sin respuesta" : ""}`}>
+                            {dias} d
+                          </span>
+                        );
+                      })()}
                     </span>
-                  )}
-                  {p.area && <span className="mt-1 block font-normal"><EtiquetaArea nombre={p.area} color={p.areaColor} /></span>}
-                </td>
-                <td className="td">{p.responsable ?? "—"}</td>
-                <td className="td whitespace-nowrap"><Fechas elaboracion={p.fechaElaboracion} evento={p.fechaEvento} certificacion={p.fechaCertificacion} /></td>
-                {(() => {
-                  const actual = estados[p.id] ?? p.estado;
-                  const comercial = estadoComercial(actual);
-                  const aprobado = estaCongelado(actual);
-                  const clase = "cursor-pointer rounded-md border px-2 py-1 text-xs font-medium";
-                  return (
-                    <>
-                      <td className="td whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                  </td>
+                  <td className={celda} onClick={(e) => e.stopPropagation()}>
+                    {aprobado ? (
+                      <span className="inline-flex items-center gap-1">
                         <select
-                          className={`${clase} w-[6.5rem] ${COLOR_ESTADO[comercial]}`}
-                          value={comercial}
+                          className={`${pill} ${COLOR_EJECUCION[actual as (typeof ETAPAS_EJECUCION)[number]]}`}
+                          value={actual}
                           disabled={guardando}
-                          aria-label={`Estado de ${p.codigo ?? p.titulo}`}
-                          onChange={(e) => {
-                            const v = e.target.value;
-                            if (v === comercial) return;
-                            if (v === "desaprobar") {
-                              e.target.value = comercial;
-                              if (window.confirm("¿Desaprobar este presupuesto?\n\nVuelve a Enviado y se puede editar todo. Sale de Facturación hasta que lo vuelvas a aprobar (la OC y los comentarios se conservan). Solo se puede si todavía no tiene FC.")) desaprobar(p);
-                              return;
-                            }
-                            cambiar(p, v as Estado);
-                          }}
+                          aria-label={`Ejecución de ${p.codigo ?? p.titulo}`}
+                          onChange={(e) => cambiar(p, e.target.value as Estado)}
                         >
-                          {opcionesComerciales(actual).map((e) => <option key={e} value={e} className="bg-white text-zinc-900">{ETIQUETA_ESTADO[e]}</option>)}
-                          {aprobado && <option value="desaprobar" className="bg-white text-zinc-900">Desaprobar (volver a Enviado)</option>}
+                          {ETAPAS_EJECUCION.map((e) => <option key={e} value={e} className="bg-white text-zinc-900">{ETIQUETA_EJECUCION[e]}</option>)}
                         </select>
-                        {p.version > 1 && <span className="ml-1 text-xs text-zinc-500">v{p.version}</span>}
-                        {p.costosCerrados && <span className="ml-1 text-xs text-zinc-500" title="Costos cerrados: ya no se le imputan compras ni horas">🔒 costos cerrados</span>}
-                        {actual === "enviado" && p.fechaEnvio && (() => {
-                          const dias = diasEntre(p.fechaEnvio, hoy());
-                          const sinRespuesta = dias >= DIAS_SIN_RESPUESTA;
-                          return (
-                            <span className={`block whitespace-normal text-[11px] ${sinRespuesta ? "font-semibold text-red-700" : "text-zinc-500"}`} title={`Enviado el ${fecha(p.fechaEnvio)}`}>
-                              {textoDias(dias)}{sinRespuesta ? " · sin respuesta" : ""}
-                            </span>
-                          );
-                        })()}
-                      </td>
-                      <td className="td whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                        {aprobado ? (
-                          <select
-                            className={`${clase} ${COLOR_EJECUCION[actual as (typeof ETAPAS_EJECUCION)[number]]}`}
-                            value={actual}
-                            disabled={guardando}
-                            aria-label={`Ejecución de ${p.codigo ?? p.titulo}`}
-                            onChange={(e) => cambiar(p, e.target.value as Estado)}
-                          >
-                            {ETAPAS_EJECUCION.map((e) => <option key={e} value={e} className="bg-white text-zinc-900">{ETIQUETA_EJECUCION[e]}</option>)}
-                          </select>
-                        ) : null}
                         {p.facturacion && p.facturacion !== "facturado" && (
                           <Link
                             href={`/facturacion?mostrar=pendiente&cliente=${encodeURIComponent(p.cliente ?? "")}`}
-                            onClick={(e) => e.stopPropagation()}
-                            className="mt-1 block w-fit rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:underline"
+                            className="text-xs"
+                            title={p.facturacion === "parcial" ? "Facturado en parte: ir a Facturación" : "Pendiente de facturar: ir a Facturación"}
                           >
-                            {p.facturacion === "parcial" ? "Facturado en parte" : "Pendiente de facturar"}
+                            💲
                           </Link>
                         )}
-                        {!aprobado && <span className="text-xs text-zinc-400" title="Se completa cuando el presupuesto está aprobado">—</span>}
-                      </td>
-                    </>
-                  );
-                })()}
-                <td className="td whitespace-nowrap text-right tabular-nums">
-                  {pesos(p.costo)}
-                  {p.costoReal != null && (
-                    <Link className="block text-xs text-zinc-500 hover:underline" href={`/presupuestos/${p.id}/costos`} onClick={(e) => e.stopPropagation()} title="Costo real">Real {pesos(p.costoReal)}</Link>
-                  )}
-                </td>
-                <td className="td whitespace-nowrap text-right tabular-nums">{pesos(p.venta)}</td>
-              </tr>
-            ))}
+                      </span>
+                    ) : (
+                      <span className="text-zinc-300">—</span>
+                    )}
+                  </td>
+                  <td className={`${celda} text-right font-semibold tabular-nums`}>{pesos(p.venta)}</td>
+                  <td
+                    className={`${celda} text-right text-xs font-semibold tabular-nums ${margen == null ? "text-zinc-300" : margen < 10 ? "text-red-700" : margen < 20 ? "text-amber-700" : "text-green-700"}`}
+                    title={`Costo presupuestado ${pesos(p.costo)}${p.costoReal != null ? ` · costo real ${pesos(p.costoReal)}` : ""}`}
+                  >
+                    {margen == null ? "—" : `${Math.round(margen)} %`}
+                  </td>
+                </tr>
+              );
+            })}
             {!visibles.length && (
               <tr>
-                <td colSpan={COLUMNAS_VISIBLES} className="td py-6 text-center text-sm text-zinc-500">
-                  {filas.length ? "Ningún presupuesto coincide con los filtros." : "Todavía no hay presupuestos guardados."}
+                <td colSpan={titulos.length} className="td py-6 text-center text-sm text-zinc-500">
+                  {filas.length ? "Ningún presupuesto acá con esos filtros." : "Todavía no hay presupuestos guardados."}
                 </td>
               </tr>
             )}
@@ -477,9 +517,9 @@ export function TablaPresupuestos({
           {visibles.length > 1 && (
             <tfoot>
               <tr className="border-t border-zinc-200 font-semibold">
-                <td className="td" colSpan={7}>Total de lo que se ve</td>
-                <td className="td text-right tabular-nums">{pesos(totalCosto)}</td>
-                <td className="td text-right tabular-nums">{pesos(totalVenta)}</td>
+                <td className="td text-zinc-500" colSpan={6}>{visibles.length} presupuestos</td>
+                <td className="td whitespace-nowrap text-right tabular-nums">{pesos(totalVenta)}</td>
+                <td className="td" />
               </tr>
             </tfoot>
           )}
@@ -489,14 +529,18 @@ export function TablaPresupuestos({
   );
 }
 
-/** Elaboración y, debajo, el evento (o la certificación en Trade). */
-function Fechas({ elaboracion, evento, certificacion }: { elaboracion: string | null; evento: string | null; certificacion: string | null }) {
+/** Responsable como iniciales en un círculo (nombre completo al pasar el mouse). */
+function Iniciales({ nombre }: { nombre: string }) {
   return (
-    <>
-      {fecha(elaboracion)}
-      <span className="block text-xs text-zinc-500">
-        {evento || !certificacion ? <>Evento {fecha(evento)}</> : <span title="Fecha de certificación">Cert. {fecha(certificacion)}</span>}
-      </span>
-    </>
+    <span className="inline-flex size-6 items-center justify-center rounded-full bg-quo-50 text-[10.5px] font-bold text-quo-600" title={nombre}>
+      {iniciales(nombre)}
+    </span>
   );
+}
+
+/** "2026-12-10" → "10/12" (con el año si no es el actual). */
+function fechaCorta(f: string | null) {
+  if (!f) return "—";
+  const anio = f.slice(0, 4);
+  return `${f.slice(8, 10)}/${f.slice(5, 7)}${anio !== hoy().slice(0, 4) ? `/${anio.slice(2)}` : ""}`;
 }
