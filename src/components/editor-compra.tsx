@@ -248,7 +248,7 @@ export function EditorCompra({
         </div>
         {repetida && (
           <p className="rounded-md border border-orange-300 bg-orange-50 px-3 py-2 text-sm text-orange-900">
-            ⚠️ <b>Esta factura ya está cargada en Sigma</b> ({repetida.comprobante} · {fechaCorta(repetida.fecha)} · {pesos(repetida.total)} · empresa {repetida.empresa}). Si la mandás de nuevo, Sigma la va a rechazar.
+            ⚠️ <b>Esta factura ya está cargada en Sigma</b> ({repetida.comprobante} · {fechaCorta(repetida.fecha)} · {pesos(repetida.total)} · empresa {repetida.empresa}). No se puede mandar de nuevo: guardala solo en la app.
           </p>
         )}
         <label className="block text-sm">
@@ -462,7 +462,7 @@ export function EditorCompra({
           {pendiente ? "Guardando…" : "Guardar"}
         </button>
         {!enviada && sigmaConectado && (
-          <button type="button" className="btn bg-blue-700 hover:bg-blue-800" disabled={pendiente} onClick={() => guardar(true)}>
+          <button type="button" className="btn bg-blue-700 hover:bg-blue-800" disabled={pendiente || !!repetida} title={repetida ? "Ya está cargada en Sigma" : undefined} onClick={() => guardar(true)}>
             {pendiente ? "Enviando…" : "Guardar y enviar a Sigma →"}
           </button>
         )}

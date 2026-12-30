@@ -29,6 +29,7 @@ import { COMPROBANTES, EMPRESAS, esPercepcion, IMPS, sumarMeses } from "@/lib/co
 import { cuentasDeMovimientos, cuerpoImportCompras, type MovimientoSigma } from "@/lib/compras-sigma";
 import { errorCostosCerrados } from "@/lib/servicios/costos-cerrados";
 import { asociarPorOc, cobradasEnSigma, detalleFactura, libresSigma, sugerirFc, type FacturaVentaSigma, type FilaCruce, type LibreSigma, type Sugerencia } from "@/lib/sigma/ventas";
+import { claveConcepto, claveDocumento, claveRazonSocial, repetido } from "@/lib/duplicados";
 import { claveComprobante, comprasPagadasEnSigma, type FacturaCompraPendiente } from "@/lib/sigma/cuentas";
 
 export type Resultado = { ok: boolean; mensaje: string } | null;
@@ -666,6 +667,29 @@ async function sincronizarFacturado(supabase: Awaited<ReturnType<typeof db>>, pr
   revalidatePath("/panel");
 }
 
+/**
+ * ¿Esa FC ya está cargada en otra fila de Facturación? No cuentan las filas sumadas a esta (agregados) ni a la que
+ * esta está sumada: comparten la factura a propósito.
+ */
+async function fcRepetida(supabase: Awaited<ReturnType<typeof db>>, filaId: string, fc: string | null | undefined): Promise<string | null> {
+  const clave = claveComprobante(fc ?? "");
+  if (!/\d/.test(clave)) return null;
+  const { data } = await supabase
+    .from("presupuesto_facturas")
+    .select("id, fc_numero, sumada_a, presupuestos(codigo, titulo, eliminado_at)")
+    .not("fc_numero", "is", null)
+    .neq("fc_numero", "");
+  const filas = (data ?? []) as { id: string; fc_numero: string; sumada_a: string | null; presupuestos: unknown }[];
+  const { data: yo } = await supabase.from("presupuesto_facturas").select("sumada_a").eq("id", filaId).maybeSingle();
+  const madre = (yo?.sumada_a as string | null) ?? null;
+  const otra = filas.find(
+    (f) => f.id !== filaId && f.sumada_a !== filaId && f.id !== madre && !(madre && f.sumada_a === madre) && claveComprobante(f.fc_numero) === clave,
+  );
+  if (!otra) return null;
+  const p = otra.presupuestos as { codigo: string | null; titulo: string; eliminado_at: string | null } | null;
+  return `La FC ${fc} ya está cargada en ${p ? `${p.codigo ?? ""} · ${p.titulo}${p.eliminado_at ? " (en la Papelera)" : ""}` : "otro presupuesto"}. Revisá el número.`;
+}
+
 const facturaSchema = z.object({
   importe_neto: num.min(0, "El importe no puede ser negativo"),
   periodo: z.preprocess((v) => (v === "" || v == null ? null : v), z.string().regex(/^\d{4}-\d{2}$/).nullable()),
@@ -685,6 +709,10 @@ export async function guardarFacturaPresupuesto(id: string, datos: FacturaInput)
   const supabase = await db();
   // Fechas que se completan solas: la de la FC al cargar el número y la de cobro al marcarla pagada.
   const { data: antes } = await supabase.from("presupuesto_facturas").select("fc_numero, fecha_fc, pagada, fecha_cobro").eq("id", id).single();
+  if (resto.fc_numero && claveComprobante(resto.fc_numero) !== claveComprobante(antes?.fc_numero ?? "")) {
+    const rep = await fcRepetida(supabase, id, resto.fc_numero);
+    if (rep) return error(rep);
+  }
   const fechas: { fecha_fc?: string | null; fecha_cobro?: string | null } = {};
   if (resto.fc_numero && !antes?.fecha_fc) fechas.fecha_fc = hoy();
   if (!resto.fc_numero) fechas.fecha_fc = null;
@@ -990,6 +1018,8 @@ export async function marcarFueraAgencia(sigmaId: string, fuera: boolean): Promi
 export async function usarFcSigma(id: string, fc: string, fecha: string): Promise<Resultado> {
   if (!z.string().uuid().safeParse(id).success || !fc.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return error("Datos inválidos");
   const supabase = await db();
+  const rep = await fcRepetida(supabase, id, fc);
+  if (rep) return error(rep);
   const { data, error: e } = await supabase
     .from("presupuesto_facturas")
     .update({ fc_numero: fc.trim(), fecha_fc: fecha })
@@ -1149,15 +1179,20 @@ export async function eliminarFactura(_: Resultado, form: FormData): Promise<Res
 /** Para buscar un nombre exacto sin importar mayúsculas (ilike sin comodines). */
 const nombreExacto = (n: string) => n.replace(/[\\%_]/g, (c) => `\\${c}`);
 
-/** ¿Hay otro concepto con ese nombre en el mismo rubro? Devuelve el mensaje para mostrar. */
-async function conceptoRepetido(supabase: Awaited<ReturnType<typeof db>>, rubroId: string, nombre: string, id?: string) {
-  let q = supabase.from("conceptos").select("id, activo, rubros(nombre)").eq("rubro_id", rubroId).ilike("nombre", nombreExacto(nombre));
-  if (id) q = q.neq("id", id);
-  const { data } = await q.limit(1);
-  const otro = data?.[0];
+/**
+ * ¿Hay otro concepto que se llame igual o casi igual (tildes, plurales, signos) en cualquier rubro del Catálogo?
+ * Si se edita uno y no se le cambia el nombre, no se controla (así se pueden corregir los que ya estaban repetidos).
+ */
+async function conceptoRepetido(supabase: Awaited<ReturnType<typeof db>>, _rubroId: string, nombre: string, id?: string) {
+  const { data } = await supabase.from("conceptos").select("id, nombre, activo, rubros(nombre)");
+  const lista = (data ?? []) as { id: string; nombre: string; activo: boolean; rubros: unknown }[];
+  const clave = claveConcepto(nombre);
+  const propio = id ? lista.find((c) => c.id === id) : null;
+  if (propio && claveConcepto(propio.nombre) === clave) return null;
+  const otro = repetido(lista, clave, (c) => claveConcepto(c.nombre), id);
   if (!otro) return null;
-  const rubro = (otro.rubros as unknown as { nombre: string } | null)?.nombre ?? "este rubro";
-  return `Ya existe el concepto "${nombre}" en el rubro ${rubro}${otro.activo ? "" : " (está inactivo: activalo en vez de crearlo)"}`;
+  const rubro = (otro.rubros as { nombre: string } | null)?.nombre ?? "otro rubro";
+  return `Ya existe «${otro.nombre}» en el rubro ${rubro}${otro.activo ? "" : " (está inactivo: activalo)"}. Usá ese en vez de crear otro.`;
 }
 
 /** ¿Hay otro rubro con ese nombre en la misma área (o entre los comunes)? Devuelve el mensaje para mostrar. */
@@ -1308,6 +1343,14 @@ export async function guardarProveedor(_: Resultado, form: FormData): Promise<Re
   const { id, ...datos } = parsed.data;
   const fila = { ...datos, activo: activoDe(form) };
   const supabase = await db();
+  // Mismo proveedor escrito distinto («PUKA-YANA S.A.» / «Puka Yana SA»): no se deja crear otro.
+  const { data: todos } = await supabase.from("proveedores").select("id, nombre");
+  const lista = (todos ?? []) as { id: string; nombre: string }[];
+  const propio = id ? lista.find((x) => x.id === id) : null;
+  if (!propio || claveRazonSocial(propio.nombre) !== claveRazonSocial(datos.nombre)) {
+    const otro = repetido(lista, claveRazonSocial(datos.nombre), (x) => claveRazonSocial(x.nombre), id);
+    if (otro) return error(`Ya existe el proveedor «${otro.nombre}». Usá ese en vez de crear otro.`);
+  }
 
   let proveedorId = id;
   if (id) {
@@ -1503,6 +1546,19 @@ export async function guardarCliente(_: Resultado, form: FormData): Promise<Resu
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) return error(parsed.error.issues[0]?.message ?? "Revisá los datos");
   const { id, ...fila } = parsed.data;
+  // No se deja cargar dos veces el mismo cliente (nombre casi igual o mismo CUIT). Si se edita uno sin cambiar
+  // nombre ni CUIT, no se controla: los que vienen repetidos de Sigma (sucursales) se pueden seguir editando.
+  const { data: todos } = await (await db()).from("clientes").select("id, nombre, numero_documento");
+  const lista = (todos ?? []) as { id: string; nombre: string; numero_documento: string | null }[];
+  const propio = id ? lista.find((c) => c.id === id) : null;
+  if (!propio || claveRazonSocial(propio.nombre) !== claveRazonSocial(fila.nombre)) {
+    const otro = repetido(lista, claveRazonSocial(fila.nombre), (c) => claveRazonSocial(c.nombre), id);
+    if (otro) return error(`Ya existe el cliente «${otro.nombre}». Usá ese en vez de crear otro.`);
+  }
+  if (!propio || claveDocumento(propio.numero_documento) !== claveDocumento(fila.numero_documento)) {
+    const otro = repetido(lista, claveDocumento(fila.numero_documento), (c) => claveDocumento(c.numero_documento), id);
+    if (otro) return error(`El CUIT ${fila.numero_documento} ya es del cliente «${otro.nombre}».`);
+  }
   return guardarFila(
     "clientes",
     id,
@@ -1633,6 +1689,14 @@ export async function facturarPresupuesto(_: Resultado, form: FormData): Promise
     });
   } catch (e) {
     return error((e as Error).message);
+  }
+
+  // El mismo comprobante no se manda dos veces a Sigma (ni este presupuesto se factura dos veces).
+  const { data: yaMandadas } = await supabase.from("facturas").select("presupuesto_id, numero_comprobante, presupuestos(codigo)").neq("estado", "error");
+  const igual = (yaMandadas ?? []).find((x) => x.presupuesto_id === p.id || claveComprobante(String(x.numero_comprobante ?? "")) === claveComprobante(payload.numeroComprobante));
+  if (igual) {
+    const cod = (igual.presupuestos as unknown as { codigo: string | null } | null)?.codigo ?? "otro presupuesto";
+    return error(igual.presupuesto_id === p.id ? "Este presupuesto ya se mandó a Sigma: no se factura de nuevo." : `El comprobante ${payload.numeroComprobante} ya se mandó a Sigma con ${cod}.`);
   }
 
   const ins = await supabase.from("facturas").insert({
@@ -1785,6 +1849,12 @@ export async function guardarFacturaCompra(input: FacturaCompraInput): Promise<{
     }
   }
 
+  // La misma factura del mismo proveedor no se carga dos veces.
+  const { data: otras } = await supabase.from("facturas_compra").select("id, proveedor_nombre, tipo, numero, fecha");
+  const claveFc = (x: { proveedor_nombre: string; tipo: string; numero: string }) => `${claveRazonSocial(x.proveedor_nombre)}|${x.tipo}|${claveComprobante(x.numero)}`;
+  const igual = /\d/.test(claveComprobante(f.numero)) ? repetido((otras ?? []) as { id: string; proveedor_nombre: string; tipo: string; numero: string; fecha: string }[], claveFc(f), claveFc, f.id) : null;
+  if (igual) return error(`Esta factura ya está cargada en la app (${igual.tipo} ${igual.numero} de ${igual.proveedor_nombre}, del ${igual.fecha}).`);
+
   // El proveedor se elige del Catálogo (los de Sigma tienen su código); si no está, se puede poner el código a mano.
   const prov = await supabase.from("proveedores").select("id, sigma_id").ilike("nombre", nombreExacto(f.proveedor_nombre)).limit(1).maybeSingle();
   const datos = {
@@ -1842,6 +1912,12 @@ export async function enviarCompraSigma(id: string): Promise<Resultado> {
   ]);
   if (e || !f) return error(e?.message ?? "No existe la factura");
   if (f.sigma_estado === "enviada") return error("Ya está enviada a Sigma.");
+  // Si alguien ya la cargó directo en Sigma, no se manda otra vez.
+  if (f.proveedor_sigma) {
+    const ya = await buscarCompraEnSigma(String(f.proveedor_sigma), String(f.numero));
+    if (ya.error) return error(`No pude revisar en Sigma si ya está cargada (${ya.error}). Probá de nuevo en un rato.`);
+    if (ya.encontrada) return error(`Esta factura ya está cargada en Sigma (${ya.encontrada.comprobante} del ${ya.encontrada.fecha}). No se manda de nuevo.`);
+  }
   // Quién la manda: así en Sigma se distingue de lo que carga otra gente con el mismo usuario de la API.
   const { data: yo } = await supabase.auth.getUser();
   const { data: perfil } = yo.user ? await supabase.from("usuarios").select("nombre, email").eq("id", yo.user.id).maybeSingle() : { data: null };
