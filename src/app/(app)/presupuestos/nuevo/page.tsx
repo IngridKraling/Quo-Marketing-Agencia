@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { EditorPresupuesto } from "@/components/editor-presupuesto";
 import { ReiniciarAlEntrar } from "@/components/reiniciar-al-entrar";
-import { catalogo, referenciasMedidas } from "@/lib/servicios/datos";
+import { catalogo, referenciasMedidas, historialLineas } from "@/lib/servicios/datos";
 import { hoy } from "@/lib/formato";
 
 export default function Page() {
@@ -16,7 +16,7 @@ export default function Page() {
 }
 
 async function Nuevo() {
-  const [cat, referencias] = await Promise.all([catalogo(), referenciasMedidas()]);
+  const [cat, referencias, historial] = await Promise.all([catalogo(), referenciasMedidas(), historialLineas()]);
   // Arranca vacío: al elegir el área se cargan los conceptos "por defecto" de esa área.
   return (
     <ReiniciarAlEntrar>
@@ -26,6 +26,7 @@ async function Nuevo() {
         version={1}
         codigo={null}
         referencias={referencias}
+        historial={historial}
         hoy={hoy()}
         inicial={{
           cliente_id: null,
