@@ -220,6 +220,8 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
   // Presupuesto nuevo: al elegir el área se cargan sus conceptos "por defecto" (Conceptos → Por defecto en).
   // Si se cambia de área, se sacan los de la anterior que no se tocaron y se cargan los de la nueva.
   const [porDefecto, setPorDefecto] = useState<LineaInput[]>([]);
+  // Uno nuevo arranca con el formulario abierto; uno guardado, con los datos en una línea.
+  const [verDatos, setVerDatos] = useState(!inicial.id);
   function cambiarArea(areaId: string | null) {
     const sinTocar = (l: LineaInput) => porDefecto.some((d) => d.id === l.id && JSON.stringify(d) === JSON.stringify(l));
     const quedan = p.lineas.filter((l) => !sinTocar(l));
@@ -394,7 +396,32 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
       <datalist id="lista-unidades">{UNIDADES.map((x) => <option key={x} value={x} />)}</datalist>
       <div className="grid gap-4 2xl:grid-cols-[1fr_272px]">
         <div className="min-w-0 space-y-4">
+          {/* Datos de arriba: en uno ya guardado se ven en una línea corta; «Editar datos» abre el formulario. */}
+          {!verDatos && (
+            <div className="card flex flex-wrap items-center gap-x-2 gap-y-1.5 py-3 text-sm">
+              {[
+                cat.clientes.find((c) => c.id === p.cliente_id)?.nombre,
+                p.marca,
+                cat.areas.find((a) => a.id === p.area_id)?.nombre,
+                p.fecha_evento ? `📅 ${fecha(p.fecha_evento)}${p.fecha_evento_hasta && p.fecha_evento_hasta !== p.fecha_evento ? ` a ${fecha(p.fecha_evento_hasta)}` : ""}` : null,
+                p.lugar ? `📍 ${p.lugar}` : null,
+                p.responsable ? `Resp. ${p.responsable}` : null,
+              ]
+                .filter(Boolean)
+                .map((x, i) => (
+                  <span key={i} className={`rounded-full px-2.5 py-0.5 ${i === 0 ? "bg-quo-50 font-semibold text-quo-700" : "bg-zinc-100 text-zinc-700"}`}>{x}</span>
+                ))}
+              <span className="text-xs text-zinc-400">
+                {codigo} · v{version}
+                {elaboradoPor ? ` · elaboró ${elaboradoPor}` : ""}
+              </span>
+              <button type="button" className="ml-auto text-sm text-quo-600 hover:underline" onClick={() => setVerDatos(true)}>
+                {congelado ? "Ver todos los datos" : "✎ Editar datos"}
+              </button>
+            </div>
+          )}
           {/* Aprobado: todo bloqueado menos el nombre, que se puede cambiar con su propio Guardar. */}
+          {verDatos && (
           <fieldset className="card grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <label className="text-sm">Cliente
               <div className="mt-1">
@@ -556,8 +583,14 @@ export function EditorPresupuesto({ cat, inicial, estado, version, codigo, versi
               <b>{codigo ?? "se asigna al guardar"}</b>
               <span className="ml-3 text-zinc-500">Versión {version}</span>
               {elaboradoPor && <span className="ml-3 text-zinc-500">Elaboró: <b className="text-zinc-900">{elaboradoPor}</b></span>}
+              {p.id && (
+                <button type="button" className="ml-3 text-quo-600 hover:underline" onClick={() => setVerDatos(false)}>
+                  ▲ Achicar
+                </button>
+              )}
             </div>
           </fieldset>
+          )}
 
           {!congelado && !soloOrdenes && (
             <ArmadoRapido
@@ -1036,6 +1069,8 @@ function SeccionRubro({
     return { ...resto, className: estado };
   };
 
+  // Aprobado y sin observaciones: la columna no ocupa lugar (así el concepto se lee entero).
+  const conObs = !congelado || lineas.some((l) => !!l.observaciones?.trim());
   return (
     <section className={`card space-y-3 ${rubroDnd?.estado ?? ""}`} {...(rubroDnd ? { draggable: rubroDnd.draggable, onDragStart: rubroDnd.onDragStart, onDragOver: rubroDnd.onDragOver, onDrop: rubroDnd.onDrop, onDragEnd: rubroDnd.onDragEnd } : {})}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -1100,23 +1135,22 @@ function SeccionRubro({
               {...{ setLinea, quitar, cambiarConcepto }}
             />
           ) : (
-          <table className="w-full min-w-[980px] table-fixed">
+          <table className="tabla-liviana w-full min-w-[880px] table-fixed">
             {/* Anchos fijos para los números; concepto y observaciones se reparten el resto: entra sin barra al costado. */}
             <thead>
               <tr>
                 {/* Quitar y arrastrar: solo si se puede editar (aprobado no deja el hueco en blanco). */}
                 {!congelado && <th className="w-11" />}
-                <th className="th w-32">Proveedor</th>
+                <th className="th w-28">Proveedor</th>
                 <th className="th">Concepto</th>
-                <th className="th">Observaciones</th>
                 <th className="th w-20">Unidad</th>
-                <th className="th w-32">{col.precio}</th>
+                <th className="th w-28">{col.precio}</th>
                 <th className="th w-14">{col.cantidad}</th>
                 {col.horas && <th className="th w-14">Horas</th>}
                 {col.dias && <th className="th w-14">{col.dias}</th>}
-                <th className="th w-28 text-right">Costo</th>
-                <th className="th w-16">Markup</th>
-                <th className="th w-28 text-right">Venta</th>
+                <th className="th w-24 text-right">Costo</th>
+                <th className="th w-14">Markup</th>
+                <th className="th w-24 text-right">Venta</th>
               </tr>
             </thead>
             <tbody>
@@ -1139,6 +1173,17 @@ function SeccionRubro({
                     </td>
                     <td className="td">
                       <input className="input" title={l.concepto || undefined} list={listaDe(l)} value={l.concepto} aria-label="Concepto" placeholder={l.proveedor && listaDe(l) !== listaId ? `Conceptos de ${l.proveedor}` : "Elegí o escribí"} onChange={(e) => cambiarConcepto(l, e.target.value)} />
+                      {/* Observaciones: una línea chica debajo del concepto (no ocupa una columna). */}
+                      {conObs && (
+                        <CampoComentario
+                          etiqueta="Observaciones"
+                          className="input obs mt-0.5 py-0.5 text-xs text-zinc-600"
+                          valor={l.observaciones ?? ""}
+                          lista={soportes.length ? listaSoportesId : undefined}
+                          placeholder={soportes.length ? "Soporte: elegí o escribí" : "+ observación"}
+                          onCambio={(v) => cambiarObservaciones(l, v)}
+                        />
+                      )}
                       {guardarEnCatalogo && !l.concepto_id && l.concepto.trim() && l.rubro_id && (
                         <button
                           type="button"
@@ -1150,7 +1195,6 @@ function SeccionRubro({
                         </button>
                       )}
                     </td>
-                    <td className="td"><CampoComentario etiqueta="Observaciones" className="input" valor={l.observaciones ?? ""} lista={soportes.length ? listaSoportesId : undefined} placeholder={soportes.length ? "Elegí el soporte o escribí" : undefined} onCambio={(v) => cambiarObservaciones(l, v)} /></td>
                     <td className="td"><input className="input" list="lista-unidades" value={l.unidad ?? ""} aria-label="Unidad" onChange={(e) => setLinea(l.id, usaHoras(e.target.value) ? { unidad: e.target.value } : { unidad: e.target.value, horas: null })} /></td>
                     <td className="td"><CampoPesos valor={l.precio_unitario} etiqueta="Precio unitario" className="input" onCambio={(v) => setLinea(l.id, { precio_unitario: v })} /></td>
                     <td className="td"><CampoNumero valor={l.cantidad} etiqueta="Cantidad" className="input" onCambio={(v) => setLinea(l.id, { cantidad: v })} /></td>

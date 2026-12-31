@@ -23,7 +23,17 @@
   .td { @apply border-t border-zinc-100 px-1.5 min-[1400px]:px-2 py-2 text-sm; }
 }
 
+/* Tablas de líneas del presupuesto: campos sin recuadro (fondo gris suave); el borde aparece al pasar o al escribir. */
+.tabla-liviana .td { @apply py-1; }
+.tabla-liviana .input { @apply border-transparent bg-zinc-50; }
+.tabla-liviana tr:hover .input { @apply border-zinc-200 bg-white; }
+.tabla-liviana .input:focus { @apply border-quo-500 bg-white; }
+.tabla-liviana .input:disabled,
+.tabla-liviana fieldset:disabled .input { @apply border-transparent bg-transparent text-zinc-900; }
+
 /* Documento para el cliente (Vista cliente): márgenes de párrafos y viñetas como en la carta. */
 .documento-cliente p { margin: 0 0 0.9em; }
 .documento-cliente ul { list-style: disc; padding-left: 2.2em; margin: 0 0 0.6em; }
 .documento-cliente ol { list-style: decimal; padding-left: 2.2em; margin: 0 0 0.6em; }
+.tabla-liviana .input.obs:not(:focus) { @apply border-transparent bg-transparent; }
+.tabla-liviana tr:hover .input.obs:not(:focus) { @apply border-zinc-200; }
